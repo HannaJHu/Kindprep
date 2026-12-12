@@ -9,6 +9,7 @@ const LEAD = /^(?:(?:okay|ok|alright|all right|interesting|got it|gotcha|great|n
 
 // Clearly a new question, whatever else it says.
 const NEW_QUESTION = [
+  /\bhow did you handle it when\b/,
   /\b(?:tell|telling) (?:me|us) about (?:a time|an? (?:example|situation|project|experience))\b/,
   /\b(?:give|share|walk) (?:me |us )?(?:an? |another )?(?:example|time|situation)\b(?! of (?:that|it|this)\b)/,
   /\bdescribe (?:a|an) (?:time|situation|project|experience)\b/,
@@ -22,6 +23,7 @@ const NEW_QUESTION = [
 
 // Follow-ups, however long the line.
 const STRONG = [
+  /^(?:and |so |okay |ok )?what (?:was|were) the (?:result|outcome|impact|numbers?)\??$/, // just that short question, nothing else
   /\b(?:and )?then what\b/, /\bwhat happened (?:next|after(?:wards?)?|then|in the end|after that)\b/, /\bwhat did you do (?:next|after that|then|about (?:it|that))\b/,
   /\bwhat would you (?:do|have done|change) differently\b/, /\bwould you (?:do|change) (?:anything|it|that|something) differently\b/,
   /\bif you (?:could|had to) do (?:it|that|this|the project) (?:again|over)\b/, /\blooking back\b/, /\bin hindsight\b/,
@@ -47,7 +49,7 @@ const NEEDS_REF = [
 
 // A word that points back at what she just said. Not "that you..." (a new question: "a project that you're proud of"),
 // not "this role" or "this company" (the job), not "what is it like".
-const REF = /\b(?:that(?! (?:i|you|we|they|he|she|you're|youre|was|is)\b)|it(?! (?:like|true|possible|okay|ok)\b)|this(?! (?:role|company|position|job|team|internship|opportunity|program|week|year|summer|semester)\b)|those|these|there|then|the project|the design|the result|the numbers?)\b/;
+const REF = /\b(?:that(?! (?:i|you|we|they|he|she|you're|youre|was|is)\b)|it(?! (?:when|if|like|true|possible|okay|ok)\b)|this(?! (?:role|company|position|job|team|internship|opportunity|program|week|year|summer|semester|kind|major|type|sort)\b)|those|these|there|then|the project)\b/;
 
 const words = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
 

@@ -39,7 +39,9 @@ class Library {
   }
   save() {
     // Temp file first, then swap it in: a crash in the middle of saving a big library can't leave half a file.
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data)); fs.renameSync(`${this.file}.tmp`, this.file);
+    const json = JSON.stringify(this.data);
+    try { fs.writeFileSync(`${this.file}.tmp`, json); fs.renameSync(`${this.file}.tmp`, this.file); }
+    catch { try { fs.unlinkSync(`${this.file}.tmp`); } catch { /* gone */ } fs.writeFileSync(this.file, json); } // Windows: antivirus or OneDrive can block the rename
     this.local = null; this.gen = (this.gen || 0) + 1;
     this.helperCatalog = null;
     this.helper?.postMessage({ type: 'sync' }); // the helper reads the new library and rebuilds its index in the background

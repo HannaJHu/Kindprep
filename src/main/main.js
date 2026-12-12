@@ -713,8 +713,10 @@ async function maybeExpand(turn) {
       const r = await providers.stream({ model, keys, geminiKind, maxTokens: 40,
         system: 'You help ME during a live interview or call. Reply with ONE short next point ME could add, at most 10 words, using only facts from the fact sheet. If ME already answered well, reply NONE. No quotes, no labels.',
         user: `FACT SHEET:\n${settings.factSheet || '(empty)'}\n\nTHEY ASKED: ${q.text}\n\nME SO FAR: ${call.turns.recent(60)}` });
-      const hint = r.text.trim().replace(/^["'-]+|["']+$/g, '');
-      if (call && hint && !/^none\b/i.test(hint) && hint.length < 120) both('nudge', { nudge: `Next point: ${hint}`, kind: 'hint' });
+      const hint = r.text.trim().replace(/[*_`#]+/g, '').replace(/^["'-]+|["']+$/g, '').trim();
+      // Only a real hint: not "NONE", "N/A", "{}", "Nothing to add" or a single word.
+      const junk = !/\p{L}{2,}/u.test(hint) || /^(?:none|n\/?a|null|nothing|no (?:additional|further|more|other|next)|\{|\[)/i.test(hint) || hint.split(/\s+/).length < 2;
+      if (call && !junk && hint.length < 120) both('nudge', { nudge: `Next point: ${hint}`, kind: 'hint' });
       return;
     } catch { /* try the next free AI */ }
   }
@@ -1231,6 +1233,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.handle('calls:ask', wrap(async (_e, question) => {
     const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!q) throw new Error('Type a question about your calls first.');
+    if (call) throw new Error('Ask your calls after this call ends, so the live answers stay fast.');
     const t0 = Date.now();
     const hits = await library.searchCallsAsync(callsDir(), q, { limit: 6 });
     perf.log('calls.ask', { ms: Date.now() - t0, hits: hits.length });
