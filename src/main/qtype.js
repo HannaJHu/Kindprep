@@ -47,4 +47,8 @@ function tagFor(text, { kind = '', followUp = false } = {}) {
   return { type, label, hint, text: `${label} · ${hint}` };
 }
 
-module.exports = { tagFor, TAGS };
+// Short codes for perf.log, so it never holds question words (only that a tag of this kind was shown).
+const CODES = { followUp: 'fu', behavioral: 'beh', technical: 'tech', intro: 'me', whyCompany: 'whyco', whyRole: 'whyrole', fit: 'fit', knowUs: 'them',
+  questionsForUs: 'ask', fiveYears: 'goals', strength: 'str', weakness: 'wk', project: 'proj', logistics: 'log', motivation: 'mot' };
+
+module.exports = { tagFor, TAGS, CODES };

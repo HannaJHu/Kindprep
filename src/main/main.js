@@ -30,7 +30,7 @@ const perf = require('./perf');
 const { Overlay } = require('./overlay');
 const { findPrepared, looksLikeQuestion } = require('./prepared');
 const { followUpKind, herLastLines } = require('./followup');
-const { tagFor } = require('./qtype');
+const { tagFor, CODES: QTYPE_CODES } = require('./qtype');
 const myWords = require('./mywords');
 // A follow-up only gets a saved answer when a saved question clearly matches (not just shares a few words).
 const FOLLOWUP_MATCH = 0.9;
@@ -609,7 +609,7 @@ async function askAnswer(source) {
     // The question type tag on the captions ("Behavioral · use STAR"). Interview calls only.
     const qtype = interviewCall ? tagFor(q, { kind: interviews.questionKindOf(q), followUp: Boolean(fu) }) : null;
     call.match = { heard: q, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1, fu, qtype };
-    if (qtype) perf.log('answer.qtype', { type: qtype.type });
+    if (qtype) perf.log('answer.qtype', { tag: QTYPE_CODES[qtype.type] || 'other' }); // a short code, never the question's words
   }
   const qtype = call.match ? call.match.qtype || null : null; // Expand and Shorter keep the question's tag
   // Why this answer: shown under "Latest answer" on the Live call page and on top of the captions.

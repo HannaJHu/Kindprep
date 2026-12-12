@@ -1147,7 +1147,7 @@ const PF_MS = 2600;
 let pfRunning = false;
 function renderPf(items) {
   $('pfList').hidden = false;
-  $('pfList').innerHTML = items.map((x) => `<li class="pf ${x.state}" data-pf="${esc(x.id)}"><span class="pfi" aria-hidden="true">${x.state === 'ok' ? '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>' : x.state === 'warn' ? '!' : ''}</span>
+  $('pfList').innerHTML = items.map((x) => `<li class="pf" data-state="${esc(x.state)}" data-pf="${esc(x.id)}"><span class="pfi" aria-hidden="true">${x.state === 'ok' ? '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>' : x.state === 'warn' ? '!' : ''}</span>
     <span class="pft"><b>${esc(x.title)}</b><span class="pftext">${esc(x.text)}</span>${x.fix ? `<span class="pffix">${esc(x.fix)}</span>` : ''}</span>
     <span class="sr">${x.state === 'ok' ? 'Works' : x.state === 'warn' ? 'Needs a look' : 'Checking'}</span></li>`).join('');
 }
@@ -1379,15 +1379,18 @@ const ago = (iso) => {
   const days = Math.floor((Date.now() - d) / 86400000);
   return days <= 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
-async function refreshHomeExtras() {
-  const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
-  PRACTICED = st.practiceTries || 0;
+// Home stats. Pace and streak only show once they mean something; all zero (a new install) shows one gentle line.
+function renderStats(st) {
   $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || 0;
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
-  // Pace and streak only show once they mean something. All zero (a new install): one gentle line instead of zeros.
   const none = !st.totalWords && !st.wpm && !st.streak && !Number(st.fillersPer100) && !st.answersKept;
   $('stWordsTile').hidden = none; $('stLine').hidden = none; $('stEmpty').hidden = !none;
   $('stWpmTile').hidden = none || !(st.wpm > 0); $('stStreakTile').hidden = none || !(st.streak > 0);
+}
+async function refreshHomeExtras() {
+  const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
+  PRACTICED = st.practiceTries || 0;
+  renderStats(st);
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
   const past = (x) => x.when && new Date(x.when) < new Date(Date.now() - 3 * 3600000);
   // Ready = the date has passed, or (no date set) every question has a kept answer. A future date is always upcoming.

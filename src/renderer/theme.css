@@ -1327,11 +1327,11 @@ body.incall #pfCard { display: none; }
 .pfi { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 12px/1 var(--sans);
   background: var(--surface-2); color: var(--muted); }
 .pfi svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pf.ok .pfi { background: var(--good-soft); color: var(--good); }
-.pf.warn .pfi { background: var(--warn-soft); color: var(--warn); }
-.pf.wait .pfi { background: none; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: pfspin 1s linear infinite; }
+.pf[data-state="ok"] .pfi { background: var(--good-soft); color: var(--good); }
+.pf[data-state="warn"] .pfi { background: var(--warn-soft); color: var(--warn); }
+.pf[data-state="wait"] .pfi { background: none; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: pfspin 1s linear infinite; }
 @keyframes pfspin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pf.wait .pfi { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pf[data-state="wait"] .pfi { animation: none; } }
 .pft { display: flex; flex-direction: column; min-width: 0; }
 .pft b { font-weight: 600; font-size: 13.5px; }
 .pftext { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
@@ -1361,7 +1361,7 @@ body.incall #pfCard { display: none; }
 .askquote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: 13px; margin-top: 2px; }
 .askquote::before { content: "\201C"; } .askquote::after { content: "\201D"; }
 /* The quoted line, highlighted when a call opens from Ask your calls */
-#callTranscript .turn.hl { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); border-radius: 6px; padding: 4px 8px; margin-left: -8px; margin-right: -8px; }
+#callTranscript .turn.hl { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); border-radius: 6px; padding: 4px 8px; }
 #callTranscript .turn.hl:focus { outline: none; }
 
 /* My words: small chips with a remove button, and an add line. */
