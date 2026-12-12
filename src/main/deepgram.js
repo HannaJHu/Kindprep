@@ -136,4 +136,22 @@ class DeepgramStream {
   }
 }
 
-module.exports = { SilenceGate, DeepgramStream, costPerMinute: 0.0048, cleanKeyterms };
+// Check my setup: can Deepgram be reached with this key? Opens one socket with the call's settings, sends no audio
+// (so nothing is billed), and closes it at once. Resolves { ok, ms, code, why } and never throws.
+function probe({ apiKey, keyterms = [], url = process.env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen', timeoutMs = 2500 } = {}) {
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    let done = false; let ws = null;
+    const end = (r) => { if (done) return; done = true; clearTimeout(timer); try { ws?.terminate(); } catch { /* gone */ } resolve({ ms: Date.now() - t0, ...r }); };
+    const timer = setTimeout(() => end({ ok: false, why: 'slow' }), timeoutMs);
+    try {
+      const q = new URLSearchParams(PARAMS); for (const k of cleanKeyterms(keyterms)) q.append('keyterm', k);
+      ws = new WebSocket(`${url}?${q.toString()}`, { headers: { Authorization: `Token ${apiKey}` } });
+    } catch { end({ ok: false, why: 'network' }); return; }
+    ws.on('unexpected-response', (_req, res) => end({ ok: false, code: res.statusCode, why: res.statusCode === 401 || res.statusCode === 403 ? 'key' : res.statusCode === 402 ? 'credit' : res.statusCode === 400 ? 'words' : 'refused' }));
+    ws.on('open', () => { try { ws.send(JSON.stringify({ type: 'CloseStream' })); } catch { /* fine */ } end({ ok: true }); });
+    ws.on('error', (e) => end({ ok: false, why: /\b(401|403)\b/.test(e.message) ? 'key' : 'network' }));
+  });
+}
+
+module.exports = { SilenceGate, DeepgramStream, costPerMinute: 0.0048, cleanKeyterms, probe };

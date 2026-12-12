@@ -60,6 +60,8 @@
       $('ivLiveNow').innerHTML = live ? '<i class="livedot"></i>Live now' : 'This call is happening now';
       $('ivLiveNow').title = live ? 'This call is for this interview' : ST.inCall ? 'Switch the call to this interview' : 'Start a call for this interview';
       $('ivLiveNow').classList.toggle('islive', live);
+      $('ivStartCall').textContent = live ? 'This call is for this interview' : ST.inCall ? 'Use this interview for my call' : 'Start a call for this interview';
+      $('ivStartCall').disabled = live; $('ivStartCall').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       renderRound(cur); renderAsk(cur);
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
@@ -320,12 +322,16 @@
     box.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', async () => { delete fresh[b.dataset.drop]; render(await api.iv.dropDraft(setId, b.dataset.drop)); }));
     // Save what you typed in a sample answer right away, so nothing is lost if you leave before keeping it.
     box.querySelectorAll('.ed[data-kind="draft"]').forEach((ed) => ed.querySelectorAll('textarea, input').forEach((el) => el.addEventListener('change', async () => {
-      const st = await api.iv.editDraft(setId, ed.dataset.q, edFields(ed)); if (st) ST = st;
+      const q = set.questions.find((x) => x.id === ed.dataset.q); const was = q?.draft?.full || '';
+      const f = edFields(ed);
+      const st = await api.iv.editDraft(setId, ed.dataset.q, f); if (st) ST = st;
+      if (el.classList.contains('dfull') && was && f.full) window.offerMyWords?.(was, f.full); // she fixed a misheard word: offer My words
     })));
     box.querySelectorAll('[data-keep]').forEach((b) => b.addEventListener('click', async () => {
       const ed = b.closest('.ed'); const id = ed.dataset.q; const q = set.questions.find((x) => x.id === id);
       const f = edFields(ed); if (!f.full && !f.cues.length) { warn('Write your answer first.'); return; }
       const from = ed.dataset.kind === 'kept' ? q?.answer : q?.draft;
+      if (from?.full && f.full) window.offerMyWords?.(from.full, f.full); // "Add HyperXite to My words?"
       if (!f.cues.length) f.cues = cueLines(f.full);
       delete editQ[id]; delete fresh[id];
       render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept', by: ed.dataset.kind === 'kept' ? 'Me' : (q?.draft?.model || 'AI sample') }));
@@ -465,8 +471,11 @@
     if (!r.ok) { warn(r.error); return; } render(r.state);
   });
 
-  // "This call is happening now": the same as Join call. It picks this interview in the Start call question.
+  // "This call is happening now" (hidden since 0.9: the interview is picked at Start call; the button and its id stay).
   $('ivLiveNow').addEventListener('click', () => { const cur = iv(); if (cur && liveNow() !== cur.id) joinCall(cur.id); });
+  // "Start a call for this interview": opens Start call with this interview picked (Join call). During a call it
+  // switches the call to this interview.
+  $('ivStartCall').addEventListener('click', () => { const cur = iv(); if (cur) joinCall(cur.id); });
   const makePdf = async (btn) => {
     const cur = iv(); if (!cur) return;
     const label = btn.textContent; btn.disabled = true; btn.textContent = 'Making the PDF...';

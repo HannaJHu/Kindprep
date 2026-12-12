@@ -8,6 +8,7 @@
 //   Every number in the answer is checked against your sources. Unknown numbers are flagged "check".
 const Anthropic = require('@anthropic-ai/sdk');
 const providers = require('./providers');
+const { promptLine } = require('./mywords');
 
 const PRICES = { // USD per million tokens: [input, output, cache read]
   'claude-haiku-5-5': [0.10, 0.50, 0.01],
@@ -104,7 +105,7 @@ ME reads them in a glance and says them out loud. ${role}
 WHAT TO ANSWER
 - Answer the most recent question or request from THEM. The transcript comes from speech-to-text, so words may be
   misheard. Work out what they meant.
-- Use what ME already said earlier in the call. Build on it. Never contradict it.
+${promptLine(settings.myWords) ? `- ${promptLine(settings.myWords)}\n` : ''}- Use what ME already said earlier in the call. Build on it. Never contradict it.
 - If a library note is ME'S PREPARED ANSWER and it fits what THEM asked, use it word for word. Change only the parts the
   question needs, and keep its numbers. ME wrote it and likes it.
 - For ME's own projects, experience, prices and specs, use ONLY the fact sheet, the library notes, the sample answers
@@ -140,9 +141,20 @@ ${notes.map((n, i) => `[${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}
 }
 
 // said: what ME already talked about earlier in this call, so answers bring new examples instead of repeating.
-function userTurn(notes, transcript, task, said = '') {
+// followUp: THEM's latest line follows up on ME's last answer (see followup.js), with that answer and what ME said.
+function followUpText(f) {
+  if (!f || !f.lastAnswer) return '';
+  return `THEM'S LATEST LINE IS A FOLLOW-UP to ME's last answer. Continue from that answer: do not start over, do not retell the story from
+the top, and do not switch to a different story. Answer the follow-up directly, with the new detail it asks for (how, why, the
+number, what ME would change), building on what ME already said. Keep every fact consistent with it.
+ME'S LAST ANSWER (shown on ME's screen):
+<<${String(f.lastAnswer).slice(0, 2500)}>>
+${f.herLines ? `WHAT ME ACTUALLY SAID OUT LOUD JUST NOW:\n<<${String(f.herLines).slice(0, 1500)}>>\n` : ''}
+`;
+}
+function userTurn(notes, transcript, task, said = '', followUp = null) {
   const earlier = said ? `EARLIER IN THIS CALL ME ALREADY TALKED ABOUT (do not reuse these stories, projects or examples unless THEM asks to go deeper on one of them; pick a different project or example from ME's facts instead):\n${said}\n\n` : '';
-  return [{ role: 'user', content: `${notesText(notes)}${earlier}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
+  return [{ role: 'user', content: `${notesText(notes)}${earlier}${followUpText(followUp)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
 }
 
 const HEADLINE_TASK = `Write the HEADLINE only. One line, at most 12 words. It is the direct answer or the key fact ME says first,
@@ -176,11 +188,11 @@ numbers, and why it matters. If THEM's question is unclear or off-script, answer
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
-async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '' }) {
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null }) {
   const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
   const r = await providers.stream({
     model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
-    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said)[0].content,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp)[0].content,
   });
   usage.usd += r.usd || 0; usage.calls++;
   onCost?.(r.usd || 0);
@@ -190,14 +202,14 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 // expand: the Expand button. One fuller answer that picks up from what ME has said so far.
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '' }) {
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null }) {
   // A special ask (key points, shorter): one stream with that task.
-  if (task) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 500, notes, transcript, task, onText: onBody, signal, said }) };
-  if (expand) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 900, notes, transcript, task: EXPAND_TASK, onText: onBody, signal, said }) };
+  if (task) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 500, notes, transcript, task, onText: onBody, signal, said, followUp }) };
+  if (expand) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 900, notes, transcript, task: EXPAND_TASK, onText: onBody, signal, said, followUp }) };
   // Headline hidden in Settings: one stream, straight into the answer (also a little faster and cheaper).
-  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal, said }) };
-  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal, said });
-  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal, said });
+  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal, said, followUp }) };
+  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal, said, followUp });
+  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal, said, followUp });
   return { head, body };
 }
 
@@ -206,8 +218,8 @@ const FULL_TASK = `Write ME's answer in two parts.
 Line 1: the HEADLINE, at most 12 words, the direct answer or key fact.
 Then a blank line, then 2 to 4 spoken sentences (about 40 to 80 words) with the how, the why and a concrete detail.
 All in ME's voice. No labels, no quotes, no markdown.`;
-function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '' }) {
-  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said });
+function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '', followUp = null }) {
+  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said, followUp });
 }
 
 // ---------- number guard ----------
@@ -361,7 +373,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { POINTS_TASK, shorterTask, VOICE_RULES,
+module.exports = { POINTS_TASK, shorterTask, VOICE_RULES, userTurn,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

@@ -34,6 +34,7 @@ const DEFAULTS = {
   factSheet: '',                   // your one-page facts: projects, numbers, product info
   voiceSamples: [],                // [{ q, a }] answers you recorded out loud
   keyterms: '',                    // extra words for speech-to-text, comma separated
+  myWords: [],                     // My words (0.9): her names and terms, for speech-to-text, question matching and the AI
   backupModel: 'gemini-3.8-flash', // takes over when the main AIs fail or run out of credit
   photos: {},                      // { slot: file name } your own page photos, kept in %APPDATA%\\RecordMee\\photos
   styleNotes: [],

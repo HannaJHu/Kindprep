@@ -177,4 +177,98 @@ function searchIndex(ms, p, query, { limit = 6, maxChars = 6000 } = {}) {
   return out;
 }
 
-module.exports = { INDEX_VERSION, OPTIONS, CHUNK, chunk, readFolder, docsForPack, catalogOf, piecesOf, buildIndex, buildIndexAsync, saveIndex, loadIndex, queryTerms, searchIndex, STOP };
+// ---------- your saved calls (Call reports, "Ask your calls") ----------
+// Built in the library helper too, so many long calls never slow the app. Each call is split into small pieces of
+// 3 turns (overlapping by one), so a hit points at the spot in the transcript. The report is a piece too.
+const CALL_OPTIONS = { fields: ['title', 'text'], storeFields: [], searchOptions: { boost: { title: 1.5 }, fuzzy: 0.15, prefix: true } };
+const CALL_PIECE_CHARS = 1400;
+
+// "ME: hi\nTHEM: hello" -> [{ who, text }]. Lines without a label join the line before (the same as the call page).
+function callTurns(transcript) {
+  const out = [];
+  for (const line of String(transcript || '').split('\n')) {
+    const m = line.match(/^(ME|THEM):\s?(.*)$/);
+    if (m) out.push({ who: m[1], text: m[2] }); else if (line.trim() && out.length) out[out.length - 1].text += ` ${line.trim()}`;
+  }
+  return out;
+}
+
+// calls: [{ id, title, startedAt, transcript, report }] -> pieces { calls, call: [], turn: [], text: [], count }
+function callPiecesOf(calls) {
+  const p = { calls: [], call: [], turn: [], text: [], count: 0 };
+  for (const c of calls || []) {
+    if (!c || !c.id) continue;
+    const ci = p.calls.push({ id: c.id, title: String(c.title || 'Call'), startedAt: c.startedAt || '' }) - 1;
+    const t = callTurns(c.transcript);
+    const name = (w) => (w === 'ME' ? 'You' : 'Them');
+    for (let i = 0; i < t.length; i += 2) {
+      const text = t.slice(i, i + 3).map((x) => `${name(x.who)}: ${x.text}`).join('\n').slice(0, CALL_PIECE_CHARS);
+      if (text.trim()) { p.call.push(ci); p.turn.push(i); p.text.push(text); }
+      if (i + 3 >= t.length) break;
+    }
+    for (const piece of chunk(String(c.report || ''))) if (piece.trim()) { p.call.push(ci); p.turn.push(-1); p.text.push(piece.slice(0, CALL_PIECE_CHARS)); }
+  }
+  p.count = p.text.length;
+  return p;
+}
+
+function buildCallIndex(p) {
+  const ms = new MiniSearch(CALL_OPTIONS);
+  for (let i = 0; i < p.count; i++) ms.add({ id: i, title: p.calls[p.call[i]].title, text: p.text[i] });
+  return ms;
+}
+
+// Which turn in a piece says the most about the question (for "open the call at this spot").
+function bestTurn(p, i, terms, turns) {
+  const start = p.turn[i];
+  if (start < 0) return { turn: -1, quote: p.text[i].replace(/\s+/g, ' ').slice(0, 260) };
+  let best = start; let bestN = -1;
+  for (let k = start; k < Math.min(turns.length, start + 3); k++) {
+    const words = turns[k].text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+    const n = terms.reduce((a, term) => a + (words.some((w) => w.startsWith(term) || (term.length >= 5 && w.startsWith(term.slice(0, -1)))) ? 1 : 0), 0);
+    if (n > bestN) { bestN = n; best = k; }
+  }
+  return { turn: best, quote: turns[best] ? turns[best].text.slice(0, 260) : '' };
+}
+
+// The best spots in her calls for a question. At most `perCall` from one call, so several calls can show.
+// transcripts: { callId: transcript } (to find the best line in a piece). Returns [{ id, title, startedAt, turn, quote, text, score }].
+function searchCalls(ms, p, query, { limit = 6, perCall = 3, transcripts = {} } = {}) {
+  if (!ms || !p.count || !String(query || '').trim()) return [];
+  const terms = queryTerms(ms, query);
+  if (!terms.length) return [];
+  const hits = ms.search(terms.join(' '), { combineWith: 'OR', boost: { title: 1.5 }, prefix: (term) => term.length >= 4, fuzzy: (term) => (term.length >= 6 ? 0.2 : 0) });
+  const out = []; const per = {}; const turnsOf = {};
+  for (const h of hits) {
+    const c = p.calls[p.call[h.id]]; if (!c) continue;
+    if ((per[c.id] || 0) >= perCall) continue;
+    if (!turnsOf[c.id]) turnsOf[c.id] = callTurns(transcripts[c.id]);
+    const b = bestTurn(p, h.id, terms, turnsOf[c.id]);
+    if (out.some((x) => x.id === c.id && x.turn === b.turn)) continue;
+    per[c.id] = (per[c.id] || 0) + 1;
+    out.push({ id: c.id, title: c.title, startedAt: c.startedAt, turn: b.turn, quote: b.quote, text: p.text[h.id], score: Math.round(h.score * 10) / 10 });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+// Reads the saved calls in a folder. cache: { key, ms, p, transcripts } from the last time; reused when no file changed.
+function callsIndexFor(dir, cache = null) {
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort(); } catch { names = []; }
+  const stats = names.map((f) => { try { const st = fs.statSync(path.join(dir, f)); return `${f}:${st.size}:${Math.round(st.mtimeMs)}`; } catch { return f; } });
+  const key = stats.join('|');
+  if (cache && cache.key === key) return cache;
+  const calls = []; const transcripts = {};
+  for (const f of names) {
+    let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
+    if (!r || typeof r !== 'object') continue; // a damaged call file
+    const title = String(r.title || r.name || '').trim() || (r.startedAt ? `Call on ${String(r.startedAt).slice(0, 10)}` : 'Call');
+    calls.push({ id: f, title, startedAt: r.startedAt || '', transcript: r.transcript || '', report: r.report || '' });
+    transcripts[f] = r.transcript || '';
+  }
+  const p = callPiecesOf(calls);
+  return { key, p, ms: buildCallIndex(p), transcripts };
+}
+
+module.exports = { INDEX_VERSION, OPTIONS, CHUNK, chunk, readFolder, docsForPack, catalogOf, piecesOf, buildIndex, buildIndexAsync, saveIndex, loadIndex, queryTerms, searchIndex, STOP,
+  callTurns, callPiecesOf, buildCallIndex, searchCalls, callsIndexFor };

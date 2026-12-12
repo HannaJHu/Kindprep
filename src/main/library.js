@@ -227,6 +227,24 @@ class Library {
   }
 }
 
+
+// Ask your calls (Call reports): search her saved calls in the helper, so many long calls never slow the app.
+// Without the helper (tests, or it could not start), the search runs here.
+Library.prototype.searchCallsAsync = function searchCallsAsync(dir, query, { timeoutMs = 8000, limit = 6 } = {}) {
+  if (!String(query || '').trim()) return Promise.resolve([]);
+  const local = () => {
+    try { this.callsLocal = L.callsIndexFor(dir, this.callsLocal); return L.searchCalls(this.callsLocal.ms, this.callsLocal.p, query, { limit, transcripts: this.callsLocal.transcripts }); } catch { return []; }
+  };
+  if (!this.helper) return Promise.resolve(local());
+  return new Promise((resolve) => {
+    const id = this.nextId++;
+    const timer = setTimeout(() => { this.pending.delete(id); resolve(local()); }, timeoutMs);
+    this.pending.set(id, { done: (hits, m = {}) => { clearTimeout(timer); resolve(m.ready === false ? local() : hits); } });
+    try { this.helper.postMessage({ type: 'calls', id, dir, query: String(query).slice(0, 1000), opts: { limit } }); }
+    catch { this.pending.delete(id); clearTimeout(timer); resolve(local()); }
+  });
+};
+
 // ---------- parsing helpers ----------
 const isConversation = (o) => o && typeof o === 'object' && Array.isArray(o.chat_messages);
 const isProject = (o) => o && typeof o === 'object' && ('prompt_template' in o || Array.isArray(o.docs)) && !isConversation(o);

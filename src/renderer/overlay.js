@@ -96,19 +96,28 @@ function moveTo(next) {
   if (done && pos >= spans.length) { clearTimeout(clearTimer); clearTimer = setTimeout(clear, 12000); }
 }
 
-function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; showMatch(null); timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
+function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; showType(null); showMatch(null); timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
+
+// The question type tag ("Behavioral · use STAR"), on the same line as the match, set before the words come,
+// so the headline below it never moves.
+function showType(t) {
+  const el = $('qType');
+  if (!t || !t.label) { el.hidden = true; el.textContent = ''; } else { el.textContent = t.hint ? `${t.label} · ${t.hint}` : t.label; el.dataset.type = t.type || ''; el.hidden = false; }
+  topOn();
+}
+const topOn = () => $('matchTop').classList.toggle('on', Boolean($('matchText').textContent || !$('chipNext').hidden || !$('qType').hidden));
 
 // Which saved answer this is, on top: "ASP · Tell me about yourself · 92%", and the Next match chip
 // (the next saved answer for the same question, then a fresh AI answer). Shown before the words, so they never move.
 function showMatch(m) {
   const line = $('matchText'); const chip = $('chipNext');
-  if (!m) { line.textContent = ''; chip.hidden = true; $('matchTop').classList.remove('on'); return; }
+  if (!m) { line.textContent = ''; chip.hidden = true; topOn(); return; }
   const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
-  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer' : m.total ? 'New AI answer · saved answers are close' : '';
+  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer' : m.followUp ? '' : m.total ? 'New AI answer · saved answers are close' : '';
   chip.hidden = !(m.matched || m.total);
   chip.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer
   chip.title = chip.textContent === 'Fresh AI answer' ? 'Write a fresh AI answer to this question instead' : `Show ${m.matched ? 'the next' : 'a'} saved answer for this question`;
-  $('matchTop').classList.toggle('on', Boolean(line.textContent || !chip.hidden));
+  topOn();
 }
 $('chipNext').addEventListener('click', (e) => { e.stopPropagation(); window.rm.nextMatch(); });
 
@@ -201,7 +210,7 @@ window.rm.onAnswer((a) => {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
     stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
-    if (a.source !== 'recap') showMatch(a.match);
+    if (a.source !== 'recap') { showType(a.qtype); showMatch(a.match); }
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
   } else if (a.state === 'head') {
@@ -216,10 +225,11 @@ window.rm.onAnswer((a) => {
     showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
+    if (a.clearMatch) showMatch(null); // a Fresh AI answer that failed: the old saved answer's line goes
     done = true; tag = 'from your notes';
     headText = a.text || ''; bodyText = ''; render(a.text ? '' : 'Nothing in your notes matches.');
     timing.textContent = a.reason || 'offline';
-  } else if (a.state === 'error') { answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
+  } else if (a.state === 'error') { showMatch(a.match || null); if (!a.match) showType(null); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
   else if (a.state === 'clear') clear();
 });
 

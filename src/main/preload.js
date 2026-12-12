@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('rm', {
   callTally: () => ipcRenderer.invoke('calls:tally'),
   callTag: (id, kind) => ipcRenderer.invoke('calls:tag', id, kind),
   callPdf: (id) => ipcRenderer.invoke('calls:pdf', id),
+  callAsk: (question) => ipcRenderer.invoke('calls:ask', question), // 0.9: Ask your calls (only the best snippets go to the AI)
+  preflight: () => ipcRenderer.invoke('preflight:run'), // 0.9: Check my setup (Deepgram, AI key, answer key, captions)
   onCallAnalyzed: (fn) => ipcRenderer.on('callAnalyzed', (_e, d) => fn(d)),
   listKnowledge: () => ipcRenderer.invoke('knowledge:list'),
   addKnowledge: () => ipcRenderer.invoke('knowledge:add'),

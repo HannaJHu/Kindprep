@@ -6,7 +6,7 @@ const os = require('os');
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
-const { DeepgramStream, costPerMinute } = require('./deepgram');
+const { DeepgramStream, costPerMinute, probe: probeDeepgram } = require('./deepgram');
 const { Turns, waitForWords } = require('./turns');
 const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
@@ -29,6 +29,11 @@ const localstt = require('./localstt');
 const perf = require('./perf');
 const { Overlay } = require('./overlay');
 const { findPrepared, looksLikeQuestion } = require('./prepared');
+const { followUpKind, herLastLines } = require('./followup');
+const { tagFor } = require('./qtype');
+const myWords = require('./mywords');
+// A follow-up only gets a saved answer when a saved question clearly matches (not just shares a few words).
+const FOLLOWUP_MATCH = 0.9;
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
 let voice = null; // a sample-answer recording in progress
@@ -214,6 +219,62 @@ async function stopCall() {
   if (settings.learnFromCalls !== false && transcript.split(/\s+/).length > 80) analyzeCall(file).then((r) => send(panel, 'callAnalyzed', { file, ...r })).catch(() => {});
 }
 
+// ---------- Check my setup ----------
+// Each item: { id, state: 'ok' | 'warn', title, text, fix, ms }. Never throws. About 3 seconds at most.
+async function preflight() {
+  const t0 = Date.now(); const items = [];
+  const item = (id, state, title, text, fix = '', ms = 0) => items.push({ id, state, title, text, fix, ms });
+  const speech = (async () => {
+    if (settings.sttEngine === 'local') {
+      const ready = localstt.modelReady(modelsRoot());
+      return item('speech', ready ? 'ok' : 'warn', 'Speech-to-text', ready ? 'The free speech model on this laptop is ready.' : 'The free speech model is not downloaded yet.', ready ? '' : 'Download it in Settings, Calls and audio.');
+    }
+    const key = store.getKey('deepgram');
+    if (!key) return item('speech', 'warn', 'Speech-to-text', 'No Deepgram key saved.', 'Add your Deepgram key in Settings, Keys.');
+    const r = await probeDeepgram({ apiKey: key, keyterms: keyterms(), timeoutMs: 2600 });
+    const fix = { key: 'Deepgram said no to your key. Paste it again in Settings, Keys.', credit: 'Your Deepgram credit is used up. Add credit, or switch to free speech-to-text in Settings.',
+      words: 'Deepgram did not accept one of your special words. Remove odd symbols from My words.', slow: 'Deepgram is slow right now. Check your internet.', network: 'Can\'t reach Deepgram. Check your internet.', refused: 'Deepgram said no. Try again in a minute.' }[r.why] || '';
+    return item('speech', r.ok ? 'ok' : 'warn', 'Speech-to-text', r.ok ? `Deepgram connected in ${(r.ms / 1000).toFixed(1)} s.` : 'Deepgram did not connect.', fix, r.ms);
+  })();
+  const ai = (async () => {
+    const keys = aiKeys(); const model = settings.smartModel; const p = providers.providerOf(model);
+    const name = providers.CATALOG[p]?.name || 'AI';
+    const others = [settings.hideHeadline ? '' : settings.fastModel].filter(Boolean).map(providers.providerOf).filter((x) => x !== p && !keys[x]);
+    if (p === 'codex') return item('ai', keys.codex ? 'ok' : 'warn', 'AI answers', keys.codex ? 'Codex is set up.' : 'Codex is not ready.', keys.codex ? '' : 'Check Codex in Settings, or pick another AI.');
+    if (!keys[p]) return item('ai', 'warn', 'AI answers', `No ${name} key saved.`, `Add your ${name} key in Settings, Keys, or pick another AI.`);
+    const t1 = Date.now();
+    try {
+      await providers.stream({ model, keys, geminiKind: settings.geminiKind, system: 'Reply with OK.', user: 'Say OK.', maxTokens: 5, timeoutMs: 2800 });
+      const ms = Date.now() - t1;
+      if (others.length) return item('ai', 'warn', 'AI answers', `${name} works. The headline AI has no key.`, `Add its key in Settings, or hide the headline on the Live call page.`, ms);
+      return item('ai', 'ok', 'AI answers', `${name} answered in ${(ms / 1000).toFixed(1)} s.`, '', ms);
+    } catch (e) {
+      const ms = Date.now() - t1; const m = claude.friendlyError(e);
+      const busy = /busy|no answer after/i.test(m);
+      return item('ai', 'warn', 'AI answers', busy ? `${name} is slow right now.` : m, busy ? 'It usually clears in a few minutes. Your backup AI takes over meanwhile.' : 'Use "Test my keys" in Settings, Keys.', ms);
+    }
+  })();
+  // Right Ctrl: the system-wide key helper, when Right Ctrl is turned on.
+  const mode = triggers.hookMode(); const keyName = settings.triggerAccelerator || 'Ctrl+Shift+Space';
+  if (!settings.triggerRightCtrl) item('key', 'ok', 'Answer key', `Right Ctrl is off. Your answer key is ${keyName}.`);
+  else if (mode === 'helper' || mode === 'in-process') item('key', 'ok', 'Answer key', 'Right Ctrl is ready.');
+  else item('key', 'warn', 'Answer key', 'Right Ctrl can\'t be heard on this laptop.', `Use ${keyName} or the on-screen button instead.`);
+  // The captions window: made, working, and on a screen you can see.
+  const cap = ov && ov.captions;
+  const capOk = Boolean(cap && !cap.isDestroyed() && !cap.webContents.isCrashed());
+  let onScreen = false;
+  if (capOk) { const b = ov.capBounds(); onScreen = screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y; }); }
+  if (!capOk) item('captions', 'warn', 'Captions', 'The captions window is not working.', 'Restart RecordMee.');
+  else if (!onScreen) item('captions', 'warn', 'Captions', 'The captions are off the screen.', 'Click "Reset captions to the middle" below.');
+  else item('captions', 'ok', 'Captions', settings.hideFromShare ? 'Ready, and hidden from screen share.' : 'Ready. They show in screen share.', settings.hideFromShare ? '' : 'Turn on "Hide the captions when I share my screen" in Settings, Captions.');
+  await Promise.all([speech, ai]);
+  const order = ['speech', 'ai', 'key', 'captions'];
+  items.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  perf.log('preflight', { ms: Date.now() - t0, speech: items.find((x) => x.id === 'speech')?.state, speechMs: items.find((x) => x.id === 'speech')?.ms,
+    ai: items.find((x) => x.id === 'ai')?.state, aiMs: items.find((x) => x.id === 'ai')?.ms, hook: mode, captions: items.find((x) => x.id === 'captions')?.state });
+  return items;
+}
+
 // Smart analyze: one AI pass over a finished call.
 // - Your strongest sentences become best lines, and a few of your real answers become voice samples (My voice).
 // - Lasting style patterns become style notes.
@@ -325,10 +386,10 @@ async function findNotes(heard) {
 }
 
 // Words the speech-to-text engine should expect: your fact sheet's key terms plus any you typed in Settings.
+// Her own name first, so it is spelled right in transcripts and in answers saved from calls, then My words (Settings),
+// then the special words she typed, then her fact sheet's key terms. No repeats, capped to what Deepgram takes (mywords.js).
 function keyterms() {
-  const typed = String(settings.keyterms || '').split(',').map((t) => t.trim()).filter(Boolean);
-  // Her own name first, so it is spelled right in transcripts and in answers saved from calls.
-  return [...new Set([...claude.nameTermsFrom(settings), ...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
+  return myWords.mergeKeyterms({ name: claude.nameTermsFrom(settings), myWords: settings.myWords, typed: settings.keyterms, facts: claude.keyTermsFrom(settings.factSheet) });
 }
 
 // The model lists, using what each service says your key can use (saved in settings.liveModels).
@@ -462,13 +523,13 @@ function matchOf(p, from, n) {
     line: [shortCo(p.company), p.question.text, `${pct}%`].filter(Boolean).join(' · '), n, total: call && call.match ? call.match.cands.length : 1 };
 }
 // A saved answer on screen: her own words, no AI call.
-function showPrepared(prepared, { source, heard, matchInfo, from }) {
+function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }) {
   const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
   const points = settings.addonCueCards && settings.cueMode === 'points';
   call.answering?.abort(); call.answering = null;
   call.lastPreparedQ = prepared.question.id;
   ov?.showCaptions(); // hidden with the X: show again
-  both('answer', { state: 'start', source, heard, match: matchInfo });
+  both('answer', { state: 'start', source, heard, match: matchInfo, qtype });
   if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
   // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
   const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
@@ -483,7 +544,7 @@ function nextMatch() {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   const m = call.match;
   if (!m || !m.heard) { both('answer', { state: 'error', text: 'Ask for an answer first. Then Next match shows other saved answers.' }); return; }
-  const show = (i) => { m.idx = i; const p = m.cands[i]; showPrepared(p, { source: 'next', heard: m.heard, from: m.from, matchInfo: matchOf(p, m.from, i) }); };
+  const show = (i) => { m.idx = i; const p = m.cands[i]; showPrepared(p, { source: 'next', heard: m.heard, from: m.from, matchInfo: matchOf(p, m.from, i), qtype: m.qtype }); };
   // m.idx: the saved answer on screen (0, 1, 2), -1 = an AI answer came first, cands.length = the AI answer after them.
   if (m.idx >= m.cands.length || m.idx < 0) {
     if (m.cands.length) { show(0); return; }
@@ -495,7 +556,7 @@ function nextMatch() {
 
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
-  if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
+  if (overCap()) { both('answer', { state: 'error', clearMatch: true, text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
@@ -521,9 +582,18 @@ async function askAnswer(source) {
   const nextAi = source === 'next-ai';
   const points = settings.addonCueCards && settings.cueMode === 'points';
   if (shorter && !call.lastAnswer) { both('answer', { state: 'error', text: 'There is no answer to shorten yet.' }); return; }
+  // A follow-up ("And then what?", "How did you measure that?"): the answer continues from her last answer instead of
+  // starting over, and a saved answer only shows when a saved question clearly matches (followup.js). Instant, no AI call.
+  const interviewCall = settings.mode !== 'sales';
+  const fuKind = !expand && !shorter && !nextAi && interviewCall && source !== 'auto-me'
+    ? followUpKind(call.turns.lastThem()?.text || '', { hasContext: Boolean(call.lastAnswer) }) : '';
+  const fu = fuKind ? { kind: fuKind, lastAnswer: call.lastAnswer, herLines: herLastLines(call.turns.transcript) }
+    : nextAi && call.match ? call.match.fu || null : null;
+  if (fuKind) perf.log('answer.followup', { kind: fuKind, source });
   let asked = ''; // the text that was looked up (their question, or the question part of her line)
   const found = !expand && !shorter && !nextAi && interviews
-    ? findPrepared({ turns: call.turns.transcript, source, match: (t) => { asked = t; return interviews.matchAnswer(t); }, lastAnswer: source === 'auto-me' ? call.lastAnswer : '' })
+    ? findPrepared({ turns: call.turns.transcript, source, lastAnswer: source === 'auto-me' ? call.lastAnswer : '',
+      match: (t) => { asked = t; const m = interviews.matchAnswer(t); return m && fuKind && m.score < FOLLOWUP_MATCH ? null : m; } })
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
   const prepared = found && found.prepared;
@@ -534,30 +604,36 @@ async function askAnswer(source) {
   if (!expand && !shorter && !nextAi && interviews) {
     // Nothing matched: the question on screen is their last line, not an older line that was tried.
     const q = found ? asked : heard;
-    const cands = interviews.matchCandidates(q, 3);
-    call.match = { heard: q, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1 };
+    const all = interviews.matchCandidates(q, 3);
+    const cands = fu ? all.filter((c) => c.score >= FOLLOWUP_MATCH) : all; // a follow-up: only clear matches for Next match
+    // The question type tag on the captions ("Behavioral · use STAR"). Interview calls only.
+    const qtype = interviewCall ? tagFor(q, { kind: interviews.questionKindOf(q), followUp: Boolean(fu) }) : null;
+    call.match = { heard: q, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1, fu, qtype };
+    if (qtype) perf.log('answer.qtype', { type: qtype.type });
   }
+  const qtype = call.match ? call.match.qtype || null : null; // Expand and Shorter keep the question's tag
   // Why this answer: shown under "Latest answer" on the Live call page and on top of the captions.
   const matchInfo = expand || shorter || !interviews ? null
     : prepared ? matchOf(prepared, found.from, 0)
     : (() => {
       const total = call.match ? call.match.cands.length : 0;
+      if (fu) return { matched: false, question: '', pct: 0, total, n: 0, viaNext: nextAi, followUp: true }; // no "closest" for a follow-up
       const c = interviews.closest(heard);
       return { matched: false, question: c ? c.question : '', pct: c ? c.pct : 0, total, n: 0, viaNext: nextAi };
     })();
-  if (prepared) { showPrepared(prepared, { source, heard, matchInfo, from: found.from }); return; }
+  if (prepared) { showPrepared(prepared, { source, heard, matchInfo, from: found.from, qtype }); return; }
   const transcript = call.turns.recent(150);
   // A new AI answer needs your AI keys (your own prepared answers above don't).
   const keys = aiKeys();
   const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
-  if (needed.length) { both('answer', { state: 'error', match: matchInfo, text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
+  if (needed.length) { both('answer', { state: 'error', match: nextAi ? null : matchInfo, clearMatch: nextAi, text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   call.answering?.abort();
   const ctrl = new AbortController(); call.answering = ctrl;
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
   const mark = () => { if (!first) first = Date.now() - t0; };
   ov?.showCaptions(); // hidden with the X: show again for a new answer
-  both('answer', { state: 'start', source, heard, match: matchInfo });
+  both('answer', { state: 'start', source, heard, match: matchInfo, qtype });
   // Your library notes for this question: at most LIVE_SEARCH_MS, never longer (see findNotes).
   const libNotes = await findNotes(heard);
   if (ctrl.signal.aborted || call?.answering !== ctrl) { if (!call) both('answer', { state: 'clear' }); return; } // the call ended, or a newer answer started
@@ -565,7 +641,7 @@ async function askAnswer(source) {
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...libNotes];
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const { head, body } = claude.answer({
-    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu,
     task: shorter ? claude.shorterTask(call.lastAnswer) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
@@ -586,7 +662,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, onText: (t) => {
+        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, followUp: fu, onText: (t) => {
           mark(); const before = all; all += t;
           if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
@@ -608,7 +684,7 @@ async function askAnswer(source) {
     }
     // 2. No AI can be reached. Show the closest line from your own notes instead.
     const line = claude.fallbackLine(heard, settings.factSheet, notes);
-    both('answer', { state: 'fallback', text: line, reason });
+    both('answer', { state: 'fallback', text: line, reason, clearMatch: nextAi }); // Fresh AI answer failed: no old match line
     pushStats(); return;
   }
   // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
@@ -699,6 +775,7 @@ function setupIPC() {
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers();
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
+    if ('myWords' in patch) interviews?.setWords(settings.myWords);
     if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
     if (patch.sttEngine === 'local' && was.sttEngine !== 'local') warmLocal();
     if (call) { call.counter.setFillers(settings.fillerWords); call.turns.textEcho = settings.echoFilter !== false; }
@@ -1149,6 +1226,45 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     const cur = JSON.parse(fs.readFileSync(f, 'utf8')); cur.speakers = all; fs.writeFileSync(f, JSON.stringify(cur, null, 2));
     return { speakers: all, model: writerName(used) };
   }));
+  // Ask your calls (Call reports): search her saved calls (in the library helper), then send only the best few snippets
+  // to a free AI first, and answer with links to the calls and the spot in each one.
+  ipcMain.handle('calls:ask', wrap(async (_e, question) => {
+    const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (!q) throw new Error('Type a question about your calls first.');
+    const t0 = Date.now();
+    const hits = await library.searchCallsAsync(callsDir(), q, { limit: 6 });
+    perf.log('calls.ask', { ms: Date.now() - t0, hits: hits.length });
+    if (!hits.length) return { answer: '', hits: [], noMatch: true };
+    let models = []; let keys = {}; let geminiKind = settings.geminiKind;
+    try { ({ keys, models, geminiKind } = prepModels()); } catch { models = []; }
+    if (!models.length) return { answer: '', hits, noKey: true };
+    const snip = hits.map((h, i) => `[${i + 1}] ${h.title} (${String(h.startedAt).slice(0, 10)})\n${h.text}`).join('\n\n');
+    const user = `ME asks about ME's own past calls (interviews and practice). Below are the only parts of ME's saved call transcripts that matched.
+"You" is ME, "Them" is the other person.
+
+${snip}
+
+ME'S QUESTION: ${q}
+
+Answer in 1 to 4 short, plain sentences, using only these snippets. Put the snippet number in brackets after each fact, like [1].
+If the snippets don't answer the question, say so plainly and say what they do mention. Never make anything up. No markdown.`;
+    let last = null;
+    for (const model of models) {
+      try {
+        const t1 = Date.now();
+        const out = await providers.stream({ model, keys, geminiKind, system: 'You answer questions about the user\'s own saved call transcripts. Be short, plain and exact.', user, maxTokens: 350, timeoutMs: 30000 });
+        perf.log('calls.ask.ai', { ms: Date.now() - t1, snippets: hits.length });
+        return { answer: String(out.text || '').trim(), hits, model: writerName(model) };
+      } catch (e) { last = e; }
+    }
+    return { answer: '', hits, aiError: claude.friendlyError(last) };
+  }));
+  // Check my setup (Live call page and the Start call picker): Deepgram, the AI key, the answer key and the captions,
+  // in about 3 seconds. The mic and their audio are checked in the window (panel.js). Timings go to perf.log.
+  ipcMain.handle('preflight:run', async () => {
+    if (call) return { ok: false, error: 'End the call first, then check your setup.' };
+    return { ok: true, items: await preflight() };
+  });
   ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
@@ -1372,6 +1488,7 @@ app.whenReady().then(() => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   interviews = new Interviews(app.getPath('userData'));
   interviews.setFacts(settings.factSheet); // her project words fix misheard words in questions
+  interviews.setWords(settings.myWords); // and so do My words
   attachments = new Attachments(app.getPath('userData'));
   readMyFiles().catch(() => {});
   spending.init(app.getPath('userData'));

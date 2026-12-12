@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { normalize, questionKind, companyNames, vocabFrom, FAMILY, COMPANY_QUESTIONS } = require('./qmatch');
+const { matchVocab } = require('./mywords');
 
 const STAGES = {
   recruiter: 'Recruiter or HR screen',
@@ -306,13 +307,16 @@ class Interviews {
   // ---------- matching a heard question to a saved answer ----------
   // Fact sheet words (project names) help fix misheard words. Set by main when settings load or change.
   setFacts(text) { this.factText = String(text || ''); this.ctxKey = ''; }
+  // My words (Settings): her names and terms, so a misheard one in a question still matches (see mywords.js).
+  setWords(list) { this.myWords = matchVocab(list); this.ctxKey = ''; }
   matchCtx() {
     const ivs = this.data.interviews;
-    const key = `${ivs.length}|${ivs.map((iv) => `${iv.id}:${iv.company}:${iv.questions.length}`).join(',')}|${(this.factText || '').length}`;
+    const key = `${ivs.length}|${ivs.map((iv) => `${iv.id}:${iv.company}:${iv.questions.length}`).join(',')}|${(this.factText || '').length}|${[...(this.myWords || [])].join(',')}`;
     if (this.ctxKey === key && this.ctx) return this.ctx;
     const companies = []; const byIv = {};
     for (const iv of ivs) { const c = companyNames(iv.company); if (c) { byIv[iv.id] = c.key; if (!companies.some((x) => x.key === c.key)) companies.push(c); else c.names.forEach((n) => companies.find((x) => x.key === c.key).names.add(n)); } }
     const vocab = vocabFrom([this.factText || '', ...ivs.flatMap((iv) => iv.questions.map((q) => q.text))].join('\n'));
+    for (const w of this.myWords || []) vocab.add(w);
     for (const c of companies) vocab.delete(c.key);
     this.ctx = { companies, vocab, byIv, keys: companies.map((c) => c.key), saved: new Map() };
     this.ctxKey = key;
@@ -325,6 +329,12 @@ class Interviews {
     const info = { norm: n.text, named: n.named, kind: questionKind(n.text, ctx.keys) || (n.named.size ? 'named' : '') };
     ctx.saved.set(q.text, info);
     return info;
+  }
+
+  // Which company question this is ("intro", "whyCompany", ...), or '' (for the question type tag, qtype.js).
+  questionKindOf(heard) {
+    if (!heard) return '';
+    const ctx = this.matchCtx(); return questionKind(normalize(heard, ctx).text, ctx.keys);
   }
 
   // Every saved answer that may be used for what they asked, with its score. Company questions (about her or the

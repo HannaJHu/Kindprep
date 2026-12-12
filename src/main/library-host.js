@@ -10,6 +10,7 @@ let dir = ''; // %APPDATA%\RecordMee\library
 let cur = null; // { ms, p }: the index searches use now (the old one keeps working while a new one builds)
 let running = false; let again = false; let lastSearch = 0; let saveTimer = null;
 let quietMs = 60000; // no search for this long = not in a call: safe to save
+let calls = null; // the search index of her saved calls ("Ask your calls"), rebuilt only when a call file changed
 const port = process.parentPort;
 const say = (msg) => { try { port.postMessage(msg); } catch { /* the app is closing */ } };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -66,5 +67,10 @@ port.on('message', (e) => {
     const t0 = Date.now();
     let hits = []; try { hits = L.searchIndex(cur.ms, cur.p, m.query, m.opts || {}); } catch { hits = []; }
     say({ type: 'result', id: m.id, hits, ready: true, took: Date.now() - t0, pieces: cur.p.count });
+  } else if (m.type === 'calls') {
+    // Ask your calls: search her saved call transcripts and reports (Call reports page).
+    const t0 = Date.now(); let hits = [];
+    try { calls = L.callsIndexFor(m.dir, calls); hits = L.searchCalls(calls.ms, calls.p, m.query, { ...(m.opts || {}), transcripts: calls.transcripts }); } catch { hits = []; }
+    say({ type: 'result', id: m.id, hits, ready: true, took: Date.now() - t0, pieces: calls ? calls.p.count : 0 });
   }
 });

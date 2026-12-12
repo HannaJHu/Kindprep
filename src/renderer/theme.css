@@ -1301,3 +1301,92 @@ body.incall #tab-live > .bankmini select { flex: 0 1 auto; width: auto; max-widt
 }
 /* Question rows: smaller buttons so the question reads first */
 #ivQList .qrow > .row button.ghost { padding: 6px 12px; font-size: 13.5px; }
+
+/* ===================== 0.9 features: question tag, Check my setup, Ask your calls, My words =====================
+   Same conventions as the design round above: tokens only (light and dark follow), hairlines, one purple accent. */
+
+/* Question type tag, on the Latest answer card: a quiet pill above the answer. */
+.qtag { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 2px 10px; margin: 0 0 2px; border: 1px solid var(--line-strong);
+  border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qtag b { color: var(--text); font-weight: 600; }
+.qtag[hidden] { display: none; }
+.qtag[data-type="followUp"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
+.matchrow .qtag { flex: 0 1 auto; }
+
+/* Check my setup: a calm checklist. Green check or amber mark, one plain fix line. */
+.preflight .pfhead { display: flex; align-items: flex-start; gap: 16px; }
+.preflight .pfhead h2 { margin-bottom: 2px; }
+.preflight .pfhead p { margin: 0; }
+.preflight .pfhead button { flex: none; white-space: nowrap; }
+.preflight #pfState { margin: 10px 0 0; }
+.preflight #pfState:empty { display: none; }
+body.incall #pfCard { display: none; }
+.pflist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 24px; }
+.pflist[hidden] { display: none; }
+.pf { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); min-width: 0; }
+.pfi { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 12px/1 var(--sans);
+  background: var(--surface-2); color: var(--muted); }
+.pfi svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pf.ok .pfi { background: var(--good-soft); color: var(--good); }
+.pf.warn .pfi { background: var(--warn-soft); color: var(--warn); }
+.pf.wait .pfi { background: none; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: pfspin 1s linear infinite; }
+@keyframes pfspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pf.wait .pfi { animation: none; } }
+.pft { display: flex; flex-direction: column; min-width: 0; }
+.pft b { font-weight: 600; font-size: 13.5px; }
+.pftext { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.pffix { color: var(--warn); font-size: 12.5px; margin-top: 1px; }
+.pfcheck { margin-right: auto; align-self: center; }
+
+/* Ask your calls: one search line, a short answer with numbered links, then the spots in the calls. */
+.askcalls h2 { margin-bottom: 8px; }
+.askrow { gap: 8px; flex-wrap: nowrap; margin: 0; }
+.askrow input { flex: 1 1 auto; min-width: 0; margin: 0; }
+.askrow button { flex: none; }
+#askCallsPrivacy { margin: 6px 0 0; }
+.askout { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.askout[hidden] { display: none; }
+.askanswer { margin: 0 0 4px; font-size: 14.5px; line-height: 1.6; color: var(--text); }
+.cite { all: unset; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); font: 600 11px/1 var(--sans); vertical-align: 2px; cursor: pointer; }
+.cite:hover { background: var(--accent); color: var(--card); }
+.cite:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.askhits { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.askhit { all: unset; box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.askhit:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.askhit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.askhit .n { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font: 600 11px/1 var(--sans); margin-top: 1px; }
+.askbody { min-width: 0; display: block; }
+.askbody b { font-weight: 600; }
+.askquote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.askquote::before { content: "\201C"; } .askquote::after { content: "\201D"; }
+/* The quoted line, highlighted when a call opens from Ask your calls */
+#callTranscript .turn.hl { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); border-radius: 6px; padding: 4px 8px; margin-left: -8px; margin-right: -8px; }
+#callTranscript .turn.hl:focus { outline: none; }
+
+/* My words: small chips with a remove button, and an add line. */
+.mywords { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+.wordchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wordchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); font-size: 13px; }
+.wordx { all: unset; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
+.wordx:hover { background: var(--surface-2); color: var(--text); }
+.wordx:focus-visible { outline: 2px solid var(--accent); }
+.wordadd { gap: 8px; flex-wrap: nowrap; margin: 0; }
+.wordadd input { flex: 1 1 auto; min-width: 0; max-width: 360px; margin: 0; }
+/* "Add HyperXite to My words?": a small note at the bottom right. */
+.wordoffer { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 40px));
+  padding: 10px 12px 10px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 30px rgba(0,0,0,.14); font-size: 13.5px; }
+.wordoffer[hidden] { display: none; }
+.wordoffer > span { flex: 1 1 auto; min-width: 0; }
+.wordoffer button { flex: none; }
+:root[data-theme="dark"] .wordoffer { box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+
+/* Home stats: one gentle line before the first call, instead of zeros. */
+.statsempty { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.statsempty b { font: 400 17px/1.35 var(--serif); color: var(--text); }
+.stats [hidden] { display: none !important; }
+
+/* Interview page: Start a call for this interview (the old "This call is happening now" stays hidden). */
+#ivLiveNow[hidden] { display: none !important; }
+#ivStartCall { white-space: nowrap; }
+#ivStartCall.islive { color: var(--aqua); border-color: var(--aqua); background: var(--aqua-soft); opacity: 1; }

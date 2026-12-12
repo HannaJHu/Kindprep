@@ -243,6 +243,7 @@ function fill(s) {
   $('talkCard').hidden = s.echoFilter !== false; // on laptop speakers both voices reach your mic, so talk time would be wrong
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
+  renderMyWords(s.myWords || []);
   if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
   showSamples(s.voiceSamples || []);
   if (document.activeElement !== $('background')) $('background').value = s.background || '';
@@ -539,7 +540,7 @@ async function beginCall() {
     interim.me = null; interim.them = null; // lines from the last call are gone
     $('transcript').innerHTML = '';
     $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
-    $('matchLine').hidden = true;
+    $('matchLine').hidden = true; showType(null);
     const c = await Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
     if (c.ok && cancelled()) { Capture.stop(); await api.stopCall(); return; }
     if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs, at: Date.now() }); }
@@ -642,7 +643,11 @@ const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bod
 api.onAnswer((a) => {
   $('answer').classList.remove('muted'); // real text: full contrast
   if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
-  if ((a.state === 'start' && a.source !== 'recap') || (a.state === 'error' && a.match)) showMatch(a.match);
+  if (a.state === 'start' && a.source !== 'recap') { showMatch(a.match); showType(a.qtype); }
+  // An error (or a Fresh AI answer that failed): the old saved answer's match line goes, so it never sits over the wrong text.
+  if (a.state === 'error') { showMatch(a.match || null); if (!a.match) showType(null); }
+  if (a.state === 'fallback' && a.clearMatch) { showMatch(null); }
+  if (a.state === 'clear') { showMatch(null); showType(null); }
   if (a.state === 'head') { headText += a.text; showAnswer(); }
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {
@@ -665,10 +670,19 @@ function showMatch(m) {
   // "ASP · Tell me about yourself · 92%", then where it came from.
   el.innerHTML = m.matched
     ? `${q(`${m.line || `${m.question} · ${m.pct}%`}${of}`)}${m.from === 'me' ? ' · heard in your voice' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
+    : m.followUp ? `${m.viaNext ? 'New AI answer. ' : ''}A follow-up, so the answer builds on your last one.`
     : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.'}`;
   const btn = $('nextMatchBtn');
   btn.hidden = !inCall || !(m.matched || m.total);
   btn.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match';
+}
+
+// The question type tag ("Behavioral · use STAR"), decided in the app from the words. Nothing is sent anywhere for it.
+function showType(t) {
+  const el = $('qTypeTag');
+  if (!t || !t.label) { el.hidden = true; el.textContent = ''; el.removeAttribute('data-type'); return; }
+  el.innerHTML = `<b>${esc(t.label)}</b>${t.hint ? ` · ${esc(t.hint)}` : ''}`;
+  el.dataset.type = t.type || ''; el.title = 'The kind of question, and a simple way to shape your answer'; el.hidden = false;
 }
 
 api.onNudge((n) => {
@@ -698,7 +712,7 @@ var reportLoading = false; // var: showTab may run before this line
 let CALLS = []; let callId = '';
 const callWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // Call reports: a list of cards; click one to open it, "All call reports" goes back.
-function callView(detail) { $('callListView').hidden = detail; $('callDetailView').hidden = !detail; }
+function callView(detail) { $('callListView').hidden = detail; $('askCard').hidden = detail; $('callDetailView').hidden = !detail; }
 async function showCalls(pick, open = false) {
   CALLS = await api.callsList();
   if (pick && CALLS.some((c) => c.id === pick)) callId = pick;
@@ -767,7 +781,7 @@ function renderTranscript() {
   const sp = CALL.speakers && CALL.speakers.length === lines.length ? CALL.speakers : null;
   const allMe = !sp && lines.every((x) => x.who === 'ME');
   const name = (w) => (w === 'ME' ? 'You' : 'Them');
-  $('callTranscript').innerHTML = lines.map((x, i) => { const w = sp ? sp[i] : x.who; return `<p class="turn ${allMe ? '' : w === 'ME' ? 'me' : 'them'}">${allMe ? '' : `<b>${name(w)}${sp ? '*' : ''}</b> `}${esc(x.text)}</p>`; }).join('');
+  $('callTranscript').innerHTML = lines.map((x, i) => { const w = sp ? sp[i] : x.who; return `<p class="turn ${allMe ? '' : w === 'ME' ? 'me' : 'them'}" data-i="${i}">${allMe ? '' : `<b>${name(w)}${sp ? '*' : ''}</b> `}${esc(x.text)}</p>`; }).join('');
   // Your answers: how long each one was (at about 150 words a minute) and the words you used most.
   const mine = lines.filter((x, i) => (sp ? sp[i] : x.who) === 'ME').map((x) => x.text).filter((t) => t.split(/\s+/).length >= 8);
   if (!allMe && mine.length) {
@@ -1035,10 +1049,11 @@ $('vRec').addEventListener('click', async () => {
   } else {
     Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';
     const r = await api.voiceStop();
-    $('vText').value = r.text || $('vText').value; vSaveState(); $('vState').textContent = 'Fix any misheard words, then Save.';
+    $('vText').value = r.text || $('vText').value; vHeard = $('vText').value; vSaveState(); $('vState').textContent = 'Fix any misheard words, then Save.';
   }
 });
-api.onVoice((v) => { if (recording) { $('vText').value = v.text; vSaveState(); } });
+let vHeard = ''; // what speech-to-text wrote, before her fixes (for "Add HyperXite to My words?")
+api.onVoice((v) => { if (recording) { $('vText').value = v.text; vHeard = v.text || ''; vSaveState(); } });
 // Save this sample: only when there is something to save.
 function vSaveState() { $('vSave').disabled = !$('vText').value.trim(); }
 $('vText').addEventListener('input', vSaveState);
@@ -1046,8 +1061,170 @@ $('vSave').addEventListener('click', () => {
   const a = $('vText').value.trim(); if (!a) return;
   const q = $('vqCustom').value.trim() || $('vq').value;
   save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
+  if (vHeard) offerMyWords(vHeard, a); vHeard = '';
   $('vText').value = ''; vSaveState(); $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
 });
+
+// ---------- Ask your calls (Call reports) ----------
+// Her calls are searched on this laptop (in the library helper). Only the best few snippets go to her AI.
+// Each answer links to the calls and the spot: the call opens with that line highlighted.
+let ASK = null;
+const shortDate = (t) => { const d = new Date(t); return Number.isNaN(+d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); };
+const callTitleOf = (h) => (CALLS.find((c) => c.id === h.id) || {}).title || h.title || 'Call';
+async function askCalls() {
+  const q = $('askCallsInput').value.trim();
+  if (!q) { $('askCallsInput').focus(); return; }
+  const out = $('askCallsOut'); const btn = $('askCallsGo');
+  out.hidden = false; out.innerHTML = '<p class="muted small">Searching your calls...</p>'; btn.disabled = true;
+  if (!CALLS.length) { try { CALLS = await api.callsList(); } catch { /* fine */ } }
+  let r; try { r = await api.callAsk(q); } catch (e) { r = { ok: false, error: e.message }; } finally { btn.disabled = false; }
+  ASK = r;
+  if (!r || !r.ok) { out.innerHTML = `<p class="small">${esc((r && r.error) || 'Something went wrong. Try again.')}</p>`; return; }
+  if (r.noMatch) { out.innerHTML = `<p class="small">${CALLS.length ? 'Nothing in your saved calls matches that. Try other words, like the company name or a topic.' : 'No calls yet. Your calls show here after they end.'}</p>`; return; }
+  const cite = (txt) => esc(txt).replace(/\[(\d{1,2})\]/g, (m, n) => (r.hits[n - 1] ? `<button type="button" class="cite" data-hit="${n - 1}" title="Open ${esc(callTitleOf(r.hits[n - 1]))} at this spot">${n}</button>` : m));
+  const lead = r.answer ? `<p class="askanswer">${cite(r.answer)}</p>${r.model ? `<p class="muted small">Answered by ${esc(r.model)} from ${r.hits.length} snippet${r.hits.length === 1 ? '' : 's'}.</p>` : ''}`
+    : r.noKey ? '<p class="small">Add a free AI key (Groq or Gemini) in Settings for a short answer. Here are the best matches.</p>'
+      : `<p class="small">${esc(r.aiError || 'Your AI could not answer right now.')} Here are the best matches.</p>`;
+  out.innerHTML = `${lead}<ol class="askhits">${r.hits.map((h, i) => `<li><button type="button" class="askhit" data-hit="${i}"><span class="n">${i + 1}</span><span class="askbody"><b>${esc(callTitleOf(h))}</b> <span class="muted small">${esc(shortDate(h.startedAt))}${h.turn < 0 ? ' · report' : ''}</span><span class="askquote">${esc(h.quote)}</span></span></button></li>`).join('')}</ol>`;
+  out.querySelectorAll('[data-hit]').forEach((b) => b.addEventListener('click', () => { const h = r.hits[Number(b.dataset.hit)]; if (h) openCallAt(h.id, h.turn); }));
+}
+// Open a call with one line of its transcript highlighted (from Ask your calls).
+async function openCallAt(id, turn) {
+  callId = id; callView(true); await showCall(id);
+  if (!CALL) return;
+  if (turn >= 0) {
+    $('callTranscriptBox').open = true;
+    const el = $('callTranscript').querySelector(`[data-i="${turn}"]`);
+    if (el) { $('callTranscript').querySelectorAll('.hl').forEach((x) => x.classList.remove('hl')); el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
+  } else $('report').scrollIntoView({ block: 'start' });
+}
+window.openCallAt = openCallAt;
+$('askCallsForm').addEventListener('submit', (e) => { e.preventDefault(); askCalls(); });
+
+// ---------- My words (Settings, Calls and audio) ----------
+// Her names and terms: Deepgram hears them right, misheard ones in questions still match, and the AI spells them right.
+const wordKey = (w) => String(w).trim().toLowerCase();
+function renderMyWords(list) {
+  const box = $('myWordsList');
+  const key = JSON.stringify(list); if (box.dataset.key === key) return; box.dataset.key = key;
+  box.innerHTML = list.length ? list.map((w) => `<span class="wordchip">${esc(w)}<button type="button" class="wordx" data-word="${esc(w)}" aria-label="Remove ${esc(w)}" title="Remove">×</button></span>`).join('')
+    : '<span class="muted small">None yet. Add names and project words, like HyperXite or Halbach array.</span>';
+  box.querySelectorAll('[data-word]').forEach((b) => b.addEventListener('click', () => save({ myWords: (S.myWords || []).filter((x) => wordKey(x) !== wordKey(b.dataset.word)) })));
+}
+function addMyWords(words) {
+  const cur = [...(S.myWords || [])];
+  for (const w of words) {
+    const t = String(w).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (t.length >= 2 && !cur.some((x) => wordKey(x) === wordKey(t))) cur.push(t);
+  }
+  return save({ myWords: cur.slice(0, 100) });
+}
+$('myWordsAdd').addEventListener('click', () => { const v = $('myWordsNew').value; if (!v.trim()) { $('myWordsNew').focus(); return; } addMyWords(v.split(',')); $('myWordsNew').value = ''; $('myWordsNew').focus(); });
+$('myWordsNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('myWordsAdd').click(); } });
+// "Add HyperXite to My words?" after she fixes a misheard word (a saved answer, or a sample's transcript).
+const wordsSkipped = new Set(); let offerTimer = null;
+function offerMyWords(before, after) {
+  if (!window.WordFix || !S) return [];
+  const words = WordFix.suggestWords(before, after, S.myWords || []).filter((w) => !wordsSkipped.has(wordKey(w)));
+  if (!words.length) return [];
+  const box = $('wordOffer'); const list = words.map((w) => `<b>${esc(w)}</b>`).join(' and ');
+  box.innerHTML = `<span>Add ${list} to My words? It helps the app hear ${words.length > 1 ? 'them' : 'it'} right.</span><button type="button" class="primary small" id="wordOfferAdd">Add</button><button type="button" class="ghost small" id="wordOfferNo">No thanks</button>`;
+  box.hidden = false; clearTimeout(offerTimer);
+  const close = () => { box.hidden = true; clearTimeout(offerTimer); };
+  $('wordOfferAdd').addEventListener('click', () => { addMyWords(words); close(); });
+  $('wordOfferNo').addEventListener('click', () => { words.forEach((w) => wordsSkipped.add(wordKey(w))); close(); });
+  offerTimer = setTimeout(close, 15000);
+  return words;
+}
+window.offerMyWords = offerMyWords;
+
+// ---------- Check my setup (Live call page, and the Start call picker) ----------
+// About 3 seconds: mic level (say a few words), their audio (nothing is played; it checks the capture works),
+// Deepgram, the AI key, Right Ctrl and the captions (main.js). Mic and screen capture are always turned off after.
+const PF_MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 } } };
+const PF_SYS = { video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true };
+const PF_MS = 2600;
+let pfRunning = false;
+function renderPf(items) {
+  $('pfList').hidden = false;
+  $('pfList').innerHTML = items.map((x) => `<li class="pf ${x.state}" data-pf="${esc(x.id)}"><span class="pfi" aria-hidden="true">${x.state === 'ok' ? '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>' : x.state === 'warn' ? '!' : ''}</span>
+    <span class="pft"><b>${esc(x.title)}</b><span class="pftext">${esc(x.text)}</span>${x.fix ? `<span class="pffix">${esc(x.fix)}</span>` : ''}</span>
+    <span class="sr">${x.state === 'ok' ? 'Works' : x.state === 'warn' ? 'Needs a look' : 'Checking'}</span></li>`).join('');
+}
+// The loudest moment in `ms` (0 to 1). onLevel(level) while it listens.
+async function pfLevel(stream, ms, onLevel) {
+  const ctx = new AudioContext(); let peak = 0;
+  try {
+    const src = ctx.createMediaStreamSource(stream); const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const buf = new Float32Array(an.fftSize); const end = performance.now() + ms;
+    try { await ctx.resume(); } catch { /* fine */ }
+    while (performance.now() < end) {
+      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length); if (rms > peak) peak = rms; onLevel?.(rms);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  } finally { try { await ctx.close(); } catch { /* fine */ } }
+  return peak;
+}
+async function runPreflight() {
+  if (pfRunning) return;
+  if (inCall || starting) { warn('End the call first, then check your setup.'); return; }
+  if (Capture.streams.length || recording) { warn('Stop the recording first, then check your setup.'); return; }
+  pfRunning = true; $('pfRun').disabled = true; $('pfRun').textContent = 'Checking...';
+  const t0 = performance.now(); const opened = [];
+  const waiting = (id, title) => ({ id, state: 'wait', title, text: 'Checking...' });
+  const shown = { mic: waiting('mic', 'Your mic'), system: waiting('system', 'Their audio'), speech: waiting('speech', 'Speech-to-text'), ai: waiting('ai', 'AI answers'), key: waiting('key', 'Answer key'), captions: waiting('captions', 'Captions') };
+  const paint = () => renderPf(Object.values(shown));
+  $('pfState').textContent = 'Say a few words now, like "testing, one, two, three".'; paint();
+  const perf = { };
+  const mic = (async () => {
+    const m0 = performance.now(); let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia(PF_MIC); opened.push(stream); } catch (e) {
+      perf.mic = 'fail'; shown.mic = { id: 'mic', state: 'warn', title: 'Your mic', text: 'RecordMee can\'t use your mic.', fix: 'Allow mic access in Windows Settings, Privacy, Microphone. Then try again.' }; paint(); return;
+    }
+    perf.micOpenMs = Math.round(performance.now() - m0);
+    let lastPaint = 0;
+    const peak = await pfLevel(stream, PF_MS, (lv) => { const now = performance.now(); if (now - lastPaint > 250) { lastPaint = now; shown.mic.text = `Listening... level ${Math.min(100, Math.round(lv * 400))}%`; paint(); } });
+    stream.getTracks().forEach((t) => t.stop());
+    perf.micLevel = Math.round(peak * 1000) / 1000;
+    const label = stream.getAudioTracks()[0]?.label || '';
+    shown.mic = peak >= 0.01 ? { id: 'mic', state: 'ok', title: 'Your mic', text: `Heard you clearly${label ? ` (${label.slice(0, 40)})` : ''}.` }
+      : peak >= 0.003 ? { id: 'mic', state: 'warn', title: 'Your mic', text: 'Your mic is quiet.', fix: 'Move closer, or turn the mic up in Windows sound settings.' }
+        : { id: 'mic', state: 'warn', title: 'Your mic', text: 'No sound from your mic.', fix: 'Check it is not muted, and that the right mic is picked in Windows sound settings.' };
+    perf.mic = shown.mic.state; paint();
+  })();
+  const system = (async () => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia(PF_SYS); opened.push(stream); } catch (e) {
+      perf.system = 'fail'; shown.system = { id: 'system', state: 'warn', title: 'Their audio', text: 'Can\'t capture their side of the call.', fix: 'Windows 10 or newer is needed. Restart RecordMee if it keeps happening.' }; paint(); return;
+    }
+    stream.getVideoTracks().forEach((t) => t.stop());
+    const audio = stream.getAudioTracks();
+    if (!audio.length) { stream.getTracks().forEach((t) => t.stop()); perf.system = 'none'; shown.system = { id: 'system', state: 'warn', title: 'Their audio', text: 'No system audio came through.', fix: 'Windows 10 or newer is needed for their side of the call.' }; paint(); return; }
+    const peak = await pfLevel(new MediaStream(audio), PF_MS - 400);
+    stream.getTracks().forEach((t) => t.stop());
+    perf.system = 'ok'; perf.sysLevel = Math.round(peak * 1000) / 1000;
+    shown.system = { id: 'system', state: 'ok', title: 'Their audio', text: peak >= 0.003 ? 'Works. Sound is playing and the app hears it.' : 'Ready. Nothing is playing now, so there is no level to show.' }; paint();
+  })();
+  const main = api.preflight().then((r) => {
+    if (r && r.ok) for (const x of r.items) shown[x.id] = x;
+    else for (const id of ['speech', 'ai', 'key', 'captions']) shown[id] = { ...shown[id], state: 'warn', text: (r && r.error) || 'Could not check this.' };
+    paint();
+  }, () => {});
+  try { await Promise.all([mic, system, main]); } finally {
+    for (const st of opened) st.getTracks().forEach((t) => t.stop()); // never leave the mic or the screen capture on
+    pfRunning = false; $('pfRun').disabled = false; $('pfRun').textContent = 'Check again';
+  }
+  const items = Object.values(shown); const bad = items.filter((x) => x.state !== 'ok').length;
+  $('pfState').textContent = bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at. Each one has a fix below.` : 'All set. You are ready for your call.';
+  api.perf('preflight.audio', { ms: Math.round(performance.now() - t0), ...perf, bad });
+}
+window.runPreflight = runPreflight;
+$('pfRun').addEventListener('click', runPreflight);
+// The small "Check my setup" link in the Start call picker: closes it (the mic it opened turns off) and runs the check.
+for (const [btn, dlg] of [['consentCheck', 'consent'], ['callPickCheck', 'callPickDlg']]) {
+  $(btn).addEventListener('click', () => { $(dlg).close(); showTab('live'); $('pfCard').scrollIntoView({ block: 'start' }); setTimeout(runPreflight, 150); });
+}
 
 // ---------- home: what's ready and what's left ----------
 const providerOf = (m) => { for (const [p, c] of Object.entries(CATALOG)) if (c.models.includes(m)) return p; return 'claude'; };
@@ -1207,6 +1384,10 @@ async function refreshHomeExtras() {
   PRACTICED = st.practiceTries || 0;
   $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || 0;
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
+  // Pace and streak only show once they mean something. All zero (a new install): one gentle line instead of zeros.
+  const none = !st.totalWords && !st.wpm && !st.streak && !Number(st.fillersPer100) && !st.answersKept;
+  $('stWordsTile').hidden = none; $('stLine').hidden = none; $('stEmpty').hidden = !none;
+  $('stWpmTile').hidden = none || !(st.wpm > 0); $('stStreakTile').hidden = none || !(st.streak > 0);
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
   const past = (x) => x.when && new Date(x.when) < new Date(Date.now() - 3 * 3600000);
   // Ready = the date has passed, or (no date set) every question has a kept answer. A future date is always upcoming.
