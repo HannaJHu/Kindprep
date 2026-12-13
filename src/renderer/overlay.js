@@ -113,9 +113,10 @@ function showMatch(m) {
   const line = $('matchText'); const chip = $('chipNext');
   if (!m) { line.textContent = ''; chip.hidden = true; topOn(); return; }
   const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
-  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer' : m.followUp ? '' : m.total ? 'New AI answer · saved answers are close' : '';
-  chip.hidden = !(m.matched || m.total);
-  chip.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer
+  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer'
+    : m.followUp && m.ready === 'kept' ? 'Follow-up · your kept answer' : m.followUp && m.ready ? 'Follow-up · ready' : m.followUp ? '' : m.total ? 'New AI answer · saved answers are close' : '';
+  chip.hidden = !(m.matched || m.total || m.ready);
+  chip.textContent = m.ready || (m.matched && m.n + 1 >= m.total) ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer
   chip.title = chip.textContent === 'Fresh AI answer' ? 'Write a fresh AI answer to this question instead' : `Show ${m.matched ? 'the next' : 'a'} saved answer for this question`;
   topOn();
 }
@@ -209,7 +210,7 @@ window.rm.onAnswer((a) => {
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
     stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
-    $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
+    $('heard').textContent = a.heard ? `${a.heardFrom === 'me' ? 'You asked' : 'Heard'}: ${a.heard}` : ''; // 0.9.1: her own words for the question
     if (a.source !== 'recap') { showType(a.qtype); showMatch(a.match); }
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');

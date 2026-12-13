@@ -226,4 +226,46 @@ Return JSON: {"cues":["..."],"number":""}` });
   return { cues: (r.json.cues || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 6), number: String(r.json.number || ''), model: r.model };
 }
 
-module.exports = { askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+// ---------- Follow-up drill (Practice) ----------
+// After her practice answer, the AI asks ONE follow-up about it, like a real interviewer, rotating what it digs into.
+const DRILL_FOCUS = [
+  ['result', 'the result or outcome (what happened in the end, with a number if there is one)', 'What was the result?'],
+  ['why', 'why ME made a choice or took that approach', 'Why did you choose that approach?'],
+  ['different', 'what ME would do differently or change next time', 'What would you do differently next time?'],
+  ['hardest', 'the hardest part, and how ME handled it', 'What was the hardest part?'],
+  ['measure', 'how ME measured or knew it worked', 'How did you know it worked?'],
+  ['role', 'which part ME personally owned', 'What was your role in that?'],
+];
+const drillFocus = (n) => DRILL_FOCUS[Math.max(0, Number(n) || 0) % DRILL_FOCUS.length];
+// The question to ask with no AI (no key, or every AI busy): still a real follow-up.
+const drillFallback = (n) => drillFocus(n)[2];
+// Short, plain feedback on her follow-up answer, free and instant: direct answer first, and not too long.
+function drillTip(question, answer) {
+  const w = String(answer || '').trim().split(/\s+/).filter(Boolean);
+  if (w.length < 4) return '';
+  if (w.length > 90) return 'A bit long for a follow-up. Aim for 2 or 3 sentences.';
+  const first = w.slice(0, 14).join(' ').toLowerCase();
+  if (/\b(?:result|outcome|turn out|work)\b/i.test(question) && !/\d|\b(?:worked|cut|saved|reduced|improved|increased|passed|failed|won|finished|result|ended|got)\b/.test(first)) return 'Say the result in your first sentence.';
+  if (/^(?:so |um |uh |like |well )?(?:basically |so )?(?:the situation|first of all|to give some context|some background)/.test(first)) return 'Skip the setup. Answer it right away.';
+  return 'Good. Short and direct.';
+}
+async function drillFollowUp({ keys, models, geminiKind, settings, interview, question, said, history = [], n = 0 }) {
+  const [, focus] = drillFocus(n);
+  const asked = history.map((h) => h.q).filter(Boolean);
+  const r = await ask({ keys, models, geminiKind, maxTokens: 300, system: SYSTEM, user: `ME'S FACT SHEET:
+${settings.factSheet?.trim() || '(empty)'}
+
+INTERVIEW: ${interview?.company || 'Practice'}
+QUESTION: ${question.text}
+ME'S ANSWER (speech-to-text, may have small mistakes):
+${String(said || '').slice(0, 4000)}
+${history.length ? `\nFOLLOW-UPS ALREADY ASKED, WITH ME'S ANSWERS:\n${history.map((h) => `Q: ${h.q}\nME: ${h.a || '(no answer yet)'}`).join('\n')}\n` : ''}
+You are the interviewer. Ask ONE natural follow-up question about ME's answer, the way a real interviewer digs in.
+This time dig into: ${focus}. Point at something specific ME said. At most 18 words, spoken style.
+${asked.length ? 'Do not repeat a follow-up already asked.' : ''}
+Return JSON: {"followUp":"..."}` });
+  const f = String(r.json.followUp || r.json.question || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
+  return { followUp: f.length >= 6 ? f.slice(0, 240) : drillFallback(n), model: r.model };
+}
+
+module.exports = { drillFollowUp, drillFallback, drillTip, DRILL_FOCUS, askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

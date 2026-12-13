@@ -35,7 +35,16 @@ const STRONG = [
   /\b(?:did|does) (?:it|that|this) (?:work|help|fix it)\b/, /\bhow long did (?:that|it|this) take\b/, /\bwho else was (?:involved|on (?:it|that|the team))\b/,
   /\bwhat do you mean (?:by|when)\b/, /\bwhat does that mean\b/, /\b(?:can|could) you clarify\b/,
   /\bwhy (?:that|this one|not)\b(?! (?:company|role|job|position))/,
-  /^(?:the|your|and the|and your) (?:result|results|outcome|impact|numbers?|takeaway|lesson)$/, // "And the result?"
+  /^(?:the|your|and the|and your) (?:result|results|outcome|impact|numbers?|takeaway|lesson|end result|final result)$/, // "And the result?"
+  // 0.9.1: the short digging questions, said as the whole line ("What was the hardest part?", "What did you learn?").
+  /^what (?:was|were|is) (?:the|your) (?:end |final |main |overall )?(?:result|results|outcome|impact|numbers?|takeaway|lesson|role|part|reasoning|hardest part|toughest part|most difficult part|trickiest part|biggest challenge|hardest thing|biggest takeaway|biggest lesson)$/,
+  /^what did you (?:learn|take away|end up (?:doing|with|finding))$/, /^what was (?:it|that) like$/,
+  /^(?:so )?what happened$/, /\bwhat came (?:of|out of) (?:it|that|this)\b/, /\bwhat was the end result\b/,
+  /\bhow did (?:it|that|this|things|everything|the project|the test|the testing|the launch|the demo) (?:turn out|go|end up|work out|pan out|end)\b/,
+  /^(?:and )?(?:were|was) (?:you|it|that|the project|the team|they) (?:successful|a success)$/, /^(?:and )?did (?:you|it|that) (?:succeed|pay off|make a difference)$/,
+  /^(?:and )?(?:the|what was the|what's the) (?:outcome|result|end result|impact)$/,
+  /^how did you (?:measure|know|quantify|track|test|prove|verify|validate|decide|choose|pick)$/, // the whole line: "How did you measure?"
+  /^why did you (?:choose|pick|decide|go with|use)$/, /^why$/,
 ];
 
 // Follow-up openings that need a word pointing back ("that", "it", "this", "there") to count.
@@ -57,7 +66,8 @@ const words = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
 // Returns '' (not a follow-up) or a short reason ('strong', 'ref', 'short'), for perf.log.
 function followUpKind(text, { hasContext = true } = {}) {
   if (!hasContext) return '';
-  let t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+  let t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim()
+    .replace(/\bhow'd\b/g, 'how did').replace(/\bwhat'd\b/g, 'what did').replace(/\bwhy'd\b/g, 'why did').replace(/\bwhere'd\b/g, 'where did');
   if (!t) return '';
   t = t.replace(LEAD, '').trim();
   // Only the last question in the line: "That's cool. So how did you measure that?"
@@ -77,6 +87,31 @@ function followUpKind(text, { hasContext = true } = {}) {
 
 const isFollowUp = (text, opts) => Boolean(followUpKind(text, opts));
 
+// Her own words for their follow-up ("what the hardest part was", "how I measured that", "why I chose steel"):
+// turned back into their question ("what was the hardest part", "how did you measure that") before checking.
+function fromHer(text) {
+  let t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/[?.!]+\s*$/, '').trim();
+  t = t.replace(/\bi'd\b/g, 'you would').replace(/\bi'm\b/g, 'you are').replace(/\bi've\b/g, 'you have')
+    .replace(/\bi\b/g, 'you').replace(/\bmy\b/g, 'your').replace(/\bme\b/g, 'you').replace(/\bwe\b/g, 'you').replace(/\bour\b/g, 'your');
+  // "what the hardest part was" -> "what was the hardest part"
+  t = t.replace(/^(what|how|why|who|when|where)\s+((?:the|your|that|this|it)\b.*?)\s+(was|were|is|went)$/, (m, w, rest, v) => `${w} ${v === 'went' ? 'did' : v} ${rest}${v === 'went' ? ' go' : ''}`);
+  // "how you measured that" -> "how did you measure that", "why you chose steel" -> "why did you choose steel"
+  const past = { measured: 'measure', chose: 'choose', picked: 'pick', decided: 'decide', tested: 'test', knew: 'know', learned: 'learn', learnt: 'learn', did: 'do', handled: 'handle', fixed: 'fix', used: 'use', went: 'go', validated: 'validate', verified: 'verify', changed: 'change' };
+  t = t.replace(/^(how|why|what) you (\w+)\b/, (m, w, v) => (past[v] ? `${w} did you ${past[v]}` : m));
+  return t;
+}
+// A follow-up said in her words. hasContext as in followUpKind.
+function followUpKindOfHers(text, { hasContext = true } = {}) {
+  if (!hasContext) return '';
+  const t = fromHer(text);
+  const k = followUpKind(t, { hasContext });
+  if (k) return k;
+  if (NEW_QUESTION.some((re) => re.test(t))) return '';
+  // Short and about a follow-up detail ("how you measured drag", "the hardest part"), or pointing back at her answer.
+  if (fuIntent(t) && (words(t) <= 5 || REF.test(t))) return 'hers';
+  return '';
+}
+
 // What she said in her last answer, for the AI: her last few lines (newest last), at most about `maxWords` words.
 function herLastLines(transcript = [], { maxWords = 140, since = 0 } = {}) {
   const out = []; let n = 0;
@@ -92,4 +127,56 @@ function herLastLines(transcript = [], { maxWords = 140, since = 0 } = {}) {
   return out.join(' ').trim();
 }
 
-module.exports = { followUpKind, isFollowUp, herLastLines };
+// ---------- what a follow-up asks for ----------
+// The kind of detail a follow-up wants, so a ready-made or saved follow-up answer can be picked by meaning,
+// not only by shared words ("How'd that go?" and "What was the result?" both want the result).
+// Checked in order: the first that fits wins. '' when none fits.
+const INTENTS = [
+  ['next', /\b(?:then what|what happened (?:next|after|then)|what did you do (?:next|after|then)|and after that|what came next)\b/],
+  ['different', /\b(?:differently|do (?:it|that|this) (?:again|over)|change anything|would you change|what would you change|in hindsight|looking back|improve (?:it|on it|that)|next time)\b/],
+  ['hardest', /\b(?:hardest|toughest|most difficult|trickiest|biggest challenge|main challenge|challenges?|struggle|go wrong|went wrong|obstacles?)\b/],
+  ['learn', /\b(?:learn|learned|learnt|takeaway|take away|lessons?)\b/],
+  ['role', /\b(?:your role|your part|you personally|personally do|you own|did you own|your contribution|your responsibilit|you specifically|was that your idea|your idea)\b/],
+  ['team', /\b(?:team react|team respond|teammates?|who else|work with|worked with|collaborat|disagree|your manager|your lead|stakeholders?)\b/],
+  ['time', /\b(?:how long|how much time|timeline|deadline)\b/],
+  ['measure', /\b(?:measure|measured|quantify|track|metrics?|how did you know|how do you know|validate|verify|prove|test (?:it|that|this)|tested)\b/],
+  ['numbers', /\b(?:numbers?|how much|how many|percent|percentage|by how much|figures?|data)\b/],
+  ['why', /\b(?:why|choose|chose|pick|picked|decide|decided|go with|went with|reasoning|alternatives?|trade ?offs?|instead of|over the other)\b/],
+  ['result', /\b(?:result|results|outcome|impact|turn out|turned out|how did (?:it|that|this|things|the \w+) go|successful|success|succeed|did (?:it|that) work|work out|came of|pay off|paid off|end up|what happened|in the end|difference)\b/],
+  ['detail', /\b(?:deeper|elaborate|expand|more about|more detail|walk me through|tell me more|say more|how did you do|how does it work|how did it work|explain)\b/],
+];
+function fuIntent(text) {
+  const t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\bhow'd\b/g, 'how did').replace(/\bwhat'd\b/g, 'what did');
+  for (const [name, re] of INTENTS) if (re.test(t)) return name;
+  return '';
+}
+
+// Words that carry meaning (not "what", "was", "the"), for comparing two follow-up questions.
+const FU_STOP = new Set(('what was were the your you did does that this those then and how why would could can about with from for its it '
+  + 'is are a an of to in on at so ok okay me us tell say they them there have had has been be do of just really so').split(' '));
+const fuWords = (t) => new Set((String(t || '').toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !FU_STOP.has(w)).map((w) => w.replace(/(?:ing|ed|es|s)$/, '')));
+// How close a follow-up they asked is to a prepared one (0 to 1). Same intent counts most.
+function fuScore(asked, prepared) {
+  const a = fuIntent(asked); const b = fuIntent(prepared);
+  const A = fuWords(asked); const B = fuWords(prepared);
+  let both = 0; for (const w of A) if (B.has(w)) both++;
+  const words = A.size && B.size ? both / Math.min(A.size, B.size) : 0;
+  if (a && b && a === b) return Math.max(0.85, 0.85 + 0.15 * words);
+  if (a && b && RELATED.has(`${a}|${b}`)) return 0.62; // close enough ("the numbers" and "the result"), only when nothing fits better
+  if (a && b && a !== b) return Math.min(0.4, words * 0.5); // they ask for a different thing: never a good fit
+  return words * 0.8;
+}
+const RELATED = new Set(['numbers|result', 'result|numbers', 'numbers|measure', 'measure|numbers', 'next|result', 'result|next']);
+const FU_PICK = 0.6;
+// The closest prepared follow-up for what they asked, or null. items: [{ q, a }].
+function pickFollowUp(items, asked, { min = FU_PICK } = {}) {
+  let best = null; let score = 0;
+  for (const it of items || []) {
+    if (!it || !it.q || !it.a) continue;
+    const s = fuScore(asked, it.q);
+    if (s > score) { score = s; best = it; }
+  }
+  return best && score >= min ? { item: best, score } : null;
+}
+
+module.exports = { followUpKind, followUpKindOfHers, fromHer, isFollowUp, herLastLines, fuIntent, fuScore, pickFollowUp, FU_PICK };

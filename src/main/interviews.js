@@ -351,6 +351,7 @@ class Interviews {
       const ivKey = ctx.byIv[iv.id] || '';
       const live = picked ? iv.id === picked : Boolean(ivKey && H.named.has(ivKey));
       for (const q of iv.questions) {
+        if (q.parentId) continue; // a kept follow-up ("What was the result?") belongs to its question: only used by followUpFor
         const kept = Boolean(q.answer?.approved);
         if (!kept && !q.draft?.cues?.length && !q.draft?.full) continue; // a kept answer, or one prepared before the call
         if (!kept && fromCall(q.draft)) continue; // what she said in an earlier call (a transcript): never a live answer
@@ -427,6 +428,50 @@ class Interviews {
     return this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.loose >= 0.3)
       .sort((a, b) => (b.live - a.live) || (b.score - a.score)).slice(0, n)
       .map((x) => ({ title: `ME'S PREPARED ANSWER to "${x.question.text}"`, text: x.question.answer.full }));
+  }
+
+  // ---------- kept follow-ups (the Follow-up drill in Practice) ----------
+  // Every bank: her interviews and the tech and resume roast sets.
+  allSets() { return [...this.data.interviews, ...Object.values(this.data.drills || {}).filter((v) => v && Array.isArray(v.questions))]; }
+  // Keeps her answer to a follow-up as a question of its own, linked to the question it follows (parentId).
+  // The same follow-up of the same question is updated, not added twice. Returns the follow-up question.
+  keepFollowUp(ivId, parentId, text, answer) {
+    const iv = this.get(ivId); const parent = this.question(ivId, parentId);
+    const t = String(text || '').trim();
+    if (!iv || !parent || t.length < 4 || !String(answer?.full || '').trim()) return null;
+    let q = iv.questions.find((x) => x.parentId === parentId && x.text.toLowerCase() === t.toLowerCase());
+    if (!q) { q = { id: id('q'), text: t, type: questionType(t), source: 'followup', parentId, answer: null, attempts: [] }; iv.questions.push(q); }
+    return this.keepAnswer(ivId, q.id, { ...answer, by: answer.by || 'Follow-up drill' });
+  }
+  // Her kept follow-ups of one question: [{ question, ivId, answer }].
+  followUpsOf(parentId) {
+    if (!parentId) return [];
+    const out = [];
+    for (const iv of this.allSets()) for (const q of iv.questions) {
+      if (q.parentId === parentId && q.answer?.approved && (q.answer.full || (q.answer.cues || []).length)) out.push({ question: q, ivId: iv.id, answer: q.answer });
+    }
+    return out;
+  }
+  // The saved question whose kept follow-ups fit what was asked (even one without a kept answer of its own). '' if none.
+  parentFor(heard) {
+    if (!heard) return '';
+    const parents = new Set(); for (const iv of this.allSets()) for (const q of iv.questions) if (q.parentId && q.answer?.approved) parents.add(q.parentId);
+    if (!parents.size) return '';
+    const ctx = this.matchCtx(); const H = normalize(heard, ctx); const h = keyWords(H.text);
+    let best = ''; let score = 0;
+    for (const iv of this.allSets()) for (const q of iv.questions) {
+      if (!parents.has(q.id)) continue;
+      const s = matchScore(normalize(q.text, ctx).text, H.text, h);
+      if (s > score) { score = s; best = q.id; }
+    }
+    return score >= LIVE_MATCH ? best : '';
+  }
+  // Her kept answer for a follow-up of that question, when one fits what they asked; else null. pick: followup.js pickFollowUp.
+  followUpFor(parentId, heard, pick) {
+    const list = this.followUpsOf(parentId);
+    if (!list.length || !heard) return null;
+    const r = pick(list.map((x) => ({ q: x.question.text, a: x.answer.full || x.answer.cues.join(' · '), ref: x })), heard);
+    return r ? { ...r.item.ref, score: r.score } : null;
   }
 
   // Progress for one interview: questions with a kept answer and practice tries.

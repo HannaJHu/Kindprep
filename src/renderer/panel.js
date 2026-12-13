@@ -215,7 +215,7 @@ function warn(msg, go = '') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
+const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
 const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
@@ -642,7 +642,7 @@ let headText = ''; let bodyText = '';
 const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bodyText ? `\n\n${bodyText}` : ''}${extra}` || '...'; };
 api.onAnswer((a) => {
   $('answer').classList.remove('muted'); // real text: full contrast
-  if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
+  if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `${a.heardFrom === 'me' ? 'You asked' : 'Heard'}: ${a.heard}\n\n...` : '...'; }
   if (a.state === 'start' && a.source !== 'recap') { showMatch(a.match); showType(a.qtype); }
   // An error (or a Fresh AI answer that failed): the old saved answer's match line goes, so it never sits over the wrong text.
   if (a.state === 'error') { showMatch(a.match || null); if (!a.match) showType(null); }
@@ -670,10 +670,13 @@ function showMatch(m) {
   // "ASP · Tell me about yourself · 92%", then where it came from.
   el.innerHTML = m.matched
     ? `${q(`${m.line || `${m.question} · ${m.pct}%`}${of}`)}${m.from === 'me' ? ' · heard in your voice' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
+    : m.followUp && m.ready === 'kept' ? 'A follow-up. Your kept answer from the Follow-up drill.'
+    : m.followUp && m.ready ? 'A follow-up. This answer was made ready during your last one.'
     : m.followUp ? `${m.viaNext ? 'New AI answer. ' : ''}A follow-up, so the answer builds on your last one.`
     : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.'}`;
   const btn = $('nextMatchBtn');
-  btn.hidden = !inCall || !(m.matched || m.total);
+  btn.hidden = !inCall || !(m.matched || m.total || m.ready);
+  if (m.ready) { btn.textContent = 'Fresh AI answer'; return; }
   btn.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match';
 }
 

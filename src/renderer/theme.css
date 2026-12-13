@@ -1390,3 +1390,15 @@ body.incall #pfCard { display: none; }
 #ivLiveNow[hidden] { display: none !important; }
 #ivStartCall { white-space: nowrap; }
 #ivStartCall.islive { color: var(--aqua); border-color: var(--aqua); background: var(--aqua-soft); opacity: 1; }
+
+/* 0.9.1 Follow-up drill (Practice): the switch under the mic, and the follow-up card. */
+.drillopt { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.drillopt .check { margin: 0; }
+.drillopt p { margin: 2px 0 0 28px; }
+.drillcard[hidden] { display: none; }
+.drillcard .drillhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.drillcard .drillhead h2 { margin: 0; }
+.drillcard .ivq { margin-top: 10px; }
+.drillcard textarea { width: 100%; }
+.drillcard .fix { font-size: 15px; margin: 8px 0 0; }
+.drillcard .fix[hidden], #ivDrillAfter[hidden] { display: none; }

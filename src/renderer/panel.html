@@ -178,9 +178,33 @@
           <div id="ivPointsBox" class="points" hidden></div>
           <details id="ivMine" class="mine" hidden><summary>Peek at my answer</summary><div id="ivMineBody"></div></details>
           <div class="row"><span class="meter"><i>Mic</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
+          <div class="drillopt">
+            <label class="check"><input type="checkbox" id="ivDrill"> Follow-up drill</label>
+            <p class="muted small">After each answer, the AI asks a follow-up like a real interviewer.</p>
+          </div>
           </div>
         </div>
         <div id="ivResult"></div>
+        <div class="card drillcard" id="ivDrillBox" hidden>
+          <div class="drillhead"><h2>Their follow-up</h2><span id="ivDrillCount" class="muted small"></span></div>
+          <div id="ivDrillQ" class="ivq"></div>
+          <div class="row">
+            <button id="ivDrillRec" class="primary">Answer out loud</button>
+            <span id="ivDrillTimer" class="timer">0:00</span>
+            <button id="ivDrillSpeak" class="ghost">Read it again</button>
+          </div>
+          <p id="ivDrillLive" class="muted small" role="status" aria-live="polite"></p>
+          <div id="ivDrillAfter" hidden>
+            <label>What you said (fix any misheard words before you keep it)<textarea id="ivDrillSaid" rows="3"></textarea></label>
+            <div id="ivDrillTip" class="fix" hidden></div>
+          </div>
+          <div class="row">
+            <button id="ivDrillKeep" class="ghost" hidden>Keep this answer</button>
+            <button id="ivDrillNext" class="ghost" hidden>Next follow-up</button>
+            <button id="ivDrillEnd" class="ghost">Done</button>
+            <span id="ivDrillKept" class="muted small" role="status" aria-live="polite"></span>
+          </div>
+        </div>
         <div class="card" id="ivNextCard" hidden><h2>Practice these next</h2><p class="muted small">Your weakest last tries, and questions they really asked you with no answer kept yet.</p><div id="ivNextList" class="nextlist"></div></div>
       </div>
 
@@ -299,6 +323,7 @@
       <h2>Hands-free</h2>
       <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
       <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
+      <label class="check"><input type="checkbox" id="prepFollowUps"> Get follow-up answers ready <span class="muted small">(after each answer, short answers to the likely follow-ups are made ready, so they show right away)</span></label>
       <div class="row" id="cueModeRow" hidden><span class="small">Captions show</span><div class="seg" id="cueMode"><button data-cue="full">My full answer</button><button data-cue="points">Key points only</button></div></div>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
       <details class="more"><summary>Headline and next point</summary>

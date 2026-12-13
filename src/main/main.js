@@ -28,8 +28,8 @@ let interviews = null;
 const localstt = require('./localstt');
 const perf = require('./perf');
 const { Overlay } = require('./overlay');
-const { findPrepared, looksLikeQuestion } = require('./prepared');
-const { followUpKind, herLastLines } = require('./followup');
+const { findPrepared, looksLikeQuestion, herRestated } = require('./prepared');
+const { followUpKind, followUpKindOfHers, herLastLines, pickFollowUp } = require('./followup');
 const { tagFor, CODES: QTYPE_CODES } = require('./qtype');
 const myWords = require('./mywords');
 // A follow-up only gets a saved answer when a saved question clearly matches (not just shares a few words).
@@ -184,6 +184,7 @@ async function stopCall() {
   setTimeout(() => { if (!call && Date.now() - screensAt > 10 * 60000) cacheScreens(); }, 5000); // fresh for the next call, never during one
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
+  ended.fuPrepCtrl?.abort(); ended.fuGen = (ended.fuGen || 0) + 1; ended.fuPrep = null; // ready-made follow-ups end with the call
   for (const s of Object.values(ended.streams)) s.close();
   if (settings.sttEngine !== 'local') spending.record('deepgram', ((ended.streams.me?.seconds || 0) + (ended.streams.them?.seconds || 0)) / 60 * costPerMinute);
   // Words heard but not yet closed as a line (she tapped End right after speaking) still belong in the transcript.
@@ -529,7 +530,7 @@ function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }
   call.answering?.abort(); call.answering = null;
   call.lastPreparedQ = prepared.question.id;
   ov?.showCaptions(); // hidden with the X: show again
-  both('answer', { state: 'start', source, heard, match: matchInfo, qtype });
+  both('answer', { state: 'start', source, heard, heardFrom: from === 'me' ? 'me' : 'them', match: matchInfo, qtype });
   if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
   // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
   const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
@@ -537,6 +538,73 @@ function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }
   if (rest) both('answer', { state: 'body', text: rest });
   both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: whereFrom(prepared) });
   perf.log('answer.prepared', { source, from, pct: matchInfo.pct, bank: prepared.ivId, kind: prepared.kind, other: prepared.otherBank, n: matchInfo.n });
+  remember(call, rest);
+  if (!points) prepFollowUps(call, { question: heard, answerText: a.full || rest });
+  else { call.fuGen = (call.fuGen || 0) + 1; call.fuPrepCtrl?.abort(); call.fuPrep = null; } // key points only: no ready-made follow-ups
+}
+
+// ---------- follow-ups ----------
+// How each answer in this call started, so the next AI answer starts differently.
+function remember(c, text) { if (c && text) c.openers = [...(c.openers || []), claude.openerOf(text)].slice(-6); }
+
+// Ready-made follow-ups: right after an answer shows, one cheap call on the fast model writes short answers to the
+// ~6 follow-ups most likely to come about THAT answer. When one comes, the closest shows instantly (no AI wait).
+// Never blocks the live answer; errors go to perf.log only (numbers and names, never what was said).
+// keepOld: this answer was itself a follow-up, so the earlier ready-made ones still fit (same story) until new ones arrive.
+function prepFollowUps(c, { question = '', answerText = '', keepOld = false } = {}) {
+  if (!c || call !== c || !answerText) return;
+  const gen = (c.fuGen = (c.fuGen || 0) + 1);
+  c.fuPrepCtrl?.abort(); c.fuPrepCtrl = null;
+  if (!keepOld) c.fuPrep = null;
+  if (settings.prepFollowUps === false || settings.mode === 'sales' || overCap()) return;
+  const keys = aiKeys(); const p = providers.providerOf(settings.fastModel);
+  if (!keys[p] || p === 'codex') { perf.log('followups.skip', { why: p === 'codex' ? 'codex' : 'nokey' }); return; } // Codex is too slow for this
+  const ctrl = new AbortController(); c.fuPrepCtrl = ctrl;
+  const t0 = Date.now();
+  let notes = []; try { notes = interviews ? interviews.closeAnswers(question) : []; } catch { notes = []; }
+  claude.prepFollowUps({ keys, settings: liveSettings(), question, answerText, notes, signal: ctrl.signal })
+    .then((items) => {
+      if (call !== c || c.fuGen !== gen || ctrl.signal.aborted) { perf.log('followups.stale', { ms: Date.now() - t0 }); return; }
+      const old = keepOld && c.fuPrep ? c.fuPrep.items.filter((x) => !items.some((y) => y.q.toLowerCase() === x.q.toLowerCase())) : [];
+      c.fuPrep = { items: [...items, ...old].slice(0, 10), at: Date.now() };
+      c.fuPrepCtrl = null;
+      perf.log('followups.ready', { ms: Date.now() - t0, n: items.length, kept: old.length });
+    })
+    .catch((e) => {
+      if (ctrl.signal.aborted) return;
+      const code = (String(e && e.message).match(/\b[45]\d\d\b/) || [])[0] || 'error';
+      perf.log('followups.error', { ms: Date.now() - t0, code, model: settings.fastModel });
+    });
+}
+
+// A follow-up answer that is ready without an AI call: her kept follow-up for this question first (the Follow-up drill),
+// then a ready-made one. Shows it and returns true; false when none fits well.
+function showReadyFollowUp({ source, heard, heardFrom, fu, qtype }) {
+  const c = call; if (!c) return false;
+  let text = ''; let partial = ''; let kind = '';
+  const kept = interviews && c.parentQ ? interviews.followUpFor(c.parentQ, heard, pickFollowUp) : null;
+  if (kept) { text = kept.answer.full || (kept.answer.cues || []).join(' · '); partial = 'Your kept follow-up answer'; kind = 'kept'; }
+  else if (c.fuPrep && c.fuPrep.items.length) {
+    const r = pickFollowUp(c.fuPrep.items, heard);
+    if (r) { text = r.item.a; partial = 'Follow-up answer, made ready during your last answer'; kind = 'ready'; c.fuPrep.items = c.fuPrep.items.filter((x) => x !== r.item); }
+  }
+  if (!text) return false;
+  c.answering?.abort(); c.answering = null;
+  ov?.showCaptions();
+  const matchInfo = interviews ? { matched: false, question: '', pct: 0, total: 0, n: 0, followUp: true, ready: kind } : null;
+  c.match = { heard, from: heardFrom, cands: [], idx: -1, fu, qtype, ready: true };
+  both('answer', { state: 'start', source, heard, heardFrom, match: matchInfo, qtype });
+  // The direct answer first. With the headline on, its first sentence is the headline (it never moves).
+  const parts = text.split(/(?<=[.!?])\s+/);
+  if (!settings.hideHeadline && parts.length > 1) { both('answer', { state: 'head', text: parts[0] }); both('answer', { state: 'body', text: parts.slice(1).join(' ') }); }
+  else both('answer', { state: 'body', text });
+  c.lastAnswer = text;
+  both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial });
+  perf.log('answer.followup.ready', { kind, source, from: heardFrom });
+  remember(c, text);
+  prepFollowUps(c, { question: heard, answerText: text, keepOld: true });
+  pushStats();
+  return true;
 }
 // "Next match" (key or the chip on the captions): the next saved answer for the same question, up to 3,
 // then a fresh AI answer, then back to the first.
@@ -545,6 +613,7 @@ function nextMatch() {
   const m = call.match;
   if (!m || !m.heard) { both('answer', { state: 'error', text: 'Ask for an answer first. Then Next match shows other saved answers.' }); return; }
   const show = (i) => { m.idx = i; const p = m.cands[i]; showPrepared(p, { source: 'next', heard: m.heard, from: m.from, matchInfo: matchOf(p, m.from, i), qtype: m.qtype }); };
+  if (m.ready) { m.ready = false; m.idx = m.cands.length; askAnswer('next-ai'); return; } // a ready follow-up on screen: a fresh AI answer
   // m.idx: the saved answer on screen (0, 1, 2), -1 = an AI answer came first, cands.length = the AI answer after them.
   if (m.idx >= m.cands.length || m.idx < 0) {
     if (m.cands.length) { show(0); return; }
@@ -572,7 +641,13 @@ async function askAnswer(source) {
     }
     call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; }
   }
-  let heard = call.turns.lastThem()?.text || '';
+  // 0.9.1: she said the question herself after their last line ("So you're asking what the hardest part was?"):
+  // her words are the question for the saved-answer match and the AI (their audio may have been quiet or misheard).
+  const tapped = !['auto', 'auto-me', 'next-ai', 'expand', 'shorter'].includes(source);
+  const mine = tapped ? herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer }) : null;
+  let heard = mine ? mine.text : call.turns.lastThem()?.text || '';
+  let heardFrom = mine ? 'me' : 'them';
+  if (mine) perf.log('answer.restated', { cue: mine.cue, source });
 
   // Your saved answer for this question (a Q&A bank: kept answers and answers prepared before the call).
   // Shows instantly, no AI call. This call's interview first (see matchCandidates in interviews.js).
@@ -585,20 +660,25 @@ async function askAnswer(source) {
   // A follow-up ("And then what?", "How did you measure that?"): the answer continues from her last answer instead of
   // starting over, and a saved answer only shows when a saved question clearly matches (followup.js). Instant, no AI call.
   const interviewCall = settings.mode !== 'sales';
+  // Her restated follow-up counts too ("So you're asking what the result was?").
   const fuKind = !expand && !shorter && !nextAi && interviewCall && source !== 'auto-me'
-    ? followUpKind(call.turns.lastThem()?.text || '', { hasContext: Boolean(call.lastAnswer) }) : '';
-  const fu = fuKind ? { kind: fuKind, lastAnswer: call.lastAnswer, herLines: herLastLines(call.turns.transcript) }
+    ? (mine ? followUpKindOfHers(heard, { hasContext: Boolean(call.lastAnswer) }) : followUpKind(heard, { hasContext: Boolean(call.lastAnswer) })) : '';
+  // herLines: her words before the follow-up (not her restated question itself).
+  const fuTurns = mine ? call.turns.transcript.slice(0, -1) : call.turns.transcript;
+  const fu = fuKind ? { kind: fuKind, lastAnswer: call.lastAnswer, herLines: herLastLines(fuTurns), question: heard }
     : nextAi && call.match ? call.match.fu || null : null;
   if (fuKind) perf.log('answer.followup', { kind: fuKind, source });
+  // A follow-up with an answer ready (her kept follow-up, or one made ready during her last answer): instant, no AI call.
+  if (fuKind && showReadyFollowUp({ source, heard, heardFrom, fu, qtype: interviews ? tagFor(heard, { kind: '', followUp: true }) : null })) return;
   let asked = ''; // the text that was looked up (their question, or the question part of her line)
   const found = !expand && !shorter && !nextAi && interviews
-    ? findPrepared({ turns: call.turns.transcript, source, lastAnswer: source === 'auto-me' ? call.lastAnswer : '',
+    ? findPrepared({ turns: call.turns.transcript, source, lastAnswer: source === 'auto-me' ? call.lastAnswer : '', shown: call.lastAnswer || '',
       match: (t) => { asked = t; const m = interviews.matchAnswer(t); return m && fuKind && m.score < FOLLOWUP_MATCH ? null : m; } })
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
   const prepared = found && found.prepared;
-  if (found) heard = found.heard;
-  if (nextAi && call.match) heard = call.match.heard;
+  if (found) { heard = found.heard; heardFrom = found.from === 'me' ? 'me' : 'them'; }
+  if (nextAi && call.match) { heard = call.match.heard; heardFrom = call.match.from === 'me' ? 'me' : 'them'; }
   if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
   // "Next match": up to 3 saved answers for this question, best first, then a fresh AI answer.
   if (!expand && !shorter && !nextAi && interviews) {
@@ -608,8 +688,13 @@ async function askAnswer(source) {
     const cands = fu ? all.filter((c) => c.score >= FOLLOWUP_MATCH) : all; // a follow-up: only clear matches for Next match
     // The question type tag on the captions ("Behavioral · use STAR"). Interview calls only.
     const qtype = interviewCall ? tagFor(q, { kind: interviews.questionKindOf(q), followUp: Boolean(fu) }) : null;
-    call.match = { heard: q, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1, fu, qtype };
+    call.match = { heard: q, from: found ? found.from : heardFrom, cands, idx: prepared ? 0 : -1, fu, qtype };
     if (qtype) perf.log('answer.qtype', { tag: QTYPE_CODES[qtype.type] || 'other' }); // a short code, never the question's words
+    // A new question (not a follow-up): the saved question it is, so her kept follow-ups of it can show later.
+    if (!fu) {
+      try { call.parentQ = prepared && interviews.followUpsOf(prepared.question.id).length ? prepared.question.id : interviews.parentFor(q) || (prepared ? prepared.question.id : ''); }
+      catch { call.parentQ = ''; }
+    }
   }
   const qtype = call.match ? call.match.qtype || null : null; // Expand and Shorter keep the question's tag
   // Why this answer: shown under "Latest answer" on the Live call page and on top of the captions.
@@ -633,15 +718,18 @@ async function askAnswer(source) {
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
   const mark = () => { if (!first) first = Date.now() - t0; };
   ov?.showCaptions(); // hidden with the X: show again for a new answer
-  both('answer', { state: 'start', source, heard, match: matchInfo, qtype });
+  both('answer', { state: 'start', source, heard, heardFrom, match: matchInfo, qtype });
+  // A new question: ready-made follow-ups of the last answer no longer fit. Stop any still being made.
+  if (!fu && !shorter && !expand) { call.fuGen = (call.fuGen || 0) + 1; call.fuPrepCtrl?.abort(); call.fuPrepCtrl = null; call.fuPrep = null; }
   // Your library notes for this question: at most LIVE_SEARCH_MS, never longer (see findNotes).
   const libNotes = await findNotes(heard);
   if (ctrl.signal.aborted || call?.answering !== ctrl) { if (!call) both('answer', { state: 'clear' }); return; } // the call ended, or a newer answer started
   // Your kept answers that are close to this question come first, so the AI can reuse your words.
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...libNotes];
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
+  const openers = call.openers || [];
   const { head, body } = claude.answer({
-    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu, openers,
     task: shorter ? claude.shorterTask(call.lastAnswer) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
@@ -662,7 +750,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, followUp: fu, onText: (t) => {
+        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, followUp: fu, openers, onText: (t) => {
           mark(); const before = all; all += t;
           if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
@@ -674,7 +762,10 @@ async function askAnswer(source) {
             if (b1) { bodyText += b1; both('answer', { state: 'body', text: b1 }); } }
         } });
         const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
-        if (call && all.trim()) call.lastAnswer = all.trim(); // so Shorter works on a backup AI's answer too
+        if (call && all.trim()) { // so Shorter works on a backup AI's answer too
+          call.lastAnswer = all.trim(); remember(call, all.trim());
+          if (!shorter && !points) prepFollowUps(call, { question: heard, answerText: call.lastAnswer, keepOld: Boolean(fu) });
+        }
         both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
         pushStats(); return;
       } catch (e) {
@@ -689,7 +780,11 @@ async function askAnswer(source) {
   }
   // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
   const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sourcesFor(notes, transcript));
-  if (call && (headText || bodyText)) call.lastAnswer = `${headText} ${bodyText}`.trim();
+  if (call && (headText || bodyText)) {
+    call.lastAnswer = `${headText} ${bodyText}`.trim();
+    remember(call, headText || bodyText);
+    if (!shorter && !points) prepFollowUps(call, { question: heard, answerText: call.lastAnswer, keepOld: Boolean(fu) });
+  }
   both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
     partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
   pushStats();
@@ -1069,6 +1164,30 @@ function setupIPC() {
     return { result: { ...r, fillers: counter.snapshot().filler, learnedNow, fixed, firstTry: !prev }, state: ivState() };
   }));
   ipcMain.handle('iv:followUp', (_e, ivId, text) => { const [q] = interviews.addQuestions(ivId, [text], 'followup'); return { state: ivState(), qId: q?.id }; });
+  // 0.9.1 Follow-up drill: one follow-up about her practice answer (n: 0, 1, 2 rotates result, why, what she'd change).
+  // Never fails for her: with no AI (no key, all busy) a plain follow-up is asked instead. tip: short feedback on her last follow-up answer.
+  ipcMain.handle('iv:drillAsk', async (_e, ivId, qId, opts = {}) => {
+    const q = interviews.question(ivId, qId); if (!q) return { ok: false, error: 'That question was removed.' };
+    const history = (Array.isArray(opts.history) ? opts.history : []).slice(-3).map((h) => ({ q: String(h?.q || '').slice(0, 300), a: String(h?.a || '').slice(0, 2000) }));
+    const n = Math.max(0, Number(opts.n) || 0);
+    const last = history[history.length - 1];
+    const tip = last && last.a ? interviewAI.drillTip(last.q, last.a) : '';
+    if (opts.tipOnly) return { ok: true, followUp: '', tip, model: '' };
+    try {
+      const r = await interviewAI.drillFollowUp({ ...prepModels(), settings: aiSettings(), interview: interviews.get(ivId), question: q, said: String(opts.said || ''), history, n });
+      return { ok: true, followUp: r.followUp, tip, model: r.model };
+    } catch (e) {
+      perf.log('drill.fallback', { code: (String(e && e.message).match(/\b[45]\d\d\b/) || [])[0] || 'error' });
+      return { ok: true, followUp: interviewAI.drillFallback(n), tip, model: '' };
+    }
+  });
+  // Keep her answer to a drill follow-up: saved in her bank as a follow-up of that question, used first on live calls.
+  ipcMain.handle('iv:keepFollowUp', (_e, ivId, parentId, text, full) => {
+    const answer = String(full || '').trim();
+    const cues = answer.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 4).map((x) => x.split(/\s+/).slice(0, 7).join(' ').replace(/[,.;]$/, ''));
+    const q = interviews.keepFollowUp(ivId, parentId, text, { cues, full: answer, by: 'Follow-up drill' });
+    return { ok: Boolean(q), qId: q?.id || '', state: ivState(), error: q ? '' : 'That answer could not be kept. Try again.' };
+  });
 
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:state', () => updater.getState());

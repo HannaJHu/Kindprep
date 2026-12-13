@@ -18,6 +18,8 @@ const DEFAULTS = {
   interviewLessons: { worked: [], avoid: [] }, // learned from calls you marked moved on / didn't move on
   learnFromCalls: true,      // after each call, learn your voice from it and add the questions asked to the interview
   avoidRepeats: true,        // live answers bring new examples instead of repeating what you already said in the call
+  followUpDrill: false,      // 0.9.1: Practice asks follow-ups after each answer (off until she turns it on)
+  prepFollowUps: true,       // 0.9.1: right after each live answer, get short answers to the likely follow-ups ready (one cheap fast-model call)
   expandAccelerator: 'Ctrl+Shift+E', // key for Expand my answer
   nextMatchAccelerator: 'Ctrl+Shift+N', // key for Next match: the next saved answer for the same question
   skipSilence: true,         // pause sending audio to Deepgram after 8 s of silence (saves credit)

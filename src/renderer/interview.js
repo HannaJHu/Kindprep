@@ -88,6 +88,7 @@
 
   // ---------- practice ----------
   function practiceSet() { return setObj(pset); }
+  const practiceQs = (set) => (set ? set.questions.filter((q) => !q.parentId) : []);
   function question() { return practiceSet()?.questions.find((q) => q.id === currentQ); }
 
   function renderPractice() {
@@ -95,7 +96,7 @@
     const opt = ([id, name]) => `<option value="${id}">${esc(name)}${(setObj(id)?.questions.length || 0) ? '' : ' (no questions yet)'}</option>`;
     $('ivSet').innerHTML = `${ST.interviews.length ? `<optgroup label="My interviews">${sets.filter(([id]) => !DRILL_NAMES[id]).map(opt).join('')}</optgroup>` : ''}<optgroup label="Other practice">${sets.filter(([id]) => DRILL_NAMES[id]).map(opt).join('')}</optgroup>`;
     $('ivSet').value = pset;
-    const set = practiceSet(); const qs = set ? set.questions : [];
+    const set = practiceSet(); const qs = set ? practiceQs(set) : []; // kept follow-ups are practiced in the Follow-up drill
     $('ivEmpty').hidden = qs.length > 0; $('ivPractice').hidden = qs.length === 0;
     if (!qs.length) {
       const what = pset === 'tech' ? 'Get some tech questions first.' : pset === 'roast' ? 'Paste your resume and get roast questions first.' : ST.interviews.length ? 'This interview has no questions yet.' : 'Start by adding an interview, or practice tech questions or a resume roast.';
@@ -126,7 +127,7 @@
     $('ivNextList').innerHTML = items.slice(0, 5).map((x) => `<button class="nextq" data-nextq="${x.q.id}"><b>${esc(x.q.text)}</b><span class="muted small">${esc(x.why)}</span></button>`).join('');
     $('ivNextList').querySelectorAll('[data-nextq]').forEach((b) => b.addEventListener('click', () => {
       if (recording) return;
-      currentQ = b.dataset.nextq; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
+      hideDrill(); currentQ = b.dataset.nextq; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
       if ($('ivAutoRead').checked) speak(question().text); $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
   }
@@ -141,7 +142,7 @@
     $('ivMine').hidden = !a;
     $('ivMineBody').innerHTML = a ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}${a.full ? `<p class="fullans">${esc(a.full)}</p>` : ''}<p class="muted small">Your coaching compares your try with this answer.</p>` : '';
   }
-  $('ivSet').addEventListener('change', () => { if (recording) return; pset = $('ivSet').value; psetChosen = true; currentQ = ''; $('ivResult').innerHTML = ''; renderPractice(); });
+  $('ivSet').addEventListener('change', () => { if (recording) return; hideDrill(); pset = $('ivSet').value; psetChosen = true; currentQ = ''; $('ivResult').innerHTML = ''; renderPractice(); });
 
   // Talking points before you answer: a few cue words, in order.
   $('ivPoints').addEventListener('click', async () => {
@@ -157,15 +158,15 @@
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 0.98; speechSynthesis.speak(u); } catch { /* no voice installed */ }
   }
   $('ivSpeak').addEventListener('click', () => { const q = question(); if (q) speak(q.text); });
-  $('ivPick').addEventListener('change', () => { currentQ = $('ivPick').value; $('ivResult').innerHTML = ''; showQuestion(); if ($('ivAutoRead').checked) speak(question().text); });
+  $('ivPick').addEventListener('change', () => { hideDrill(); currentQ = $('ivPick').value; $('ivResult').innerHTML = ''; showQuestion(); if ($('ivAutoRead').checked) speak(question().text); });
   $('ivNext').addEventListener('click', () => {
-    const qs = practiceSet()?.questions || []; if (!qs.length || recording) return;
+    const qs = practiceQs(practiceSet()); if (!qs.length || recording || drillRec) return; hideDrill();
     const i = qs.findIndex((q) => q.id === currentQ);
     currentQ = qs[(i + 1) % qs.length].id; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
     if ($('ivAutoRead').checked) speak(question().text);
   });
   function practice(setId, qId) {
-    pset = setId; psetChosen = true; currentQ = qId || ''; $('ivResult').innerHTML = '';
+    pset = setId; psetChosen = true; currentQ = qId || ''; $('ivResult').innerHTML = ''; hideDrill();
     go('practice'); render();
     const q = question(); if (q && $('ivAutoRead').checked) speak(q.text);
   }
@@ -176,8 +177,8 @@
   $('ivRec').addEventListener('click', async () => {
     if (starting) return; // a second click while the mic is still starting
     if (!recording) {
-      const q = question(); if (!q) return;
-      speechSynthesis.cancel();
+      const q = question(); if (!q || drillRec) return;
+      speechSynthesis.cancel(); hideDrill();
       starting = true; $('ivRec').textContent = 'Starting your mic...';
       try {
         // The speech service and the mic start together (see startMic in panel.js).
@@ -207,9 +208,11 @@
     if (!r.ok) { warn(r.error); return; }
     ST = r.state; showResult(q, setId, text, seconds, r.result);
     render();
+    if ($('ivDrill').checked) startDrill(q, setId, text); // Follow-up drill: the AI digs into this answer
     $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   api.onVoice((v) => {
+    if (drillRec) { if (v.error) warn(`Speech-to-text: ${v.error}`); else if (v.text) $('ivDrillLive').textContent = v.text; return; }
     if (!recording) return;
     if (v.error) { warn(`Speech-to-text: ${v.error}`); return; }
     if (v.text) $('ivLive').textContent = v.text;
@@ -242,15 +245,15 @@
       ${(r.learnedNow || []).length ? `<div class="learnednote"><b>New about your style</b> · ${r.learnedNow.map(esc).join(' · ')} <a href="#" id="ivSeeLearned">See all</a></div>` : ''}
       <div class="row">
         <button id="ivRetry" class="primary">Try again without looking</button>
-        ${r.followUp ? '<button id="ivFollow" class="ghost">Answer their follow-up</button>' : ''}
+        ${r.followUp && !$('ivDrill').checked ? '<button id="ivFollow" class="ghost">Answer their follow-up</button>' : ''}
         <button id="ivNext2" class="ghost">Next question</button>
       </div>
-      ${r.followUp ? `<p class="muted small">Follow-up: ${esc(r.followUp)}</p>` : ''}
+      ${r.followUp && !$('ivDrill').checked ? `<p class="muted small">Follow-up: ${esc(r.followUp)}</p>` : ''}
       <p class="muted small">Coached by ${esc(r.model || 'AI')}.</p></div>`;
     $('ivRetry').addEventListener('click', () => { $('ivResult').innerHTML = ''; currentQ = q.id; showQuestion(); $('ivRec').click(); });
     $('ivNext2').addEventListener('click', () => $('ivNext').click());
     if ($('ivSeeLearned')) $('ivSeeLearned').addEventListener('click', (e) => { e.preventDefault(); go('learned'); });
-    if (r.followUp) $('ivFollow').addEventListener('click', async () => {
+    if (r.followUp && $('ivFollow')) $('ivFollow').addEventListener('click', async () => {
       const f = await api.iv.followUp(setId, r.followUp);
       render(f.state);
       const asked = practiceSet()?.questions.find((x) => x.id === f.qId || x.text.toLowerCase() === r.followUp.toLowerCase());
@@ -267,6 +270,92 @@
       $('ivLive').textContent = 'Kept. Your cue card is updated, and the AI learned from how you said it.';
     });
   }
+  // ---------- Follow-up drill ----------
+  // After a practice answer, the AI asks a follow-up about it (result, why, what she'd change, in turn), up to 3.
+  // She answers out loud; each answer can be kept as a follow-up of that question, which live calls use first.
+  const DRILL_MAX = 3;
+  let drill = null; // { setId, qId, said, n, history: [{ q, a }], next: { followUp, tip } | null }
+  let drillRec = false; let drillStarting = false; let drillStarted = 0; let drillTick = null;
+  function hideDrill() {
+    if (drillRec) return; // never cut off a recording
+    drill = null; $('ivDrillBox').hidden = true;
+  }
+  function drillButtons(answered) {
+    const last = drill.history[drill.history.length - 1];
+    $('ivDrillAfter').hidden = !answered;
+    $('ivDrillKeep').hidden = !answered; $('ivDrillKeep').disabled = false; $('ivDrillKeep').textContent = last && last.kept ? 'Kept' : 'Keep this answer';
+    if (last && last.kept) $('ivDrillKeep').disabled = true;
+    $('ivDrillNext').hidden = !answered || drill.history.length >= DRILL_MAX;
+    $('ivDrillRec').textContent = answered ? 'Answer again' : 'Answer out loud';
+  }
+  async function askDrill() {
+    const d = drill; if (!d) return;
+    $('ivDrillBox').hidden = false; $('ivDrillAfter').hidden = true; $('ivDrillKept').textContent = ''; $('ivDrillTip').hidden = true;
+    $('ivDrillCount').textContent = `${d.history.length + 1} of ${DRILL_MAX}`;
+    $('ivDrillQ').textContent = 'Thinking of a follow-up...'; $('ivDrillRec').disabled = true; $('ivDrillSpeak').disabled = true;
+    $('ivDrillKeep').hidden = true; $('ivDrillNext').hidden = true; $('ivDrillLive').textContent = '';
+    const r = d.next && d.next.followUp ? d.next : await api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history, n: d.history.length });
+    if (drill !== d) return; // she moved on
+    d.next = null;
+    const f = (r && r.followUp) || 'What was the result?';
+    d.history.push({ q: f, a: '' });
+    $('ivDrillQ').textContent = f; $('ivDrillRec').disabled = false; $('ivDrillSpeak').disabled = false;
+    drillButtons(false);
+    if ($('ivAutoRead').checked) speak(f);
+  }
+  function startDrill(q, setId, said) {
+    drill = { setId, qId: q.id, said, history: [], next: null };
+    askDrill();
+  }
+  $('ivDrillSpeak').addEventListener('click', () => { const t = $('ivDrillQ').textContent; if (t && drill) speak(t); });
+  $('ivDrillRec').addEventListener('click', async () => {
+    if (!drill || drillStarting || recording) return;
+    if (!drillRec) {
+      speechSynthesis.cancel();
+      drillStarting = true; $('ivDrillRec').textContent = 'Starting your mic...';
+      try {
+        if (!(await window.startMic(meter, 'practice'))) { drillButtons(Boolean(drill.history[drill.history.length - 1]?.a)); return; }
+      } finally { drillStarting = false; }
+      drillRec = true; drillStarted = Date.now();
+      $('ivDrillRec').textContent = 'Stop'; $('ivDrillLive').textContent = "Listening... Click Stop when you're done.";
+      $('ivDrillAfter').hidden = true; $('ivDrillKeep').hidden = true; $('ivDrillNext').hidden = true; $('ivDrillEnd').disabled = true;
+      drillTick = setInterval(() => { $('ivDrillTimer').textContent = fmt((Date.now() - drillStarted) / 1000); }, 250);
+      return;
+    }
+    drillRec = false; clearInterval(drillTick); Capture.stop(); meter('me', 0); $('ivDrillEnd').disabled = false;
+    const d = drill; const last = d.history[d.history.length - 1];
+    $('ivDrillRec').textContent = 'Answer out loud'; $('ivDrillLive').textContent = 'Writing down what you said...';
+    const { text } = await api.voiceStop();
+    if (drill !== d) return;
+    if (!text || text.split(/\s+/).length < 3) {
+      $('ivDrillLive').textContent = "I didn't hear much. Check that the Mic bar moves when you talk.";
+      drillButtons(Boolean(last.a)); return;
+    }
+    last.a = text; last.kept = false;
+    $('ivDrillSaid').value = text; $('ivDrillLive').textContent = '';
+    drillButtons(true);
+    // Short feedback on this answer, and the next follow-up made ready while she reads it.
+    const more = d.history.length < DRILL_MAX;
+    const r = await api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history, n: d.history.length, tipOnly: !more });
+    if (drill !== d || last !== d.history[d.history.length - 1]) return;
+    if (r && r.tip) { $('ivDrillTip').textContent = r.tip; $('ivDrillTip').hidden = false; }
+    if (more && r && r.followUp) d.next = { followUp: r.followUp };
+  });
+  $('ivDrillKeep').addEventListener('click', async () => {
+    const d = drill; if (!d) return;
+    const last = d.history[d.history.length - 1]; const full = $('ivDrillSaid').value.trim();
+    if (!last || !full) return;
+    $('ivDrillKeep').disabled = true;
+    const r = await api.iv.keepFollowUp(d.setId, d.qId, last.q, full);
+    if (!r.ok) { $('ivDrillKeep').disabled = false; warn(r.error); return; }
+    last.kept = true; last.a = full;
+    $('ivDrillKeep').textContent = 'Kept';
+    $('ivDrillKept').textContent = 'Kept. On a live call, this shows first when they ask this follow-up.';
+    ST = r.state;
+  });
+  $('ivDrillNext').addEventListener('click', () => { if (drill && !drillRec && drill.history.length < DRILL_MAX) askDrill(); });
+  $('ivDrillEnd').addEventListener('click', () => { if (!drillRec) { speechSynthesis.cancel(); hideDrill(); render(); } });
+
   // A quick cue card from a full answer: the first few words of each sentence.
   const cueLines = (full) => full.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 5).map((s) => s.split(/\s+/).slice(0, 6).join(' ').replace(/[,.;]$/, ''));
 
@@ -290,7 +379,7 @@
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       const odds = oddsTags(q, set);
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
-        <div class="qsrc" style="margin-top:6px">${[typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
@@ -737,7 +826,8 @@
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
   });
-  window.RM && window.rm.getSettings().then((s) => { $('ivPersona').value = s.practicePersona || ''; });
+  window.RM && window.rm.getSettings().then((s) => { $('ivPersona').value = s.practicePersona || ''; $('ivDrill').checked = Boolean(s.followUpDrill); });
+  $('ivDrill').addEventListener('change', () => { window.rm.saveSettings({ followUpDrill: $('ivDrill').checked }); if (!$('ivDrill').checked) hideDrill(); });
   $('ivPersona').addEventListener('change', () => window.rm.saveSettings({ practicePersona: $('ivPersona').value }));
   $('ivRoundType').addEventListener('change', async () => { const cur = iv(); if (cur) render(await api.iv.save({ id: cur.id, roundType: $('ivRoundType').value })); });
   $('ivEdit').addEventListener('click', () => {

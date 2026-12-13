@@ -153,8 +153,11 @@ test('prepared answer when she reads the question herself (ME), on tap and hands
   // Tap: they asked no question lately, so her own question counts
   r = findPrepared({ turns: [them('Okay, sounds good.'), me('Tell me about a time you worked with a team. Um so on HyperXite')], source: 'manual', match });
   assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
-  // 0.8.9: their question in the last 30 s always wins over her line, even when hers comes later and matches
+  // 0.9.1: her question AFTER their line is the one to answer (she says it in her own words when theirs was missed)
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('So tell me about a time you worked with a team, right?')], source: 'manual', match });
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  // ... but once she has started answering, their question still wins
+  r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('So what I did was over prepare for everything.')], source: 'manual', match });
   assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
   // ... but a question of theirs from more than 30 s ago does not
   const now = Date.now();

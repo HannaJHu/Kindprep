@@ -80,7 +80,17 @@ const VOICE_RULES = `HOW ME TALKS (match this voice):
 - Never use: leverage, delve, circle back, touch base, synergy, additionally, utilize, robust, seamless, spearheaded,
   "passionate about", "in today's world", "I'm excited to", "aligns with", "drive impact", "cutting-edge", or "honestly" as filler.
 - No dashes, no semicolons, no lists, no markdown in what ME says.
-- ME's own answers below (recorded and kept answers) are the best guide. Copy their rhythm, phrases and level of detail.`;
+- ME's own answers below (recorded and kept answers) are the best guide. Copy their rhythm, phrases and level of detail.
+
+SOUND LIKE REAL SPEECH, NEVER SCRIPTED:
+- Write it the way ME would say it out loud, not the way an essay reads. Short spoken sentences.
+- Open naturally and vary it. Sometimes "Yeah, so...", sometimes "Good question, so...", sometimes "So basically...",
+  and often just start with the point itself. Never use the same opening as an earlier answer in this call.
+- Give one concrete detail (a part, a number from ME's facts, a moment) instead of a pile of general claims.
+- Never say the STAR labels out loud. Never write the words "Situation", "Task", "Action" or "Result" as labels,
+  and never "The situation was", "My task was", "The result was". Just tell it like a story.
+- No perfect list-like structure: no "First... Second... Third...", no "There are three reasons". Let it flow like talking.
+- No polished closers like "Overall, this experience taught me" or "In conclusion".`;
 
 // What the app learned about how ME talks, from practice (the "What I learned" page). ME can edit or delete these.
 function styleText(settings) {
@@ -142,19 +152,36 @@ ${notes.map((n, i) => `[${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}
 
 // said: what ME already talked about earlier in this call, so answers bring new examples instead of repeating.
 // followUp: THEM's latest line follows up on ME's last answer (see followup.js), with that answer and what ME said.
+// HONEST_RESULTS: results, numbers and outcomes only from what ME really has. Shared by live follow-ups and ready-made ones.
+const HONEST_RESULTS = `HONEST RESULTS (very important):
+- Results, numbers and outcomes come ONLY from ME's fact sheet, notes, saved answers, ME's last answer or what ME said in the call.
+- A number ME does not have becomes [check]. Never guess one.
+- If no result is known, do not invent one. Say what ME would measure to know, or what ME learned, instead.
+- Never invent a project, a team, a test or an outcome.`;
+const FOLLOWUP_STYLE = `Answer it in 2 or 3 short spoken sentences. Put the direct answer first (for "what was the result?", the result first),
+then one supporting detail. No long setup and no recap of the story.`;
 function followUpText(f) {
   if (!f || !f.lastAnswer) return '';
   return `THEM'S LATEST LINE IS A FOLLOW-UP to ME's last answer. Continue from that answer: do not start over, do not retell the story from
 the top, and do not switch to a different story. Answer the follow-up directly, with the new detail it asks for (how, why, the
 number, what ME would change), building on what ME already said. Keep every fact consistent with it.
-ME'S LAST ANSWER (shown on ME's screen):
+${FOLLOWUP_STYLE}
+${HONEST_RESULTS}
+${f.question ? `THE FOLLOW-UP: ${String(f.question).slice(0, 300)}\n` : ''}ME'S LAST ANSWER (shown on ME's screen):
 <<${String(f.lastAnswer).slice(0, 2500)}>>
 ${f.herLines ? `WHAT ME ACTUALLY SAID OUT LOUD JUST NOW:\n<<${String(f.herLines).slice(0, 1500)}>>\n` : ''}
 `;
 }
-function userTurn(notes, transcript, task, said = '', followUp = null) {
+// openers: how ME's earlier answers in this call started ("Yeah, so", "Good question"), so this one starts differently.
+function openersText(openers) {
+  const list = [...new Set((openers || []).map((o) => String(o || '').trim()).filter(Boolean))].slice(-6);
+  return list.length ? `ME'S EARLIER ANSWERS IN THIS CALL STARTED LIKE THIS (start this one differently):\n${list.map((o) => `- "${o}..."`).join('\n')}\n\n` : '';
+}
+// The first few words of an answer, to remember how it started.
+const openerOf = (t) => String(t || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').replace(/[,.;!?]+$/, '');
+function userTurn(notes, transcript, task, said = '', followUp = null, openers = []) {
   const earlier = said ? `EARLIER IN THIS CALL ME ALREADY TALKED ABOUT (do not reuse these stories, projects or examples unless THEM asks to go deeper on one of them; pick a different project or example from ME's facts instead):\n${said}\n\n` : '';
-  return [{ role: 'user', content: `${notesText(notes)}${earlier}${followUpText(followUp)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
+  return [{ role: 'user', content: `${notesText(notes)}${earlier}${openersText(openers)}${followUpText(followUp)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
 }
 
 const HEADLINE_TASK = `Write the HEADLINE only. One line, at most 12 words. It is the direct answer or the key fact ME says first,
@@ -188,11 +215,11 @@ numbers, and why it matters. If THEM's question is unclear or off-script, answer
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
-async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null }) {
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null, openers = [] }) {
   const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
   const r = await providers.stream({
     model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
-    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp)[0].content,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp, openers)[0].content,
   });
   usage.usd += r.usd || 0; usage.calls++;
   onCost?.(r.usd || 0);
@@ -202,15 +229,85 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 // expand: the Expand button. One fuller answer that picks up from what ME has said so far.
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null }) {
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null, openers = [] }) {
+  const o = { keys, settings, notes, transcript, signal, said, followUp, openers };
   // A special ask (key points, shorter): one stream with that task.
-  if (task) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 500, notes, transcript, task, onText: onBody, signal, said, followUp }) };
-  if (expand) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 900, notes, transcript, task: EXPAND_TASK, onText: onBody, signal, said, followUp }) };
+  if (task) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 500, task, onText: onBody }) };
+  if (expand) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 900, task: EXPAND_TASK, onText: onBody }) };
+  // A follow-up: one short stream, the direct answer first (no headline, it would only repeat it).
+  if (followUp && followUp.lastAnswer) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 350, task: FOLLOWUP_TASK, onText: onBody }) };
   // Headline hidden in Settings: one stream, straight into the answer (also a little faster and cheaper).
-  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal, said, followUp }) };
-  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal, said, followUp });
-  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal, said, followUp });
+  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 700, task: DIRECT_TASK, onText: onBody }) };
+  const head = streamAny({ ...o, model: settings.fastModel, maxTokens: 60, task: HEADLINE_TASK, onText: onHead });
+  const body = streamAny({ ...o, model: settings.smartModel, maxTokens: 700, task: SCRIPT_TASK, onText: onBody });
   return { head, body };
+}
+
+// A follow-up answer: short and direct, the result (or whatever they asked for) first.
+const FOLLOWUP_TASK = `Write what ME says out loud to answer THEM's follow-up. 2 or 3 short spoken sentences, about 25 to 60 words.
+Start with the direct answer to exactly what they asked (the result, the number, the reason, the hard part), then one detail.
+Do not retell the story. In ME's voice. No label, no quotes, no markdown.`;
+
+// ---------- ready-made follow-ups ----------
+// Right after an answer is shown, one cheap call on the fast model writes short answers to the follow-ups
+// an interviewer is most likely to ask about THAT answer. They show instantly when the follow-up comes.
+const PREP_FOLLOWUPS_TASK = `ME just gave the answer below in a live interview. Predict the 6 follow-up questions the interviewer is most likely
+to ask next about THIS answer (for example: the result, how ME measured it, ME's role, why that choice, the hardest part,
+what ME would do differently, what ME learned). For each, write ME's answer: 2 or 3 short spoken sentences in ME's voice,
+the direct answer first.
+${'${HONEST}'}
+Reply in exactly this plain format, nothing else:
+Q: the follow-up question
+A: ME's answer
+(blank line between pairs)`;
+function prepTask() { return PREP_FOLLOWUPS_TASK.replace('${HONEST}', HONEST_RESULTS); }
+
+// Reads the "Q: / A:" pairs (or a JSON list) from the reply. Never throws; drops anything odd.
+function parseFollowUps(raw, max = 6) {
+  const txt = String(raw || '').replace(/```(?:json)?/gi, '').trim();
+  const clean = (x) => String(x || '').replace(/[*_#`]+/g, '').replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  const add = (q, a) => {
+    q = clean(q); a = clean(a);
+    if (q.length < 4 || a.length < 8 || q.length > 200) return;
+    if (out.some((x) => x.q.toLowerCase() === q.toLowerCase())) return;
+    out.push({ q, a: a.slice(0, 700) });
+  };
+  if (/^[[{]/.test(txt)) {
+    try {
+      const j = JSON.parse(txt.slice(txt.search(/[[{]/)));
+      const list = Array.isArray(j) ? j : j.followUps || j.followups || j.items || [];
+      for (const x of list) if (x && typeof x === 'object') add(x.q || x.question, x.a || x.answer);
+      return out.slice(0, max);
+    } catch { /* not JSON after all: read it as lines */ }
+  }
+  let q = ''; let a = [];
+  const flush = () => { if (q && a.length) add(q, a.join(' ')); q = ''; a = []; };
+  for (const line of txt.split(/\r?\n/)) {
+    const l = line.trim().replace(/^[-*•]\s*/, '').replace(/^\*\*|\*\*$/g, '');
+    const mq = l.match(/^(?:\d+[.)]\s*)?(?:\*\*)?(?:q|question|follow[- ]?up)\s*\d*\s*(?:\*\*)?\s*[:.)\-]\s*(?:\*\*)?\s*(.+)$/i);
+    const ma = l.match(/^(?:\*\*)?(?:a|answer|me)\s*\d*\s*(?:\*\*)?\s*[:.)\-]\s*(?:\*\*)?\s*(.+)$/i);
+    if (mq) { flush(); q = mq[1]; } else if (ma && q) a.push(ma[1]); else if (l && q && a.length) a.push(l);
+  }
+  flush();
+  return out.slice(0, max);
+}
+
+// question: what THEM asked; answerText: the answer on screen; herLines: what ME said out loud.
+async function prepFollowUps({ keys, settings, question = '', answerText, herLines = '', notes = [], signal }) {
+  const model = settings.fastModel;
+  const r = await providers.stream({
+    model, keys, geminiKind: settings.geminiKind, maxTokens: /opus/.test(model) ? 1900 : 700, signal, timeoutMs: 20000,
+    system: systemBlocks(settings)[0].text,
+    user: `${notesText(notes)}THE QUESTION: ${String(question || '(not heard)').slice(0, 400)}
+
+ME'S ANSWER (on ME's screen):
+<<${String(answerText || '').slice(0, 2500)}>>
+${herLines ? `\nWHAT ME SAID OUT LOUD:\n<<${String(herLines).slice(0, 1200)}>>\n` : ''}
+${prepTask()}`,
+  });
+  usage.usd += r.usd || 0; usage.calls++;
+  return parseFollowUps(r.text);
 }
 
 // Backup: one AI writes the whole answer (used when the main AIs fail, and in the practice arena).
@@ -218,8 +315,8 @@ const FULL_TASK = `Write ME's answer in two parts.
 Line 1: the HEADLINE, at most 12 words, the direct answer or key fact.
 Then a blank line, then 2 to 4 spoken sentences (about 40 to 80 words) with the how, the why and a concrete detail.
 All in ME's voice. No labels, no quotes, no markdown.`;
-function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '', followUp = null }) {
-  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said, followUp });
+function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '', followUp = null, openers = [] }) {
+  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said, followUp, openers });
 }
 
 // ---------- number guard ----------
@@ -373,7 +470,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { POINTS_TASK, shorterTask, VOICE_RULES, userTurn,
+module.exports = { POINTS_TASK, shorterTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };
