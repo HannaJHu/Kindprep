@@ -1402,3 +1402,4 @@ body.incall #pfCard { display: none; }
 .drillcard textarea { width: 100%; }
 .drillcard .fix { font-size: 15px; margin: 8px 0 0; }
 .drillcard .fix[hidden], #ivDrillAfter[hidden] { display: none; }
+.checknote { margin: -6px 0 10px 28px; }
