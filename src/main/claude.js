@@ -284,7 +284,7 @@ function parseFollowUps(raw, max = 6) {
   let q = ''; let a = [];
   const flush = () => { if (q && a.length) add(q, a.join(' ')); q = ''; a = []; };
   for (const line of txt.split(/\r?\n/)) {
-    const l = line.trim().replace(/^[-*•]\s*/, '').replace(/^\*\*|\*\*$/g, '');
+    const l = line.trim().replace(/^[-•]\s*|^\*\s+/, '').replace(/\*\*/g, '').trim();
     const mq = l.match(/^(?:\d+[.)]\s*)?(?:\*\*)?(?:q|question|follow[- ]?up)\s*\d*\s*(?:\*\*)?\s*[:.)\-]\s*(?:\*\*)?\s*(.+)$/i);
     const ma = l.match(/^(?:\*\*)?(?:a|answer|me)\s*\d*\s*(?:\*\*)?\s*[:.)\-]\s*(?:\*\*)?\s*(.+)$/i);
     if (mq) { flush(); q = mq[1]; } else if (ma && q) a.push(ma[1]); else if (l && q && a.length) a.push(l);

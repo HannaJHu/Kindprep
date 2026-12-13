@@ -59,3 +59,12 @@ test('shows only the start and end of a saved key', () => {
   store.setKey('anthropic', `sk-ant-api03-${'x'.repeat(80)}WXYZ`);
   assert.equal(store.keyHint('anthropic'), 'sk-ant-api…WXYZ');
 });
+
+test('0.9.1: follow-up settings only add defaults, and saved values win', () => {
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ settingsVersion: 5, factSheet: 'Old facts' })); // a file from 0.9.0
+  let s = store.getSettings();
+  assert.equal(s.prepFollowUps, true); assert.equal(s.followUpDrill, false); assert.equal(s.factSheet, 'Old facts');
+  store.saveSettings({ prepFollowUps: false, followUpDrill: true });
+  s = store.getSettings();
+  assert.equal(s.prepFollowUps, false); assert.equal(s.followUpDrill, true); assert.equal(s.factSheet, 'Old facts');
+});
