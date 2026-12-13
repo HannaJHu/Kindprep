@@ -87,6 +87,12 @@
   }
 
   // ---------- practice ----------
+  // Recording state lives up here: hideDrill and the Next buttons read it from the first render on.
+  let recording = false; let starting = false; let started = 0; let tick = null; let recQ = null; let recSet = '';
+  const DRILL_MAX = 3;
+  let drill = null; // { setId, qId, said, history: [{ q, a, kept }], next: { followUp } | null, pending: Promise | null }
+  let drillRec = false; let drillStarting = false; let drillStarted = 0; let drillTick = null;
+  let nav = 0; // goes up each time she moves to another question, so late answers (mic, coaching) never land on the wrong one
   function practiceSet() { return setObj(pset); }
   const practiceQs = (set) => (set ? set.questions.filter((q) => !q.parentId) : []);
   function question() { return practiceSet()?.questions.find((q) => q.id === currentQ); }
@@ -99,6 +105,7 @@
     const set = practiceSet(); const qs = set ? practiceQs(set) : []; // kept follow-ups are practiced in the Follow-up drill
     $('ivEmpty').hidden = qs.length > 0; $('ivPractice').hidden = qs.length === 0;
     if (!qs.length) {
+      if (drill && !drillRec) hideDrill();
       const what = pset === 'tech' ? 'Get some tech questions first.' : pset === 'roast' ? 'Paste your resume and get roast questions first.' : ST.interviews.length ? 'This interview has no questions yet.' : 'Start by adding an interview, or practice tech questions or a resume roast.';
       $('ivEmpty').innerHTML = `<p class="muted">${esc(what)}</p><div class="row">
         ${pset === 'tech' ? '<button class="primary" data-goto="tech">Get tech questions</button>' : pset === 'roast' ? '<button class="primary" data-goto="roast">Roast my resume</button>'
@@ -107,6 +114,7 @@
       return;
     }
     if (!qs.some((q) => q.id === currentQ)) currentQ = (qs.find((q) => !q.attempts.length) || qs[0]).id;
+    if (drill && !drillRec && (drill.setId !== pset || drill.qId !== currentQ)) hideDrill(); // its question changed or was removed
     $('ivPick').innerHTML = qs.map((q, i) => `<option value="${q.id}">${i + 1}. ${esc(q.text.slice(0, 80))}${q.attempts.length ? ' ✓' : ''}</option>`).join('');
     $('ivPick').value = currentQ;
     showQuestion(); renderNextList(qs);
@@ -126,8 +134,7 @@
     $('ivNextCard').hidden = !items.length;
     $('ivNextList').innerHTML = items.slice(0, 5).map((x) => `<button class="nextq" data-nextq="${x.q.id}"><b>${esc(x.q.text)}</b><span class="muted small">${esc(x.why)}</span></button>`).join('');
     $('ivNextList').querySelectorAll('[data-nextq]').forEach((b) => b.addEventListener('click', () => {
-      if (recording) return;
-      hideDrill(); currentQ = b.dataset.nextq; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
+      leaveQuestion(); currentQ = b.dataset.nextq; $('ivPick').value = currentQ; showQuestion();
       if ($('ivAutoRead').checked) speak(question().text); $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
   }
@@ -142,7 +149,7 @@
     $('ivMine').hidden = !a;
     $('ivMineBody').innerHTML = a ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}${a.full ? `<p class="fullans">${esc(a.full)}</p>` : ''}<p class="muted small">Your coaching compares your try with this answer.</p>` : '';
   }
-  $('ivSet').addEventListener('change', () => { if (recording) return; hideDrill(); pset = $('ivSet').value; psetChosen = true; currentQ = ''; $('ivResult').innerHTML = ''; renderPractice(); });
+  $('ivSet').addEventListener('change', () => { leaveQuestion(); pset = $('ivSet').value; psetChosen = true; currentQ = ''; renderPractice(); });
 
   // Talking points before you answer: a few cue words, in order.
   $('ivPoints').addEventListener('click', async () => {
@@ -158,32 +165,39 @@
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 0.98; speechSynthesis.speak(u); } catch { /* no voice installed */ }
   }
   $('ivSpeak').addEventListener('click', () => { const q = question(); if (q) speak(q.text); });
-  $('ivPick').addEventListener('change', () => { hideDrill(); currentQ = $('ivPick').value; $('ivResult').innerHTML = ''; showQuestion(); if ($('ivAutoRead').checked) speak(question().text); });
+  $('ivPick').addEventListener('change', () => { leaveQuestion(); currentQ = $('ivPick').value; showQuestion(); if ($('ivAutoRead').checked) speak(question().text); });
+  // Next question always moves on: a try or follow-up answer in progress is dropped (0.9.1 ignored the click then).
   $('ivNext').addEventListener('click', () => {
-    const qs = practiceQs(practiceSet()); if (!qs.length || recording || drillRec) return; hideDrill();
+    const qs = practiceQs(practiceSet()); if (!qs.length) return;
+    leaveQuestion();
     const i = qs.findIndex((q) => q.id === currentQ);
-    currentQ = qs[(i + 1) % qs.length].id; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
+    currentQ = qs[(i + 1) % qs.length].id; $('ivPick').value = currentQ; showQuestion();
+    if (qs.length === 1) $('ivLive').textContent = 'This is the only question here. Get more in Interview questions.';
     if ($('ivAutoRead').checked) speak(question().text);
+    $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' }); // the new question is in view, even from the feedback below
   });
   function practice(setId, qId) {
-    pset = setId; psetChosen = true; currentQ = qId || ''; $('ivResult').innerHTML = ''; hideDrill();
+    // A kept follow-up is practiced with its question (and the Follow-up drill), not on its own.
+    const fq = qId && setObj(setId)?.questions.find((q) => q.id === qId);
+    if (fq && fq.parentId) qId = fq.parentId;
+    leaveQuestion(); pset = setId; psetChosen = true; currentQ = qId || '';
     go('practice'); render();
     const q = question(); if (q && $('ivAutoRead').checked) speak(q.text);
   }
 
   // ---------- answering out loud ----------
-  let recording = false; let starting = false; let started = 0; let tick = null; let recQ = null; let recSet = '';
   const meter = (speaker, level) => { if (speaker === 'me') $('ivMeter').style.setProperty('--lv', `${Math.round(level * 100)}%`); };
   $('ivRec').addEventListener('click', async () => {
     if (starting) return; // a second click while the mic is still starting
     if (!recording) {
-      const q = question(); if (!q || drillRec) return;
-      speechSynthesis.cancel(); hideDrill();
-      starting = true; $('ivRec').textContent = 'Starting your mic...';
+      const q = question(); if (!q || drillStarting) return;
+      cancelTake(); speechSynthesis.cancel(); hideDrill();
+      starting = true; $('ivRec').textContent = 'Starting your mic...'; const myNav = nav;
       try {
         // The speech service and the mic start together (see startMic in panel.js).
         if (!(await window.startMic(meter, 'practice'))) { $('ivRec').textContent = 'Start answering'; return; }
       } finally { starting = false; }
+      if (nav !== myNav) { Capture.stop(); meter('me', 0); api.voiceStop().catch(() => {}); $('ivRec').textContent = 'Start answering'; return; } // she moved on while the mic started
       recording = true; recQ = q; recSet = pset; started = Date.now();
       $('ivPick').disabled = true; $('ivSet').disabled = true;
       $('ivRec').textContent = 'Stop'; $('ivResult').innerHTML = ''; $('ivLive').textContent = "Listening... Click Stop when you're done. Your feedback shows below.";
@@ -195,15 +209,17 @@
     }
     recording = false; clearInterval(tick); Capture.stop(); meter('me', 0);
     $('ivPick').disabled = false; $('ivSet').disabled = false;
-    const q = recQ; const setId = recSet; const seconds = (Date.now() - started) / 1000;
+    const q = recQ; const setId = recSet; const seconds = (Date.now() - started) / 1000; const myNav = nav;
     $('ivRec').textContent = 'Start answering'; $('ivLive').textContent = 'Writing down what you said...';
     const { text } = await api.voiceStop();
+    if (nav !== myNav) return; // she moved to another question meanwhile
     if (!text || text.split(/\s+/).length < 4) {
       $('ivLive').textContent = "I didn't hear much. Check that the Mic bar moves when you talk. If it doesn't, pick your mic in Windows sound settings.";
       return;
     }
     $('ivLive').textContent = 'Coaching your answer...';
     const r = await api.iv.grade(setId, q.id, text, seconds);
+    if (nav !== myNav) { if (r.ok) render(r.state); return; } // she moved on: the try is saved, its feedback is not shown over another question
     $('ivLive').textContent = '';
     if (!r.ok) { warn(r.error); return; }
     ST = r.state; showResult(q, setId, text, seconds, r.result);
@@ -256,7 +272,7 @@
     if (r.followUp && $('ivFollow')) $('ivFollow').addEventListener('click', async () => {
       const f = await api.iv.followUp(setId, r.followUp);
       render(f.state);
-      const asked = practiceSet()?.questions.find((x) => x.id === f.qId || x.text.toLowerCase() === r.followUp.toLowerCase());
+      const asked = practiceSet()?.questions.find((x) => x.id === f.qId) || practiceQs(practiceSet()).find((x) => x.text.toLowerCase() === r.followUp.toLowerCase());
       if (asked) currentQ = asked.id; render(); $('ivResult').innerHTML = '';
       if ($('ivAutoRead').checked) speak(r.followUp);
     });
@@ -273,13 +289,25 @@
   // ---------- Follow-up drill ----------
   // After a practice answer, the AI asks a follow-up about it (result, why, what she'd change, in turn), up to 3.
   // She answers out loud; each answer can be kept as a follow-up of that question, which live calls use first.
-  const DRILL_MAX = 3;
-  let drill = null; // { setId, qId, said, n, history: [{ q, a }], next: { followUp, tip } | null }
-  let drillRec = false; let drillStarting = false; let drillStarted = 0; let drillTick = null;
   function hideDrill() {
     if (drillRec) return; // never cut off a recording
+    if (drill) { try { speechSynthesis.cancel(); } catch { /* no voice */ } } // stop reading the old follow-up
     drill = null; $('ivDrillBox').hidden = true;
   }
+  // She moved on while answering (Next question, another question or interview): that try is dropped, the mic is freed.
+  function cancelTake() {
+    if (recording) {
+      recording = false; clearInterval(tick); Capture.stop(); meter('me', 0); api.voiceStop().catch(() => {});
+      $('ivPick').disabled = false; $('ivSet').disabled = false; $('ivRec').textContent = 'Start answering';
+      $('ivLive').textContent = 'Skipped. That try was not saved.';
+    }
+    if (drillRec) {
+      drillRec = false; clearInterval(drillTick); Capture.stop(); meter('me', 0); api.voiceStop().catch(() => {});
+      $('ivDrillEnd').disabled = false; $('ivDrillRec').textContent = 'Answer out loud';
+    }
+  }
+  // Moving to another question: any try in progress stops, old feedback and the old follow-up go away.
+  function leaveQuestion() { nav++; $('ivLive').textContent = ''; cancelTake(); hideDrill(); $('ivResult').innerHTML = ''; }
   function drillButtons(answered) {
     const last = drill.history[drill.history.length - 1];
     $('ivDrillAfter').hidden = !answered;
@@ -293,18 +321,22 @@
     $('ivDrillBox').hidden = false; $('ivDrillAfter').hidden = true; $('ivDrillKept').textContent = ''; $('ivDrillTip').hidden = true;
     $('ivDrillCount').textContent = `${d.history.length + 1} of ${DRILL_MAX}`;
     $('ivDrillQ').textContent = 'Thinking of a follow-up...'; $('ivDrillRec').disabled = true; $('ivDrillSpeak').disabled = true;
-    $('ivDrillKeep').hidden = true; $('ivDrillNext').hidden = true; $('ivDrillLive').textContent = '';
-    const r = d.next && d.next.followUp ? d.next : await api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history, n: d.history.length });
+    $('ivDrillKeep').hidden = true; $('ivDrillNext').hidden = true; $('ivDrillLive').textContent = ''; $('ivDrillSaid').value = '';
+    // The follow-up made ready while she read the feedback, or the one still on its way (never asked for twice).
+    let r = d.next && d.next.followUp ? d.next : null;
+    if (!r) { try { r = await (d.pending || api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history, n: d.history.length })); } catch { r = null; } }
     if (drill !== d) return; // she moved on
-    d.next = null;
-    const f = (r && r.followUp) || 'What was the result?';
+    d.next = null; d.pending = null;
+    if (r && r.ok === false) { hideDrill(); warn(r.error); return; } // the question was removed
+    const f = (r && r.followUp) || ['What was the result?', 'Why did you choose that approach?', 'What would you do differently next time?'][d.history.length % 3];
     d.history.push({ q: f, a: '' });
     $('ivDrillQ').textContent = f; $('ivDrillRec').disabled = false; $('ivDrillSpeak').disabled = false;
     drillButtons(false);
-    if ($('ivAutoRead').checked) speak(f);
+    if ($('ivAutoRead').checked && onPractice()) speak(f);
   }
+  const onPractice = () => Boolean($('sub-practice').offsetParent); // the Practice page is on screen
   function startDrill(q, setId, said) {
-    drill = { setId, qId: q.id, said, history: [], next: null };
+    drill = { setId, qId: q.id, said, history: [], next: null, pending: null };
     askDrill();
   }
   $('ivDrillSpeak').addEventListener('click', () => { const t = $('ivDrillQ').textContent; if (t && drill) speak(t); });
@@ -312,10 +344,12 @@
     if (!drill || drillStarting || recording) return;
     if (!drillRec) {
       speechSynthesis.cancel();
+      const d0 = drill;
       drillStarting = true; $('ivDrillRec').textContent = 'Starting your mic...';
       try {
-        if (!(await window.startMic(meter, 'practice'))) { drillButtons(Boolean(drill.history[drill.history.length - 1]?.a)); return; }
+        if (!(await window.startMic(meter, 'practice'))) { if (drill === d0) drillButtons(Boolean(d0.history[d0.history.length - 1]?.a)); return; }
       } finally { drillStarting = false; }
+      if (drill !== d0) { Capture.stop(); meter('me', 0); api.voiceStop().catch(() => {}); return; } // she moved on while the mic started
       drillRec = true; drillStarted = Date.now();
       $('ivDrillRec').textContent = 'Stop'; $('ivDrillLive').textContent = "Listening... Click Stop when you're done.";
       $('ivDrillAfter').hidden = true; $('ivDrillKeep').hidden = true; $('ivDrillNext').hidden = true; $('ivDrillEnd').disabled = true;
@@ -331,27 +365,31 @@
       $('ivDrillLive').textContent = "I didn't hear much. Check that the Mic bar moves when you talk.";
       drillButtons(Boolean(last.a)); return;
     }
-    last.a = text; last.kept = false;
+    last.a = text; last.kept = false; const take = (last.take = (last.take || 0) + 1);
     $('ivDrillSaid').value = text; $('ivDrillLive').textContent = '';
     drillButtons(true);
-    // Short feedback on this answer, and the next follow-up made ready while she reads it.
-    const more = d.history.length < DRILL_MAX;
-    const r = await api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history, n: d.history.length, tipOnly: !more });
-    if (drill !== d || last !== d.history[d.history.length - 1]) return;
+    // Short feedback on this answer, and the next follow-up made ready while she reads it (asked for once only).
+    const more = d.history.length < DRILL_MAX && !d.next && !d.pending;
+    const p = api.iv.drillAsk(d.setId, d.qId, { said: d.said, history: d.history.map((h) => ({ q: h.q, a: h.a })), n: d.history.length, tipOnly: !more });
+    if (more) d.pending = p;
+    let r = null; try { r = await p; } catch { r = null; }
+    if (drill !== d) return;
+    if (more && d.pending === p) { d.pending = null; if (r && r.followUp && last === d.history[d.history.length - 1]) d.next = { followUp: r.followUp }; }
+    if (last !== d.history[d.history.length - 1] || last.take !== take) return; // a newer answer or follow-up is on screen
     if (r && r.tip) { $('ivDrillTip').textContent = r.tip; $('ivDrillTip').hidden = false; }
-    if (more && r && r.followUp) d.next = { followUp: r.followUp };
   });
   $('ivDrillKeep').addEventListener('click', async () => {
     const d = drill; if (!d) return;
     const last = d.history[d.history.length - 1]; const full = $('ivDrillSaid').value.trim();
     if (!last || !full) return;
     $('ivDrillKeep').disabled = true;
-    const r = await api.iv.keepFollowUp(d.setId, d.qId, last.q, full);
-    if (!r.ok) { $('ivDrillKeep').disabled = false; warn(r.error); return; }
+    let r = null; try { r = await api.iv.keepFollowUp(d.setId, d.qId, last.q, full); } catch (e) { r = { ok: false, error: 'That answer could not be kept. Try again.' }; }
+    if (!r.ok) { if (drill === d) $('ivDrillKeep').disabled = false; warn(r.error); return; }
+    render(r.state); // Interview questions shows the kept follow-up right away
+    if (drill !== d) return;
     last.kept = true; last.a = full;
     $('ivDrillKeep').textContent = 'Kept';
     $('ivDrillKept').textContent = 'Kept. On a live call, this shows first when they ask this follow-up.';
-    ST = r.state;
   });
   $('ivDrillNext').addEventListener('click', () => { if (drill && !drillRec && drill.history.length < DRILL_MAX) askDrill(); });
   $('ivDrillEnd').addEventListener('click', () => { if (!drillRec) { speechSynthesis.cancel(); hideDrill(); render(); } });
@@ -840,6 +878,8 @@
   // Used by the sidebar and the Home screen.
   window.IV = {
     sub,
+    // Leaving Practice while answering: the answer stops and is still coached (the mic never stays on in the background).
+    leavePractice: () => { if (recording) $('ivRec').click(); if (drillRec) $('ivDrillRec').click(); },
     // Which interview the Relevant notes box belongs to: the one you're editing, or '' for a new one.
     postingId: () => ($('ivCreate').textContent === 'Save details' && iv() ? iv().id : ''),
     joinCall: (id) => joinCall(id),

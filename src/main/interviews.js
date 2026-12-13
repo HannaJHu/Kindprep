@@ -207,9 +207,11 @@ class Interviews {
     this.save(); return { questions: nq, ask: na };
   }
 
-  addQuestions(ivId, list, source) {
+  // own: practicing a follow-up on its own (Practice, Answer their follow-up). A kept follow-up of one question
+  // ("What was the result?") is not that same question, so it does not stop it from being added.
+  addQuestions(ivId, list, source, { own = false } = {}) {
     const iv = this.get(ivId); if (!iv) return [];
-    const have = new Set(iv.questions.map((q) => q.text.toLowerCase().trim()));
+    const have = new Set(iv.questions.filter((q) => !own || !q.parentId).map((q) => q.text.toLowerCase().trim()));
     const added = [];
     for (const item of list) {
       const text = String(item.text || item).trim().replace(/^\d+[.)]\s*|^[-*•]\s*/, '');

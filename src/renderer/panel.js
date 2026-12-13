@@ -192,6 +192,7 @@ function showTab(name) {
   $('pageTabs').hidden = !groupPages.length;
   const desc = DESC[pg.group || name] || ''; $('pageDesc').textContent = desc; $('pageDesc').hidden = !desc;
   if (warnGo) warn(warnMsg, warnGo); // the setup banner hides on Settings itself
+  if (name !== 'practice' && window.IV && window.IV.leavePractice) window.IV.leavePractice(); // no mic left on in the background
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();

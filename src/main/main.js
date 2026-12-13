@@ -1163,7 +1163,12 @@ function setupIPC() {
     const counter = new WordCounter(settings.fillerWords); counter.add(transcript);
     return { result: { ...r, fillers: counter.snapshot().filler, learnedNow, fixed, firstTry: !prev }, state: ivState() };
   }));
-  ipcMain.handle('iv:followUp', (_e, ivId, text) => { const [q] = interviews.addQuestions(ivId, [text], 'followup'); return { state: ivState(), qId: q?.id }; });
+  ipcMain.handle('iv:followUp', (_e, ivId, text) => {
+    const [q] = interviews.addQuestions(ivId, [text], 'followup', { own: true });
+    // Already in her list: that question (never a kept follow-up of another question, which Practice does not list).
+    const have = q || (interviews.get(ivId)?.questions || []).find((x) => !x.parentId && x.text.toLowerCase() === String(text || '').trim().toLowerCase());
+    return { state: ivState(), qId: have?.id };
+  });
   // 0.9.1 Follow-up drill: one follow-up about her practice answer (n: 0, 1, 2 rotates result, why, what she'd change).
   // Never fails for her: with no AI (no key, all busy) a plain follow-up is asked instead. tip: short feedback on her last follow-up answer.
   ipcMain.handle('iv:drillAsk', async (_e, ivId, qId, opts = {}) => {

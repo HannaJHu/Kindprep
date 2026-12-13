@@ -60,6 +60,10 @@ function herRestated(turns, { lastAnswer = '', now = Date.now() } = {}) {
   }
   // Reading the answer on screen out loud is not a question of hers.
   if (lastAnswer && raw.split(/\s+/).length >= 8 && similar(raw, lastAnswer) > 0.5) return null;
+  // No cue: only when their last line was not a question (quiet, misheard, "mm hmm"). After a real question of theirs,
+  // a question of hers is her asking them something ("Where should I start?"), not the question to answer.
+  let theirs = null; for (let i = list.length - 2; i >= 0; i--) if (list[i].speaker === 'them') { theirs = list[i]; break; }
+  if (theirs && fresh30(theirs, now) && isQuestion(String(theirs.text || '')) !== 'no') return null;
   // No cue: only a real question of hers ("What was the hardest part of the project?"), never a tag like "right?".
   const q = questionPart(raw);
   if (!q) return null;
@@ -67,7 +71,7 @@ function herRestated(turns, { lastAnswer = '', now = Date.now() } = {}) {
   const tagged = plain !== q.trim(); // "...we built a pod, right?" is her answer with a tag, not a question
   const starts = QWORD.test(plain.replace(LEAD, '')) && !STATEMENT.test(plain.replace(LEAD, ''));
   // Her asking THEM to repeat or explain ("Sorry, what do you mean?") is not the question to answer: theirs is.
-  if (/^(?:sorry|pardon|is that what you mean|what do you mean|did you mean|do you mean|can you (?:repeat|say that|rephrase|clarify)|could you (?:repeat|say that|rephrase|clarify)|what was the question|what did you say|does that (?:answer|make sense)|is that (?:okay|ok|right|correct|good|what you)|am i (?:right|making sense)|should i)\b/i.test(plain.replace(LEAD, ''))) return null;
+  if (/^(?:sorry|pardon|is that what you mean|what do you mean|did you mean|do you mean|can you (?:repeat|say that|rephrase|clarify)|could you (?:repeat|say that|rephrase|clarify)|what was the question|what did you say|does that (?:answer|make sense)|is that (?:okay|ok|right|correct|good|what you)|am i (?:right|making sense)|should i|(?:sure,? )?(?:where|how) should i (?:start|begin)|(?:do|would) you (?:want|like|prefer)|can i|could i|may i|is it (?:okay|ok|alright) if|how (?:much|long|deep) (?:detail|time|should)|how much do you want)\b/i.test(plain.replace(LEAD, ''))) return null;
   if (plain.split(/\s+/).length < 3 || ((tagged || !/\?\s*$/.test(q)) && !starts)) return null;
   return { text: plain.replace(LEAD, '').trim() || plain, cue: false };
 }
