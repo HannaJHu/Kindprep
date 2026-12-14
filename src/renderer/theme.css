@@ -1419,10 +1419,16 @@ body.incall #pfCard { display: none; }
 :root[data-theme="dark"] button.primary { color: #141918; }
 h1, h2, .ivq, .hero h2, .brand b { font-family: var(--serif); font-weight: 500; }
 .brand b { font-size: 20px; letter-spacing: -0.01em; }
-.brand svg.mark { width: 26px; height: 26px; flex: none; }
+.brand svg.mark { display: block; width: 32px; height: 32px; flex: none; overflow: visible; }
 .brand svg.mark .bar { fill: var(--text); } .brand svg.mark .cue { fill: var(--accent); }
 aside nav [data-tab="learned"], aside nav [data-tab="arena"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
 .filterbtn { background: linear-gradient(90deg, #257F7B, #3FA9A5); }
 .filterbtn.active { box-shadow: 0 0 0 3px rgba(37, 127, 123, .25); }
 .ivbadge { background: var(--accent-soft); color: #1C6663; }
 :root[data-theme="dark"] .ivbadge { color: var(--accent); }
+
+/* One Kindprep teal for every sidebar tile and the selected-row marker. */
+:root { --nav-icon-ink: #fff; }
+:root[data-theme="dark"] { --nav-icon-ink: #173432; }
+aside nav button .ico { background: var(--accent); color: var(--nav-icon-ink); }
+aside nav button.on { box-shadow: inset 2px 0 0 var(--accent), var(--shadow); }
