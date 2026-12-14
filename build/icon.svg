@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="Kindprep Quiet Cue icon">
+  <rect x="1.5" y="1.5" width="61" height="61" rx="15" fill="#F6F2EC" stroke="#E8E0D4" stroke-width="1.5"/>
+  <g transform="translate(-3.84 -3.84) scale(1.12)">
+    <rect x="10" y="9" width="11" height="46" rx="3.2" fill="#2B2521"/>
+    <path d="M 43.5 9 L 52 9 Q 54.5 9 53.05 11.03 L 40.95 27.97 Q 39.5 30 37 30 L 28.5 30 Q 26 30 27.45 27.97 L 39.55 11.03 Q 41 9 43.5 9 Z" fill="#257F7B"/>
+    <path d="M 28.5 34 L 37 34 Q 39.5 34 40.95 36.03 L 53.05 52.97 Q 54.5 55 52 55 L 43.5 55 Q 41 55 39.55 52.97 L 27.45 36.03 Q 26 34 28.5 34 Z" fill="#2B2521"/>
+  </g>
+</svg>

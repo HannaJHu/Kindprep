@@ -1,6 +1,6 @@
 # Kindprep
 
-The Windows app keeps the install id `com.recordmee.app` so version 1.0.2 updates an existing RecordMee 1.0.1 install instead of creating a second app. On first launch, it copies `%APPDATA%\RecordMee` to `%APPDATA%\Kindprep` and keeps the old folder as a backup.
+The Windows app keeps the install id `com.recordmee.app` so version 1.0.3 updates an existing install instead of creating a second app. On first launch, it copies `%APPDATA%\RecordMee` to `%APPDATA%\Kindprep` and keeps the old folder as a backup.
 
 A Windows app that listens to your calls and interviews and helps you live.
 
