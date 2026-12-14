@@ -13,8 +13,8 @@ body { padding: var(--margin); display: inline-block; }
 
 /* The pill: a clear "Get answer" you can click over any app during a call */
 #ask.pill { width: auto; height: auto; border-radius: 999px; padding: 9px 16px; white-space: nowrap;
-  background: rgba(109, 85, 217, .92); border-color: rgba(255,255,255,.55); opacity: max(var(--fade), .85); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
-#ask.pill:hover { background: rgba(124, 92, 255, 1); opacity: 1; }
+  background: rgba(37, 127, 123, .94); border-color: rgba(255,255,255,.55); opacity: max(var(--fade), .85); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+#ask.pill:hover { background: rgba(29, 105, 101, 1); opacity: 1; }
 #ask.pill.busy span { animation: none; }
-#ask.pill.busy { background: rgba(70, 60, 120, .95); }
+#ask.pill.busy { background: rgba(32, 63, 67, .95); }
 #ask:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

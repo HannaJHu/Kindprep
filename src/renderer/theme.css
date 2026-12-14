@@ -1403,3 +1403,26 @@ body.incall #pfCard { display: none; }
 .drillcard .fix { font-size: 15px; margin: 8px 0 0; }
 .drillcard .fix[hidden], #ivDrillAfter[hidden] { display: none; }
 .checknote { margin: -6px 0 10px 28px; }
+
+/* ---------- Kindprep look (1.0.1): Pool Aqua instead of purple, ZT Nature for headings ----------
+   Only the accent color and heading font change. Backgrounds, cards and your own banner photos stay as they were. */
+@font-face { font-family: "ZT Nature"; src: url("fonts/ZTNature-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; }
+:root {
+  --accent: #257F7B; --accent-hover: #1D6965; --accent-soft: #E0F2F0;
+  --lilac: #E5F0EE; --mark: #D4ECE9;
+  --serif: "ZT Nature", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  --accent: #6FD0CA; --accent-hover: #88DDD8; --accent-soft: #183231;
+  --lilac: #1C3130; --mark: #1D3533;
+}
+:root[data-theme="dark"] button.primary { color: #141918; }
+h1, h2, .ivq, .hero h2, .brand b { font-family: var(--serif); font-weight: 500; }
+.brand b { font-size: 20px; letter-spacing: -0.01em; }
+.brand svg.mark { width: 26px; height: 26px; flex: none; }
+.brand svg.mark .bar { fill: var(--text); } .brand svg.mark .cue { fill: var(--accent); }
+aside nav [data-tab="learned"], aside nav [data-tab="arena"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
+.filterbtn { background: linear-gradient(90deg, #257F7B, #3FA9A5); }
+.filterbtn.active { box-shadow: 0 0 0 3px rgba(37, 127, 123, .25); }
+.ivbadge { background: var(--accent-soft); color: #1C6663; }
+:root[data-theme="dark"] .ivbadge { color: var(--accent); }

@@ -20,8 +20,8 @@
 
   const STEPS = [
     {
-      title: 'Welcome to RecordMee',
-      html: () => `<p class="lead">RecordMee listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
+      title: 'Welcome to Kindprep',
+      html: () => `<p class="lead">Kindprep listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
         <p class="muted small">You can open this guide again any time with the Setup guide button.</p>`,
       next: async () => true,
     },
@@ -61,7 +61,7 @@
     },
     {
       title: 'Bring in your Claude chats',
-      html: () => `<p class="lead">This is how RecordMee learns about you, like your SpaceX prep and your projects.</p>
+      html: () => `<p class="lead">This is how Kindprep learns about you, like your SpaceX prep and your projects.</p>
         <ol><li>On claude.ai in a web browser, open <b>Settings</b>, then <b>Privacy</b>, then <b>Export data</b>.</li>
         <li>You get an email with a download link. Download the .zip file. If there are several (000, 001 ...), download them all.</li>
         <li>Click the first button and pick the .zip file. If there are several, hold <b>Ctrl</b> and click each one.</li>

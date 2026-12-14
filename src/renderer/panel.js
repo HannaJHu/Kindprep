@@ -702,7 +702,7 @@ api.onStatus((st) => {
   if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
   if (st.catalog) buildModelMenus(st.catalog);
-  if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so RecordMee switched to current ones: ${st.modelChanges.join(', ')}.`);
+  if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so Kindprep switched to current ones: ${st.modelChanges.join(', ')}.`);
   if (st.update) showUpdate(st.update);
   if (st.stt) {
     const who = st.stt.speaker === 'me' ? 'your mic' : 'their audio';
@@ -1184,7 +1184,7 @@ async function runPreflight() {
   const mic = (async () => {
     const m0 = performance.now(); let stream;
     try { stream = await navigator.mediaDevices.getUserMedia(PF_MIC); opened.push(stream); } catch (e) {
-      perf.mic = 'fail'; shown.mic = { id: 'mic', state: 'warn', title: 'Your mic', text: 'RecordMee can\'t use your mic.', fix: 'Allow mic access in Windows Settings, Privacy, Microphone. Then try again.' }; paint(); return;
+      perf.mic = 'fail'; shown.mic = { id: 'mic', state: 'warn', title: 'Your mic', text: 'Kindprep can\'t use your mic.', fix: 'Allow mic access in Windows Settings, Privacy, Microphone. Then try again.' }; paint(); return;
     }
     perf.micOpenMs = Math.round(performance.now() - m0);
     let lastPaint = 0;
@@ -1200,7 +1200,7 @@ async function runPreflight() {
   const system = (async () => {
     let stream;
     try { stream = await navigator.mediaDevices.getDisplayMedia(PF_SYS); opened.push(stream); } catch (e) {
-      perf.system = 'fail'; shown.system = { id: 'system', state: 'warn', title: 'Their audio', text: 'Can\'t capture their side of the call.', fix: 'Windows 10 or newer is needed. Restart RecordMee if it keeps happening.' }; paint(); return;
+      perf.system = 'fail'; shown.system = { id: 'system', state: 'warn', title: 'Their audio', text: 'Can\'t capture their side of the call.', fix: 'Windows 10 or newer is needed. Restart Kindprep if it keeps happening.' }; paint(); return;
     }
     stream.getVideoTracks().forEach((t) => t.stop());
     const audio = stream.getAudioTracks();
