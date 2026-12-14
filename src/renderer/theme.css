@@ -1420,9 +1420,14 @@ body.incall #pfCard { display: none; }
 h1, h2, .ivq, .hero h2, .brand b { font-family: var(--serif); font-weight: 500; }
 .brand b { font-size: 20px; letter-spacing: -0.01em; }
 .brand svg.mark { width: 26px; height: 26px; flex: none; }
-.brand svg.mark .bar { fill: var(--text); } .brand svg.mark .cue { fill: var(--accent); }
+/* The logo pieces use their own class names. The old name "bar" also matched the talk-time bar style (8px tall), which squashed the tall stroke of the K. */
+.brand svg.mark .kbar { fill: var(--text); } .brand svg.mark .kcue { fill: var(--accent); }
 aside nav [data-tab="learned"], aside nav [data-tab="arena"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
 .filterbtn { background: linear-gradient(90deg, #257F7B, #3FA9A5); }
 .filterbtn.active { box-shadow: 0 0 0 3px rgba(37, 127, 123, .25); }
 .ivbadge { background: var(--accent-soft); color: #1C6663; }
 :root[data-theme="dark"] .ivbadge { color: var(--accent); }
+
+/* 1.0.3: every sidebar icon sits on the same soft teal tile (the one Practice, Interview questions and My stories already used). */
+aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
+:root[data-theme="dark"] aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: var(--aqua); }

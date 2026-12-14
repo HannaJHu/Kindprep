@@ -415,8 +415,10 @@ for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator',
 
 // ---------- keys ----------
 let KEYS = {};
+let keysLoaded = false;
 async function refreshKeys() {
   const k = await api.keyStatus(); KEYS = k;
+  keysLoaded = true;
   const h = await api.keyHints();
   const tag = (name, need) => (k[name] ? `(saved: ${h[name]})` : need ? '(needed)' : '(optional)');
   $('kA').textContent = tag('anthropic', true); $('kD').textContent = tag('deepgram', S ? S.sttEngine === 'deepgram' : true);
@@ -1235,13 +1237,13 @@ const providerOf = (m) => { for (const [p, c] of Object.entries(CATALOG)) if (c.
 const keyName = { claude: 'anthropic', openai: 'openai', gemini: 'gemini', groq: 'groq' };
 function readiness() {
   if (!S) return [];
-  const aiOk = [S.fastModel, S.smartModel].every((m) => m === 'codex' ? Boolean(CATALOG.codex) : KEYS[keyName[providerOf(m)]]);
-  const sttOk = S.sttEngine === 'deepgram' ? KEYS.deepgram : true;
+  const status = NavStatus.readiness(S, KEYS, CATALOG, keysLoaded);
+  if (!status) return [];
   return [
-    { ok: aiOk, title: 'AI key', text: aiOk ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
-    { ok: sttOk, title: 'Speech-to-text', text: S.sttEngine !== 'deepgram' ? 'Free speech-to-text on this laptop.' : sttOk ? 'Deepgram hears the call.' : 'Add a Deepgram key, or switch to free speech-to-text in Settings.', tab: 'settings' },
-    { ok: (S.factSheet || '').trim().length >= 200, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
-    { ok: (S.voiceSamples || []).length >= 3, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
+    { ok: status.ai, title: 'AI key', text: status.ai ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
+    { ok: status.speech, title: 'Speech-to-text', text: S.sttEngine !== 'deepgram' ? 'Free speech-to-text on this laptop.' : status.speech ? 'Deepgram hears the call.' : 'Add a Deepgram key, or switch to free speech-to-text in Settings.', tab: 'settings' },
+    { ok: status.facts, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
+    { ok: status.voice, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
     { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Import the export .zip when the email arrives.', tab: 'library', optional: true },
     { ok: PRACTICED > 0 || Object.keys(S.arenaWins || {}).length > 0, title: 'Practice one question', text: 'Answer a question out loud and get one thing to fix.', tab: 'practice', optional: true },
   ];
@@ -1261,8 +1263,16 @@ function refreshHome() {
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
     ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
   $('readiness').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
-  const dot = (id, ok) => { $(id).className = `dot ${ok ? 'ok' : 'todo'}`; };
-  dot('dotKeys', items[0].ok && items[1].ok); dot('dotFacts', items[2].ok); dot('dotVoice', items[3].ok); dot('dotLib', items[4].ok);
+  const status = NavStatus.readiness(S, KEYS, CATALOG, keysLoaded);
+  if (!status) return;
+  NavStatus.paint($('dotKeys'), status.settings, 'Settings',
+    'your answer AIs and speech-to-text are ready.', 'finish setting up an answer AI and speech-to-text.');
+  NavStatus.paint($('dotFacts'), status.facts, 'My facts',
+    'your fact sheet has at least 200 characters.', 'add 200 characters to your fact sheet and save it.');
+  NavStatus.paint($('dotVoice'), status.voice, 'My voice',
+    'three or more samples are saved.', 'save three voice samples.');
+  NavStatus.paint($('dotLib'), items[4].ok, 'Claude chats and folders',
+    'chats are imported.', 'no chats are imported yet.');
 }
 $('homeStart').addEventListener('click', () => $('callBtn').click());
 $('openGuide').addEventListener('click', () => { if (S && S.setupHidden) save({ setupHidden: false }); if (window.Guide) window.Guide.open(0); });
