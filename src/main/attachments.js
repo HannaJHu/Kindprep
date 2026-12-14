@@ -1,6 +1,6 @@
 // Files and screenshots you attach to a notes box (Relevant notes, My facts, Extra notes, Resume).
 // Each one shows as a small chip. Its text is read once and kept, so every AI can use it.
-// Saved in %APPDATA%\RecordMee\attachments (files) and attachments.json (names and text). Only ever added to.
+// Saved in %APPDATA%\Kindprep\attachments (files) and attachments.json (names and text). Only ever added to.
 const fs = require('fs');
 const path = require('path');
 

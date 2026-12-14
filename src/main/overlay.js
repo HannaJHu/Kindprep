@@ -75,9 +75,9 @@ class Overlay {
     };
     const s = this.getSettings();
     const cb = this.capBounds(s);
-    this.captions = new BrowserWindow({ ...common, ...cb, title: 'RecordMee captions' });
+    this.captions = new BrowserWindow({ ...common, ...cb, title: 'Kindprep captions' });
     const bb = this.btnBounds(s);
-    this.button = new BrowserWindow({ ...common, ...bb, title: 'RecordMee button' });
+    this.button = new BrowserWindow({ ...common, ...bb, title: 'Kindprep button' });
     for (const w of [this.captions, this.button]) {
       w.setAlwaysOnTop(true, 'screen-saver');
       w.setVisibleOnAllWorkspaces(true);

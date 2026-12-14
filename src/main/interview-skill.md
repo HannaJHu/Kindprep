@@ -1,4 +1,4 @@
-# How to answer interview questions (RecordMee interview skill)
+# How to answer interview questions (Kindprep interview skill)
 
 This guide is sent to the AI whenever it drafts, coaches or answers an interview question for ME.
 It sits on top of ME's fact sheet, voice samples and library. ME's real facts always win.

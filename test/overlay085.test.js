@@ -71,7 +71,7 @@ test('the overlay page has no full-screen click-through code left, and keeps its
 
 test('the key hook helper runs from the unpacked copy in the installed app (Windows and Linux paths)', () => {
   const { helperScript } = require('../src/main/helperpath');
-  const win = 'C:\\Users\\h\\AppData\\Local\\Programs\\RecordMee\\resources\\app.asar\\src\\main';
+  const win = 'C:\\Users\\h\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar\\src\\main';
   assert.match(helperScript('hook-host.js', win, () => true), /app\.asar\.unpacked[\\/]src[\\/]main[\\/]hook-host\.js$/);
   assert.match(helperScript('hook-host.js', '/opt/R/resources/app.asar/src/main', () => true), /[\\/]app\.asar\.unpacked[\\/]src[\\/]main[\\/]hook-host\.js$/);
   assert.match(helperScript('hook-host.js', '/opt/R/resources/app.asar/src/main', () => false), /[\\/]app\.asar[\\/]src[\\/]main[\\/]hook-host\.js$/);

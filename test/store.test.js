@@ -49,7 +49,7 @@ test('a damaged settings file is backed up, not thrown away', () => {
 test('catches common key paste mistakes', () => {
   assert.match(store.keyProblem('anthropic', 'sk-ant-oat01-abc'), /Claude Code login token/);
   assert.match(store.keyProblem('anthropic', 'sk-ant-admin01-abc'), /admin key/);
-  assert.match(store.keyProblem('anthropic', 'RecordMee'), /should start with sk-ant-api/);
+  assert.match(store.keyProblem('anthropic', 'Kindprep'), /should start with sk-ant-api/);
   assert.match(store.keyProblem('anthropic', 'sk-ant-api03-short'), /cut off/);
   assert.equal(store.keyProblem('anthropic', `sk-ant-api03-${'x'.repeat(90)}`), '');
   assert.equal(store.keyProblem('gemini', 'AIzaSomething'), '');

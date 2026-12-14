@@ -1,4 +1,6 @@
-# RecordMee
+# Kindprep
+
+The Windows app keeps the install id `com.recordmee.app` so version 1.0.2 updates an existing RecordMee 1.0.1 install instead of creating a second app. On first launch, it copies `%APPDATA%\RecordMee` to `%APPDATA%\Kindprep` and keeps the old folder as a backup.
 
 A Windows app that listens to your calls and interviews and helps you live.
 
@@ -41,11 +43,11 @@ Google Drive / Documents ──┘                                   │
 
 ## Step-by-step setup (no terminal needed)
 
-### Step 1. Install RecordMee
-1. Go to the **Releases** page of this repo: https://github.com/HannaJHu/RecordMee/releases
-2. Under the newest version, click **RecordMee-Setup-x.y.z.exe** to download it.
+### Step 1. Install Kindprep
+1. Go to the **Releases** page of this repo: https://github.com/HannaJHu/Kindprep/releases
+2. Under the newest version, click **Kindprep-Setup-x.y.z.exe** to download it.
 3. Double-click the file. Windows may say **"Windows protected your PC"**, because the app isn't signed yet. Click **More info**, then **Run anyway**.
-4. RecordMee opens. From now on, type **RecordMee** in the Windows search bar (next to the Windows key) to open it. There's also a desktop shortcut.
+4. Kindprep opens. From now on, type **Kindprep** in the Windows search bar (next to the Windows key) to open it. There's also a desktop shortcut.
 
 ### Step 2. Follow the setup guide
 The app opens a setup guide the first time. It walks you through each step:

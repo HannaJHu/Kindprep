@@ -1,4 +1,4 @@
-# Banner images for RecordMee
+# Banner images for Kindprep
 
 Make these in Nano Banana Pro (or Gemini image). Save each as JPG, about 2400 x 700 px, and send them back.
 They go in `src/renderer/img/` as `hero-home.jpg`, `hero-practice.jpg`, `hero-live.jpg` and `hero-empty.jpg`.

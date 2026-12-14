@@ -1,5 +1,5 @@
 // Interview prep data: your interviews, their questions, your stories, kept answers and practice tries.
-// Saved as one file in %APPDATA%\RecordMee\interviews.json. Fields are only ever added, never removed.
+// Saved as one file in %APPDATA%\Kindprep\interviews.json. Fields are only ever added, never removed.
 const fs = require('fs');
 const path = require('path');
 const { normalize, questionKind, companyNames, vocabFrom, FAMILY, COMPANY_QUESTIONS } = require('./qmatch');

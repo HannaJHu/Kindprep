@@ -1,6 +1,6 @@
 # Prompt to paste into Codex (review only)
 
-Read AGENTS.md first. Review RecordMee's renderer (src/renderer/panel.html, panel.js, interview.js, guide.js,
+Read AGENTS.md first. Review Kindprep's renderer (src/renderer/panel.html, panel.js, interview.js, guide.js,
 theme.css, logos.js) as a careful front-end reviewer. Do not change src/main or preload.js, and do not change the
 version number. Work on a branch named codex/review and open a pull request.
 

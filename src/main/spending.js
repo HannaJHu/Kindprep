@@ -1,4 +1,4 @@
-// Money spent on paid AIs and speech-to-text, added up over time. Saved in %APPDATA%\RecordMee\spending.json.
+// Money spent on paid AIs and speech-to-text, added up over time. Saved in %APPDATA%\Kindprep\spending.json.
 // These are estimates from each service's published prices. Your real bill is on each service's own website.
 // Free choices (Groq and Gemini free tiers, Codex on your ChatGPT plan, the on-laptop speech model) add $0.
 const fs = require('fs');

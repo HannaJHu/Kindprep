@@ -10,7 +10,7 @@ function paintLogos(root = document) { root.querySelectorAll('[data-logo]').forE
 paintLogos();
 
 // ---------- your page photos ----------
-// Each page's banner can show your own photo. The bytes come from %APPDATA%\RecordMee\photos through the main process.
+// Each page's banner can show your own photo. The bytes come from %APPDATA%\Kindprep\photos through the main process.
 const PHOTO_SLOTS = [['celebrate', 'Celebration (your own GIF or video when you move on)'], ['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
   ['learned', 'What the app learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
 const photoUrls = {}; let photoKey = '';

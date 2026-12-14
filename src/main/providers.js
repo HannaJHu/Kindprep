@@ -324,7 +324,7 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
   if (keys.codex) {
     try {
       const fs = require('fs'); const os = require('os'); const path = require('path');
-      const file = path.join(os.tmpdir(), `recordmee-shot-${Date.now()}.${mime.split('/')[1] || 'png'}`);
+      const file = path.join(os.tmpdir(), `kindprep-shot-${Date.now()}.${mime.split('/')[1] || 'png'}`);
       fs.writeFileSync(file, Buffer.from(bytes));
       try { const r = await codex.run({ found: keys.codex, system: READ_PROMPT, user: 'The screenshot is attached.', images: [file] }); if (r.text.trim()) return { text: r.text.trim(), model: 'Codex' }; }
       finally { try { fs.unlinkSync(file); } catch { /* gone */ } }

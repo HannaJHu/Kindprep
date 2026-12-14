@@ -125,7 +125,7 @@ let host = null; let hostBroken = false; let nextId = 1; const live = new Map();
 function getHost() {
   if (host) return host;
   const { utilityProcess } = require('electron');
-  host = utilityProcess.fork(hostScript(), [], { serviceName: 'RecordMee speech' });
+  host = utilityProcess.fork(hostScript(), [], { serviceName: 'Kindprep speech' });
   host.on('message', (m) => {
     const s = m && live.get(m.id); if (!s) return;
     if (m.type === 'segment') s.onSegment?.(m.seg); // last words can arrive just after Stop: keep them

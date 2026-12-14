@@ -99,7 +99,7 @@ function run({ found, system, user, signal, images = [], timeoutMs = 120000 }) {
       else if (/no answer after/.test(m)) pause(10 * 60000, 'Codex was too slow a moment ago, so the app is using your other AIs for now.');
       reject0(e);
     };
-    const dir = path.join(os.tmpdir(), 'recordmee-codex'); // an empty folder: nothing for it to read or change
+    const dir = path.join(os.tmpdir(), 'kindprep-codex'); // an empty folder: nothing for it to read or change
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const args = ['exec', '--experimental-json', '--skip-git-repo-check', '--sandbox', 'read-only',
       '-c', 'approval_policy=never', '-c', 'model_reasoning_effort=low', '-c', 'web_search=disabled',

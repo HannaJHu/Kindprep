@@ -1,6 +1,6 @@
 // All Claude calls. Runs in the main process so the API key never reaches the UI.
 //
-// RecordMee 0.2 answer pipeline (from the council review):
+// Kindprep 0.2 answer pipeline (from the council review):
 //   On tap, two calls start at the same moment.
 //   1. HEADLINE  - fast model (Haiku 5.5). One bold line with the key fact. Shows in about 1 s and never changes.
 //   2. SCRIPT    - smart model (Sonnet 5.5). 2 to 4 spoken sentences in your voice. Added below the headline.
@@ -109,7 +109,7 @@ function systemBlocks(settings) {
     ? 'ME is on a sales or customer call. THEM is the customer. ME sells the product.'
     : 'ME is in a job or internship interview (often technical engineering). THEM is the interviewer.';
   const samples = (settings.voiceSamples || []).filter((s) => s.a && s.a.trim());
-  const rules = `You are RecordMee, a live assistant. Your words appear as captions over a video call.
+  const rules = `You are Kindprep, a live assistant. Your words appear as captions over a video call.
 ME reads them in a glance and says them out loud. ${role}
 
 WHAT TO ANSWER

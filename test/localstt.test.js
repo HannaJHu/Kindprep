@@ -36,13 +36,13 @@ test('the speech helper opens streams, passes audio and words, and reports a fai
 
 test('in the installed app the speech helper runs from the unpacked copy, not from inside app.asar', () => {
   const { hostScript } = require('../src/main/localstt');
-  const win = 'C:\\Users\\h\\AppData\\Local\\Programs\\RecordMee\\resources\\app.asar\\src\\main';
+  const win = 'C:\\Users\\h\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar\\src\\main';
   const got = hostScript(win, () => true);
   assert.match(got, /app\.asar\.unpacked[\\/]src[\\/]main[\\/]localstt-host\.js$/);
   // Windows joins paths with \, Linux with /: accept either.
-  assert.match(hostScript('/opt/RecordMee/resources/app.asar/src/main', () => true), /[\\/]resources[\\/]app\.asar\.unpacked[\\/]src[\\/]main[\\/]localstt-host\.js$/);
-  assert.match(hostScript('/opt/RecordMee/resources/app.asar/src/main', () => false), /[\\/]app\.asar[\\/]src[\\/]main[\\/]localstt-host\.js$/); // not unpacked: use the archive path
-  assert.equal(hostScript('/home/me/RecordMee/src/main', () => true), require('path').join('/home/me/RecordMee/src/main', 'localstt-host.js')); // running from source
+  assert.match(hostScript('/opt/Kindprep/resources/app.asar/src/main', () => true), /[\\/]resources[\\/]app\.asar\.unpacked[\\/]src[\\/]main[\\/]localstt-host\.js$/);
+  assert.match(hostScript('/opt/Kindprep/resources/app.asar/src/main', () => false), /[\\/]app\.asar[\\/]src[\\/]main[\\/]localstt-host\.js$/); // not unpacked: use the archive path
+  assert.equal(hostScript('/home/me/Kindprep/src/main', () => true), require('path').join('/home/me/Kindprep/src/main', 'localstt-host.js')); // running from source
   const pkg = require('../package.json');
   for (const f of ['src/main/localstt.js', 'src/main/localstt-host.js']) assert.ok(pkg.build.asarUnpack.includes(f), `${f} must be unpacked`);
 });

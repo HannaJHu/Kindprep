@@ -223,8 +223,8 @@ test('path logic works with Windows separators', () => {
   const title = 'ASP: screen with Dana / "final" | round? *';
   assert.doesNotMatch(title.replace(/[\\/:*?"<>|]/g, ''), /[<>:"/\\|?*]/);
   // The installed app runs its helpers from app.asar.unpacked, with either separator.
-  const winDir = 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\RecordMee\\resources\\app.asar\\src\\main';
-  assert.equal(helperScript('library-host.js', winDir, () => true).replace(/\//g, '\\'), 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\RecordMee\\resources\\app.asar.unpacked\\src\\main\\library-host.js');
+  const winDir = 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar\\src\\main';
+  assert.equal(helperScript('library-host.js', winDir, () => true).replace(/\//g, '\\'), 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar.unpacked\\src\\main\\library-host.js');
   assert.equal(helperScript('library-host.js', winDir, () => false).replace(/\//g, '\\'), `${winDir}\\library-host.js`);
   // Claude Code memory notes are found with Windows separators too (libindex.readFolder).
   assert.ok(/[\\/]memory[\\/]/.test('C:\\Users\\Hanna\\.claude\\projects\\x\\memory\\note.md'));

@@ -2,7 +2,7 @@
 
 Read this whole file before you change anything. Then read `README.md` and `docs/PLAN.md`.
 
-## What RecordMee is
+## What Kindprep is
 
 A Windows desktop app (Electron 45) for a college engineering student. During Zoom/Meet/Teams calls and interview practice, it listens (mic = "me", speaker audio = "them"), and when she taps Right Ctrl or a small on-screen "AI" button, it shows what to say as see-through teleprompter captions on top of the call. It also coaches her (filler words, conciseness) and gives an after-call report.
 
@@ -35,7 +35,7 @@ The user is not a software engineer. Everything the user sees must be in plain, 
    - `npm install` once, then `npm test` must pass.
    - `npm start` must open the app with no errors in the developer console (Ctrl+Shift+I).
 9. **Work on your own branch** (for example `codex/ui-polish`) and open a pull request. Never push to `main` or to `claude/*` branches directly.
-10. **Never lose the user's data in an update.** Keys, settings, library, voice samples and call history live in `%APPDATA%\RecordMee` (pinned in `src/main/main.js`). Never move that folder, rename a saved setting, or reset values. New settings must only add defaults; saved values always win. If a setting must change shape, migrate the old value in `getSettings()` in `src/main/store.js`.
+10. **Never lose the user's data in an update.** Keys, settings, library, voice samples and call history live in `%APPDATA%\Kindprep` (pinned in `src/main/main.js`). Never move that folder, rename a saved setting, or reset values. New settings must only add defaults; saved values always win. If a setting must change shape, migrate the old value in `getSettings()` in `src/main/store.js`.
 11. **Don't change the version number** in `package.json`. Changing it publishes a new installer to every user.
 
 ## Good first tasks

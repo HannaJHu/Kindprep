@@ -1,4 +1,4 @@
-# Handing RecordMee work to Codex
+# Handing Kindprep work to Codex
 
 Research date 2026-11-28. Sources are in the research notes in this session.
 
@@ -18,17 +18,17 @@ Before starting, check what kind of credit it is. Pull requests from Codex Cloud
 
 ## Step by step
 
-1. **Take screenshots** of Wispr Flow (main window, settings, the floating bar) and of RecordMee (Home, Interview prep, Settings). Circle the parts you like.
-2. **Open Codex** and connect it to `HannaJHu/RecordMee`.
+1. **Take screenshots** of Wispr Flow (main window, settings, the floating bar) and of Kindprep (Home, Interview prep, Settings). Circle the parts you like.
+2. **Open Codex** and connect it to `HannaJHu/Kindprep`.
 3. **Pick the branch** `claude/brave-archimedes-8ayg0p`, or `main` if it has been merged.
 4. **Attach the screenshots** and paste the prompt below.
 5. When Codex opens a pull request, **send the link to Claude Code** to check it before merging.
 
 ## Prompt to paste into Codex (one screen at a time)
 
-> **Goal.** Make RecordMee's Home screen feel as calm and clear as the Wispr Flow screenshots I attached, without copying Wispr Flow's name, logo or exact colors.
+> **Goal.** Make Kindprep's Home screen feel as calm and clear as the Wispr Flow screenshots I attached, without copying Wispr Flow's name, logo or exact colors.
 >
-> **Context.** Read AGENTS.md first and follow it exactly. Then read README.md. The main window is `src/renderer/panel.html`, `src/renderer/panel.js` and `src/renderer/theme.css`. The first screenshots are Wispr Flow. The rest are RecordMee today.
+> **Context.** Read AGENTS.md first and follow it exactly. Then read README.md. The main window is `src/renderer/panel.html`, `src/renderer/panel.js` and `src/renderer/theme.css`. The first screenshots are Wispr Flow. The rest are Kindprep today.
 >
 > **Constraints.**
 > - Only change files in `src/renderer/`.
@@ -53,4 +53,4 @@ After Home, do the same for **Interview prep**, then **Settings**, then the **se
 
 ## Prompt for Claude Code to check Codex's work
 
-> Codex opened a pull request for RecordMee. Check it against AGENTS.md: element ids kept, nothing in src/main changed, tests pass, user data safe, works at 1000 x 700. Run the app and take screenshots. Tell me in plain words whether to merge it, and fix any real problems first.
+> Codex opened a pull request for Kindprep. Check it against AGENTS.md: element ids kept, nothing in src/main changed, tests pass, user data safe, works at 1000 x 700. Run the app and take screenshots. Tell me in plain words whether to merge it, and fix any real problems first.

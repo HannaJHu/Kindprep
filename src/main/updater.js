@@ -1,6 +1,6 @@
 // Keeps the installed app up to date from GitHub Releases.
 // It checks when the app opens and every 6 hours. A new version downloads in the background,
-// then installs when you close RecordMee, or right away if you click "Update now" on Home.
+// then installs when you close Kindprep, or right away if you click "Update now" on Home.
 // Only runs in the installed app (not when started with npm start).
 const { app } = require('electron');
 
@@ -20,7 +20,7 @@ function startUpdater(onStatus) {
   autoUpdater.on('update-not-available', (i) => set({ status: 'latest', latest: i.version, message: `You have the newest version (${state.current}).` }));
   autoUpdater.on('update-available', (i) => set({ status: 'downloading', latest: i.version, message: `Downloading version ${i.version}...` }));
   autoUpdater.on('download-progress', (p) => set({ status: 'downloading', message: `Downloading version ${state.latest}... ${Math.round(p.percent)}%` }));
-  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', latest: i.version, message: `Version ${i.version} is ready. Click "Update now", or it installs when you close RecordMee.` }));
+  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', latest: i.version, message: `Version ${i.version} is ready. Click "Update now", or it installs when you close Kindprep.` }));
   autoUpdater.on('error', (e) => set({ status: 'error', message: `Could not check for updates (${String(e?.message || e).slice(0, 120)}). Check your internet.` }));
   check();
   setInterval(check, 6 * 60 * 60 * 1000);

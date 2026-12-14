@@ -1,8 +1,9 @@
-// RecordMee main process: windows, call flow, speech-to-text, Claude, coach.
+// Kindprep main process: windows, call flow, speech-to-text, Claude, coach.
 const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell, clipboard } = require('electron');
 const os = require('os');
+const { migrateUserData } = require('./migrate-user-data');
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
@@ -50,7 +51,7 @@ const both = (ch, data) => { send(panel, ch, data); ov?.send(ch, data); };
 function createWindows() {
   const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
 
-  panel = new BrowserWindow({ width: 1000, height: 760, title: 'RecordMee', backgroundColor: '#0f1115',
+  panel = new BrowserWindow({ width: 1000, height: 760, title: 'Kindprep', backgroundColor: '#0f1115',
     icon: path.join(__dirname, '../../build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences });
   panel.removeMenu();
   panel.loadFile(path.join(__dirname, '../renderer/panel.html'));
@@ -265,7 +266,7 @@ async function preflight() {
   const capOk = Boolean(cap && !cap.isDestroyed() && !cap.webContents.isCrashed());
   let onScreen = false;
   if (capOk) { const b = ov.capBounds(); onScreen = screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y; }); }
-  if (!capOk) item('captions', 'warn', 'Captions', 'The captions window is not working.', 'Restart RecordMee.');
+  if (!capOk) item('captions', 'warn', 'Captions', 'The captions window is not working.', 'Restart Kindprep.');
   else if (!onScreen) item('captions', 'warn', 'Captions', 'The captions are off the screen.', 'Click "Reset captions to the middle" below.');
   else item('captions', 'ok', 'Captions', settings.hideFromShare ? 'Ready, and hidden from screen share.' : 'Ready. They show in screen share.', settings.hideFromShare ? '' : 'Turn on "Hide the captions when I share my screen" in Settings, Captions.');
   await Promise.all([speech, ai]);
@@ -851,7 +852,7 @@ function warmLocal() {
 function diagnostics() {
   const yn = (b) => (b ? 'yes' : 'no');
   const lines = [
-    `RecordMee ${require('../../package.json').version}`,
+    `Kindprep ${require('../../package.json').version}`,
     `Windows ${process.platform === 'win32' ? process.getSystemVersion() : `n/a (${process.platform} ${os.release()})`} · Electron ${process.versions.electron} · ${os.cpus().length} CPU threads · ${Math.round(os.totalmem() / 1073741824)} GB RAM`,
     ...screen.getAllDisplays().map((d, i) => `Screen ${i + 1}: ${d.size.width}x${d.size.height} points, scaling ${Math.round(d.scaleFactor * 100)}%${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}`),
     `Speech engine: ${settings.sttEngine === 'local' ? 'on this laptop' : 'Deepgram'} · free model downloaded: ${yn(localstt.modelReady(modelsRoot()))}`,
@@ -1400,7 +1401,7 @@ If the snippets don't answer the question, say so plainly and say what they do m
     await readMyFiles();
     return { files: filesList(), skipped };
   });
-  // Your own page photos. Copied into %APPDATA%\RecordMee\photos, so they stay on this laptop only.
+  // Your own page photos. Copied into %APPDATA%\Kindprep\photos, so they stay on this laptop only.
   const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background', 'celebrate', 'cheer1', 'cheer2', 'cheer3'];
   const MOVING = (slot) => slot === 'celebrate' || /^cheer/.test(slot); // GIFs allowed
   const photoDir = () => path.join(app.getPath('userData'), 'photos');
@@ -1591,12 +1592,11 @@ If the snippets don't answer the question, say so plainly and say what they do m
   ipcMain.handle('diag:copy', () => { const text = diagnostics(); clipboard.writeText(text); return text; });
 }
 
-// Your keys, settings, library and call history always live in %APPDATA%\RecordMee.
-// Pinned here so an update or a rename can never move them or start you from an empty folder.
-// Never change this line.
-app.setPath('userData', path.join(app.getPath('appData'), 'RecordMee'));
+// The app id stays com.recordmee.app so updates replace the existing install.
+// Copy old files once, before app ready or any module reads userData; keep RecordMee as a backup.
+app.setPath('userData', migrateUserData(app.getPath('appData')));
 
-if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // taskbar shows the RecordMee icon
+if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // Keep the taskbar id aligned with the update identity.
 
 // Only one copy of the app. A second double-click shows the first window instead of a second overlay.
 const firstCopy = app.requestSingleInstanceLock();
@@ -1626,7 +1626,7 @@ app.whenReady().then(() => {
   app.on('will-quit', () => perf.flush());
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   // The library search lives in its own helper process: it loads the saved index (or builds it once) off the main process.
-  library.startHelper({ log: perf.log, fork: () => require('electron').utilityProcess.fork(helperScript('library-host.js'), [], { serviceName: 'RecordMee library' }) });
+  library.startHelper({ log: perf.log, fork: () => require('electron').utilityProcess.fork(helperScript('library-host.js'), [], { serviceName: 'Kindprep library' }) });
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
   // Free speech-to-text: load the model in its helper process soon after start, so Start call and Record are instant.
   setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) warmLocal(); }, 1500);

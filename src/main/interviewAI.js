@@ -51,7 +51,7 @@ const meText = (settings, notes = [], stories = []) => [
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
 ].filter(Boolean).join('\n\n');
 
-const SYSTEM = `You are RecordMee's interview coach for ME, a college engineering student.
+const SYSTEM = `You are Kindprep's interview coach for ME, a college engineering student.
 Follow this interview skill exactly:
 
 ${SKILL}

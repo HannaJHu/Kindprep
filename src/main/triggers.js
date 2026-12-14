@@ -9,13 +9,13 @@ const { helperScript } = require('./helperpath');
 // Is the hook package installed? (Checked without loading it here: the helper loads it.)
 let found;
 function available() {
-  if (found === undefined) { try { found = !process.env.RECORDMEE_NO_HOOK && Boolean(require.resolve('uiohook-napi')); } catch { found = false; } }
+  if (found === undefined) { try { found = !process.env.KINDPREP_NO_HOOK && Boolean(require.resolve('uiohook-napi')); } catch { found = false; } }
   return found;
 }
 let hookLib;
 function lib() {
   if (hookLib !== undefined) return hookLib;
-  try { hookLib = process.env.RECORDMEE_NO_HOOK ? null : require('uiohook-napi'); } catch { hookLib = null; }
+  try { hookLib = process.env.KINDPREP_NO_HOOK ? null : require('uiohook-napi'); } catch { hookLib = null; }
   return hookLib;
 }
 
@@ -28,7 +28,7 @@ function startHost() {
   if (host || hostBroken) return host;
   const { utilityProcess } = require('electron');
   try {
-    host = utilityProcess.fork(helperScript('hook-host.js', __dirname), [], { serviceName: 'RecordMee keys' });
+    host = utilityProcess.fork(helperScript('hook-host.js', __dirname), [], { serviceName: 'Kindprep keys' });
   } catch (e) { hostBroken = true; lastError = e.message; return null; }
   let ready = false;
   host.on('message', (m) => {

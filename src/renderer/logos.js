@@ -1,5 +1,5 @@
 // Real app logos for the Works-with row and the AI pickers. Shapes from Simple Icons (CC0), bundled here because
-// the app can't load anything from the internet. Logos only show which apps RecordMee works with. Not an endorsement.
+// the app can't load anything from the internet. Logos only show which apps Kindprep works with. Not an endorsement.
 // ChatGPT (OpenAI), Groq and Codex come from LobeHub Icons (MIT license). Teams has no free logo, so it gets a letter tile.
 (function (root) {
   const SHAPES = {
