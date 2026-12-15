@@ -177,3 +177,18 @@ test('a failed import leaves the interview as it was', () => {
   assert.equal(ivs.data.interviews.find((x) => x.id === iv.id).questions.length, 0);
   assert.equal(ivs.holdSave, false);
 });
+
+test('edge cases from the second check', () => {
+  // A question right under an answer's numbered step is still a question.
+  const a = parseQA('1. How do you debug a dead board?\nI check:\n1. The power rails.\n2. Why ASP?\nThe mission.');
+  assert.deepEqual(a.questions.map((q) => q.text), ['How do you debug a dead board?', 'Why ASP?']);
+  const b = parseQA('1. How do you debug a dead board?\n\nI check:\n1. The power rails.\n2. The clock.\n3. Why ASP?\n\nThe mission.');
+  assert.deepEqual(b.questions.map((q) => q.text), ['How do you debug a dead board?', 'Why ASP?']);
+  assert.match(b.questions[0].answer, /^I check:\n\n1\. The power rails\.\n\n2\. The clock\.$/);
+  // A small #### heading doesn't hide the answer.
+  const c = parseQA('### 1. Why ASP?\n\n#### My answer\n\nMission matters to me.');
+  assert.equal(c.questions[0].answer, 'Mission matters to me.');
+  // A Q and A list with no blank lines.
+  const d = parseQA('1. Why SpaceX?\nI love rockets.\n2. What is your biggest weakness?\nI over-prepare.');
+  assert.deepEqual(d.questions.map((q) => [q.text, q.answer]), [['Why SpaceX?', 'I love rockets.'], ['What is your biggest weakness?', 'I over-prepare.']]);
+});

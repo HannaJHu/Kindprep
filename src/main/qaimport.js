@@ -78,7 +78,7 @@ function paragraphs(list, W, gaps = false) {
     const next = list[i + 1];
     const short = !W || l.raw.length < W * 0.82;
     // When the document marks paragraphs with blank lines, only those (and list items) end a paragraph.
-    const ends = !next || next.blankBefore || BULLET.test(next.text) || (!gaps && ((short && endsSentence(t)) || (BULLET.test(t) && short)));
+    const ends = !next || next.blankBefore || BULLET.test(next.text) || /^\d{1,3}[.)]\s/.test(next.text) || (!gaps && ((short && endsSentence(t)) || (BULLET.test(t) && short)));
     if (ends) { paras.push(cur); cur = ''; }
   });
   if (cur) paras.push(cur);
@@ -137,13 +137,13 @@ function plainFollowUp(lines, i, W) {
   return { text: clean(m[1]), who: clean(m[2] || ''), used: 1 };
 }
 
-// Notes for her eyes only, inside a question: "Options list, for you to read, not to say", or a #### heading.
+// Notes for her eyes only, inside a question: "Options list, for you to read, not to say".
 const NOTES_MARK = /\b(?:for you to read|not to say|not for saying|notes? (?:for|to) (?:you|yourself|me)|reminders? for (?:you|me)|don'?t say (?:this|these))\b/i;
 
 function parseQA(text) {
   const lines = readLines(text);
   const W = wrapWidth(lines);
-  const gaps = lines.filter((l) => l.blankBefore).length > lines.length * 0.08; // paragraphs are marked with blank lines
+  const gaps = lines.filter((l, i) => i > 0 && l.blankBefore).length > lines.length * 0.08; // paragraphs are marked with blank lines
   const questions = []; const askThem = []; const skipped = [];
   let mode = 'q'; let section = ''; let sectionFresh = true; let lastNum = 0;
   let cur = null; let fu = null; let inFollow = false; let ask = null;
@@ -214,7 +214,7 @@ function parseQA(text) {
       // "5." inside the answer to question 60 is a list, not a question. So is a numbered line right under another
       // numbered line inside an answer, when the file marks its paragraphs with blank lines.
       const prev = lines[i - 1];
-      const inList = gaps && cur && !l.blankBefore && (cur.lines.length || fu || inNotes) && prev && /^\d{1,3}\s*[.)]\s/.test(prev.text);
+      const inList = gaps && cur && !l.blankBefore && (cur.lines.length || fu || inNotes) && prev && /^\d{1,3}\s*[.)]\s/.test(prev.text) && !/\?\s*(?:\[[^\]]*\])?$/.test(title);
       const okNumber = (sectionFresh || n > lastNum) && !inList && (!inNotes || n === lastNum + 1);
       if (okNumber && isQuestionLike(title) && title.length >= 6) {
         startQuestion(n, title); i += used; continue;
@@ -231,9 +231,10 @@ function parseQA(text) {
     if (!cur) continue; // text before the first question of a section (an introduction): not an answer
 
     if (FOLLOW_MARK.test(t)) { closeFollow(); inFollow = true; inNotes = false; continue; }
-    const notesHead = (l.level >= 4 && !isQuestionLike(t)) || (NOTES_MARK.test(t) && t.length <= 90 && !/[.?!]$/.test(t) && startsParagraph(lines, i, W));
+    const notesHead = (NOTES_MARK.test(t) && t.length <= 90 && !/[.?!]$/.test(t) && startsParagraph(lines, i, W));
     if (notesHead) { closeFollow(); inFollow = false; inNotes = true; cur.notes.push({ ...l, text: t, blankBefore: true }); continue; }
     if (inNotes) { cur.notes.push(l); continue; }
+    if (l.level >= 4 && !isQuestionLike(t)) continue; // a small heading ("#### My answer") is not part of the answer
     if (l.level >= 3 && /^for\s+/i.test(t)) continue;
 
     let f = null;

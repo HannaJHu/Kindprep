@@ -1046,10 +1046,10 @@ function setupIPC() {
     // A pasted prep guide ("### Q:" blocks) brings its answers and questions-to-ask along. Anything else is one question per line.
     if (/^###\s*(Q|Ask):/m.test(String(text))) { const r = interviews.importGuide(ivId, text); return { ...ivState(), imported: r }; }
     // Pasted questions with their answers (the text of a prep file): each question keeps its answer and follow-ups.
-    // Only when it is laid out like one: answers in their own paragraphs (blank lines), "A:" lines or a follow-ups
-    // heading. A plain list ("1. Why SpaceX?" then "2. My biggest weakness") stays one question per line.
-    const laidOut = /\n[ \t]*\n/.test(String(text)) || /^\s*A\s*[:.]/im.test(String(text)) || /likely follow[- ]?ups?/i.test(String(text));
-    const qa = laidOut ? parseQA(text) : { questions: [] };
+    // A plain list ("1. Why SpaceX?" then "2. My biggest weakness") stays one question per line.
+    // A list where every line is numbered (or a bullet) is only questions.
+    const onlyList = String(text).split(/\n/).filter((x) => x.trim()).every((x) => /^\s*(?:\d{1,4}\s*[.)]|[-*•])\s+/.test(x));
+    const qa = onlyList ? { questions: [] } : parseQA(text);
     if (qa.questions.length >= 1 && qa.questions.filter((q) => q.answer).length >= Math.max(1, qa.questions.length / 2)) {
       return { ...ivState(), importedFile: interviews.importQA(ivId, qa, { by: 'From your pasted text' }) };
     }
