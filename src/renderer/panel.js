@@ -1221,8 +1221,9 @@ async function runPreflight() {
   let scr = Promise.resolve();
   if (S && S.screenHelp) {
     shown.screen = waiting('screen', 'Screen help');
-    scr = api.vision.canSee().then((c) => {
-      const key = S.screenAccelerator ? ` The key ${S.screenAccelerator} works after you click Start call.` : '';
+    scr = Promise.all([api.vision.canSee(), api.vision.keyFree ? api.vision.keyFree().catch(() => null) : null]).then(([c, kf]) => {
+      // Another app (Teams, a game bar) may already use the key; then only the button works.
+      const key = !S.screenAccelerator ? '' : kf && kf.free === false ? ` Another app already uses ${S.screenAccelerator}, so use the button, or pick a new key in Settings, Screen help.` : ` The key ${S.screenAccelerator} works after you click Start call.`;
       shown.screen = c && c.fast ? { id: 'screen', state: 'ok', title: 'Screen help', text: `Ready. Your AI can read screenshots.${key}` }
         : { id: 'screen', state: 'warn', title: 'Screen help', text: c && c.any ? 'Codex is too slow for Screen help.' : 'No AI key can read screenshots.', fix: 'Add a Claude, Gemini or ChatGPT (OpenAI) API key in Settings, Keys.' };
       paint();

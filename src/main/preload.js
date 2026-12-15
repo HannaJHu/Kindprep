@@ -136,6 +136,7 @@ contextBridge.exposeInMainWorld('rm', {
     pickImage: () => ipcRenderer.invoke('vision:pickImage'),
     diagram: (ivId, image, note) => ipcRenderer.invoke('vision:diagram', ivId, image, note),
     canSee: () => ipcRenderer.invoke('vision:canSee'),
+    keyFree: () => ipcRenderer.invoke('vision:keyFree'),
     diagramStop: () => ipcRenderer.invoke('vision:diagramStop'),
     unsaveQuestions: (ivId, ids) => ipcRenderer.invoke('vision:unsaveQuestions', ivId, ids),
     picture: (file) => ipcRenderer.invoke('vision:picture', file),

@@ -1,7 +1,7 @@
 // Kindprep main process: windows, call flow, speech-to-text, Claude, coach.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell, clipboard, nativeImage, globalShortcut } = require('electron');
 const os = require('os');
 const { migrateUserData } = require('./migrate-user-data');
 const store = require('./store');
@@ -633,6 +633,7 @@ function nextMatch() {
 }
 
 async function askAnswer(source) {
+  if (ov && ov.panicHidden) ov.panic(); // asking for an answer brings back captions hidden by the Stop and hide key
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', clearMatch: true, text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
 
@@ -1146,11 +1147,30 @@ function setupIPC() {
     // A question she has since kept an answer for, or practiced, stays, so Undo never takes her work.
     const kept = (q) => q.answer?.approved || (q.attempts || []).length;
     let removed = 0; let stayed = 0;
-    if (iv && drop.size) { iv.questions = iv.questions.filter((q) => { if (!drop.has(q.id) || q.source !== 'picture') return true; if (kept(q)) { stayed++; return true; } removed++; return false; }); interviews.save(); }
+    if (iv && drop.size) {
+      // Each question goes with its follow-ups (made later from the list), unless she kept or practiced one of them.
+      const gone = new Set();
+      for (const q of iv.questions) {
+        if (!drop.has(q.id) || q.source !== 'picture') continue;
+        const fam = [...interviews.family(ivId, q.id)];
+        if (fam.some((id) => kept(iv.questions.find((x) => x.id === id) || {}))) { stayed++; continue; }
+        fam.forEach((id) => gone.add(id)); removed++;
+      }
+      iv.questions = iv.questions.filter((q) => !gone.has(q.id)); interviews.save();
+    }
     return { ok: true, removed, stayed, state: ivState() };
   });
   ipcMain.handle('iv:removePictureQuestions', (_e, ivId, file) => { const items = interviews.removePictureQuestions(ivId, file); return { ok: true, removed: items.length, items, state: ivState() }; });
   ipcMain.handle('iv:restoreQuestions', (_e, ivId, items) => { interviews.restoreQuestions(ivId, items); return ivState(); });
+  // Check my setup: is the Screen help key free? Taken by another app means it won't work during the call.
+  ipcMain.handle('vision:keyFree', () => {
+    const k = settings.screenHelp && settings.screenAccelerator; if (!k) return { key: '' };
+    try {
+      if (globalShortcut.isRegistered(k)) return { key: k, free: true };
+      const ok = globalShortcut.register(k, () => {}); if (ok) globalShortcut.unregister(k);
+      return { key: k, free: ok };
+    } catch { return { key: k, free: false }; }
+  });
   // Can the AI look at pictures? any: for Diagram practice (Codex counts). fast: for Screen help (Codex is too slow).
   ipcMain.handle('vision:canSee', () => { const k = aiKeys(); const fast = Boolean(k.claude || k.gemini || k.openai); return { fast, any: fast || Boolean(k.codex) }; });
   ipcMain.handle('iv:removePicture', (_e, ivId, qId, file) => { interviews.removePicture(ivId, qId, file); return { ok: true, state: ivState() }; });
@@ -1189,6 +1209,8 @@ function setupIPC() {
     if (from === 'auto' && shotDisplay) { const same = screen.getAllDisplays().find((x) => x.id === shotDisplay.id); if (same) return same; }
     // The first look by itself follows the button's rule, so it never starts by watching Kindprep's own screen.
     if (from === 'auto') from = 'button';
+    // The key takes the screen the mouse is on, unless that's Kindprep's own screen: then the other one, like the button.
+    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && screen.getDisplayMatching(panel.getBounds()).id === mouse.id) from = 'button';
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1202,10 +1224,12 @@ function setupIPC() {
     const all = screen.getAllDisplays();
     if (all.length < 2) shotScreenNo = '';
     else {
-      const xs = [...all].sort((a, b) => a.bounds.x - b.bounds.x); const n = xs.findIndex((x) => x.id === d.id);
-      const side = all.length === 2 ? (n === 0 ? 'your left screen' : 'your right screen') : `screen ${n + 1} of ${all.length}, counting from the left`;
+      // Side by side: left and right. One above the other: top and bottom.
+      const [a, b] = all; const stacked = all.length === 2 && a.bounds.x < b.bounds.x + b.bounds.width && b.bounds.x < a.bounds.x + a.bounds.width;
+      const xs = [...all].sort((p, q) => (stacked ? p.bounds.y - q.bounds.y : p.bounds.x - q.bounds.x)); const n = xs.findIndex((x) => x.id === d.id);
+      const side = all.length === 2 ? `your ${stacked ? (n === 0 ? 'top' : 'bottom') : (n === 0 ? 'left' : 'right')} screen` : `screen ${n + 1} of ${all.length}, counting from the left`;
       const onMine = panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
-      shotScreenNo = `${side}, ${onMine ? 'the one Kindprep is on' : 'not the one Kindprep is on'}${from === 'key' ? ' (the key takes the screen your mouse is on)' : ''}`;
+      shotScreenNo = `${side}, ${onMine ? 'the one Kindprep is on' : 'not the one Kindprep is on'}`;
     }
     const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
     const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
@@ -1255,7 +1279,14 @@ function setupIPC() {
       if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
       const file = r.filePaths[0]; const mime = vision.MIME[path.extname(file).toLowerCase()];
       if (!mime) return { ok: false, error: vision.notPicture(file) };
-      if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
+      if (fs.statSync(file).size > vision.MAX_IMAGE) {
+        // A big photo or a 4K schematic: made smaller (2400 pixels wide at most) instead of refused.
+        const big = nativeImage.createFromPath(file);
+        const small = big.isEmpty() ? null : big.getSize().width > 2400 ? big.resize({ width: 2400, quality: 'good' }) : big;
+        const buf = small && small.toJPEG(88);
+        if (!buf || buf.length > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
+        return { ok: true, name: path.basename(file), mime: 'image/jpeg', data: buf.toString('base64'), shrunk: true };
+      }
       return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
     } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
   });
@@ -1284,6 +1315,7 @@ function setupIPC() {
   let typedQuestion = ''; // what's in the question box on Live call, so the key sends it too
   ipcMain.on('vision:setQuestion', (_e, q) => { typedQuestion = String(q || '').slice(0, 600); });
   async function screenGo(ivId, question, mode = 'answer', from = 'button') {
+    if (ov && ov.panicHidden && mode !== 'hold') ov.panic(); // the answer shows in the captions, so bring them back
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
     let ctl = null;

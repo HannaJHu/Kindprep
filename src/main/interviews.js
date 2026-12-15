@@ -343,7 +343,8 @@ class Interviews {
     for (const { q, at, after } of items) {
       if (!q || !q.id) continue;
       const i = iv.questions.findIndex((x) => x.id === q.id);
-      if (i >= 0) { iv.questions[i] = q; continue; }
+      // Still there (Undo for Remove picture): only its pictures go back, so an answer kept since stays.
+      if (i >= 0) { if (q.pictures) iv.questions[i].pictures = q.pictures; continue; }
       const j = after ? iv.questions.findIndex((x) => x.id === after) : -1;
       const pos = after === null ? 0 : j >= 0 ? j + 1 : Math.min(Math.max(0, Number(at) || 0), iv.questions.length);
       iv.questions.splice(pos, 0, q);
@@ -359,14 +360,24 @@ class Interviews {
   // answer for or practiced stay (with the questions above them). Returns what went, so it can be undone.
   removePictureQuestions(ivId, file) {
     const iv = this.get(ivId); if (!iv || !file) return [];
+    const gone = this.pictureQuestionIds(ivId, file);
+    const items = this.snapshot(ivId, gone);
+    iv.questions = iv.questions.filter((q) => !gone.has(q.id));
+    this.save(); return items;
+  }
+  // The same rule is in the question list (interview.js picGone), for the button's count.
+  pictureQuestionIds(ivId, file) {
+    const iv = this.get(ivId); if (!iv || !file) return new Set();
     const kept = (q) => q.answer?.approved || (q.attempts || []).length;
     const gone = new Set();
     for (const q of iv.questions) if (q.source === 'picture' && (q.pictures || []).some((p) => p.file === file)) for (const id of this.family(ivId, q.id)) gone.add(id);
     const byId = new Map(iv.questions.map((q) => [q.id, q]));
-    for (const q of iv.questions) if (gone.has(q.id) && kept(q)) for (let x = q; x; x = x.parentId ? byId.get(x.parentId) : null) gone.delete(x.id);
-    const items = this.snapshot(ivId, gone);
-    iv.questions = iv.questions.filter((q) => !gone.has(q.id));
-    this.save(); return items;
+    // A kept or practiced question stays with the questions above it and its own follow-ups.
+    for (const q of iv.questions) if (gone.has(q.id) && kept(q)) {
+      for (let x = q; x; x = x.parentId ? byId.get(x.parentId) : null) gone.delete(x.id);
+      for (const id of this.family(ivId, q.id)) gone.delete(id);
+    }
+    return gone;
   }
 
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.

@@ -139,6 +139,34 @@ test('Undo for Remove question puts it and its follow-ups back in place; picture
   ivs.restoreQuestions(iv.id, old);
   assert.equal(ivs.get(iv.id).questions.find((x) => x.id === q.id).pictures.length, 1);
   assert.equal(ivs.get(iv.id).questions.length, before.length);
+  // An answer kept after Remove picture stays when Undo puts the picture back.
+  const old2 = ivs.snapshot(iv.id, new Set([q.id]));
+  ivs.removePicture(iv.id, q.id, 'bbbbbbbbbbbbbbbb.png');
+  ivs.get(iv.id).questions.find((x) => x.id === q.id).answer = { approved: true, full: 'Kept since.' }; ivs.save();
+  ivs.restoreQuestions(iv.id, old2);
+  const back = ivs.get(iv.id).questions.find((x) => x.id === q.id);
+  assert.equal(back.pictures.length, 1, 'picture back');
+  assert.equal(back.answer.full, 'Kept since.', 'the kept answer stays');
+});
+
+test('a practiced picture question keeps its own follow-ups when the picture questions are removed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-vision-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.addQuestions(iv.id, ['Tell me about your board'], 'mine');
+  const q = ivs.get(iv.id).questions[0];
+  ivs.addPicture(iv.id, q.id, 'cccccccccccccccc.png');
+  ivs.addPictureQuestions(iv.id, q.id, 'cccccccccccccccc.png', [{ q: 'What does U3 do?', answer: 'Motor driver.' }, { q: 'Why two pours?', answer: 'Noise.' }]);
+  const kids = ivs.get(iv.id).questions.filter((x) => x.parentId === q.id);
+  // a follow-up under the practiced one
+  ivs.get(iv.id).questions.push({ ...JSON.parse(JSON.stringify(kids[0])), id: 'kidfu', parentId: kids[0].id, source: 'mine', pictures: [], text: 'And then?' });
+  kids[0].attempts = [{ at: 'x' }]; ivs.save();
+  const ids = ivs.pictureQuestionIds(iv.id, 'cccccccccccccccc.png');
+  assert.ok(!ids.has('kidfu'), 'its follow-up stays');
+  assert.ok(!ids.has(kids[0].id) && !ids.has(q.id), 'it and the question above it stay');
+  assert.ok(ids.has(kids[1].id), 'the unpracticed one goes');
+  const gone = ivs.removePictureQuestions(iv.id, 'cccccccccccccccc.png');
+  assert.equal(gone.length, 1);
 });
 
 test('screen help keeps the prep in the cached system part', () => {

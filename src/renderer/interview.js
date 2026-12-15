@@ -432,18 +432,33 @@
     if (!e.target.closest('[data-undodel]')) return;
     const u = undoDel; hideUndo(); if (!u) return;
     render(await api.iv.restoreQuestions(u.setId, [...u.groups].reverse().flat()));
+    if (window.RM && window.RM.showTab) window.RM.showTab('questions');
     if (window.IV && window.IV.showQuestion) window.IV.showQuestion(u.setId, u.first);
   });
   // The questions with where each was, for Undo.
   const snap = (set, ids) => set.questions.map((q, at) => ({ q: JSON.parse(JSON.stringify(q)), at, after: at ? set.questions[at - 1].id : null })).filter((x) => ids.has(x.q.id));
   function renderQuestions(set, box, setId) {
+    // Right after a remove, the next question moves up under the mouse: a quick second click does nothing.
+    if (!box.dataset.delguard) { box.dataset.delguard = '1'; box.addEventListener('click', (e) => { if (Date.now() - lastDel < 700 && e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true); }
     const isKept = (q) => Boolean(q.answer?.approved);
     const hasPic = (q) => Boolean((q.pictures || []).length);
     if (qFilter === 'pics' && !set.questions.some(hasPic)) qFilter = 'all'; // no pictures in this list: show them all
     // Questions Diagram practice made from a picture (without a kept answer), so they can all go in one step.
     // The button to remove them shows once, on the first question with that picture.
     const firstWith = (file) => (set.questions.find((x) => (x.pictures || []).some((p) => p.file === file)) || {}).id;
-    const madeFrom = (file) => set.questions.filter((x) => x.source === 'picture' && !x.answer?.approved && !(x.attempts || []).length && (x.pictures || []).some((p) => p.file === file)).length;
+    // Same rule as removePictureQuestions in the main process: a kept or practiced question stays,
+    // with the questions above it and its own follow-ups.
+    const fam = (id) => { const g = new Set([id]); for (let grew = true; grew;) { grew = false; for (const x of set.questions) if (x.parentId && g.has(x.parentId) && !g.has(x.id)) { g.add(x.id); grew = true; } } return g; };
+    const picGone = (file) => {
+      const gone = new Set(); const byId = new Map(set.questions.map((x) => [x.id, x]));
+      for (const x of set.questions) if (x.source === 'picture' && (x.pictures || []).some((p) => p.file === file)) for (const id of fam(x.id)) gone.add(id);
+      for (const x of set.questions) if (gone.has(x.id) && (x.answer?.approved || (x.attempts || []).length)) {
+        for (let y = x; y; y = y.parentId ? byId.get(y.parentId) : null) gone.delete(y.id);
+        for (const id of fam(x.id)) gone.delete(id);
+      }
+      return gone.size;
+    };
+    const madeFrom = (file) => picGone(file);
     const shown = set.questions.filter((q) => qFilter === 'all' || (qFilter === 'pics' ? hasPic(q) : qFilter === 'kept' ? isKept(q) : !isKept(q)));
     box.innerHTML = shown.length ? shown.map((q) => {
       const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
@@ -452,8 +467,8 @@
       const odds = oddsTags(q, set);
       return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 10 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">${q.source === 'picture' ? 'Remove picture only' : 'Remove picture'}</button>${madeFrom(p.file) && firstWith(p.file) === q.id ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">Remove the ${plural(madeFrom(p.file), 'question')} made from it</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove picture</button>`}${madeFrom(p.file) && firstWith(p.file) === q.id ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">Remove the ${plural(madeFrom(p.file), 'question')} made from it</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -473,7 +488,7 @@
     box.querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.again)));
     box.querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.draft)));
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
-    // Remove question: gone at once, with its follow-ups, and Undo puts them all back for 10 seconds.
+    // Remove question: gone at once, with its follow-ups, and Undo puts them all back for 20 seconds.
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       if (Date.now() - lastDel < 700) return; // a double-click doesn't also remove the next question
       lastDel = Date.now();
@@ -489,7 +504,8 @@
       const r = await api.iv.removePictureQuestions(setId, b.dataset.picqdel);
       if (!r || !r.ok) return;
       render(r.state);
-      offerUndo(setId, r.items, r.removed ? `Removed ${plural(r.removed, 'question')} made from that picture.` : 'Nothing to remove. You practiced or kept answers for those questions, so they stay.');
+      if (!r.removed) { window.RM.warn('Nothing to remove. You practiced or kept answers for those questions, so they stay.'); return; }
+      offerUndo(setId, r.items, `Removed ${plural(r.removed, 'question')} made from that picture.`);
     }));
     // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
     box.querySelectorAll('[data-picadd],[data-picpaste]').forEach((b) => b.addEventListener('click', async () => {
@@ -722,14 +738,14 @@
     const t = $('ivPaste').value.trim(); if (!t || !iv()) return;
     const st = await api.iv.addQuestions(iv().id, t); if (st.importedFile) qFilter = 'all'; render(st); $('ivPaste').value = '';
     if (st.imported) warn(`Brought in ${st.imported.questions} questions with sample answers and ${st.imported.ask} questions to ask them. Keep the answers you like.`);
-    if (st.importedFile) $('ivImportState').textContent = importNote(st.importedFile, '');
+    if (st.importedFile) setImportNote(importNote(st.importedFile, ''), st.importedFile.pictures || 0);
   });
   // What a file import brought in, in one or two plain sentences.
   function importNote(r, file, skipped, byAI = false, leftOut = 0, aiDropped = 0) {
     if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
-    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click With pictures above the list to see them.`;
+    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}.`;
     else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
     else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Paste a picture on its question.';
     if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
@@ -748,8 +764,16 @@
     if (r.canceled) { $('ivImportState').textContent = 'Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.'; return; }
     if (!r.ok) { $('ivImportState').textContent = r.error; return; } // the status line says it once (screen readers read it too)
     qFilter = 'all'; render(r.state); // so nothing new hides behind the Kept or Need an answer filter
-    $('ivImportState').textContent = importNote(r.imported, r.file, r.skipped, r.byAI, r.leftOutPictures || 0, r.aiDroppedPictures || 0);
+    setImportNote(importNote(r.imported, r.file, r.skipped, r.byAI, r.leftOutPictures || 0, r.aiDroppedPictures || 0), (r.imported || {}).pictures || 0);
   });
+  // The note, with a button that shows just the questions with pictures when some came in.
+  function setImportNote(text, pics) {
+    const el = $('ivImportState'); el.textContent = text;
+    if (!pics) return;
+    const b = document.createElement('button'); b.className = 'linkbtn small'; b.textContent = `Show the ${plural(pics, 'question')} with pictures`;
+    b.addEventListener('click', () => { qFilter = 'pics'; render(); const box = document.querySelector('.qfilter'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+    el.append(' ', b);
+  }
 
   // ---------- tech questions and resume roast ----------
   function renderDrill(kind) {
