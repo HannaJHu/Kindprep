@@ -213,7 +213,7 @@ class Interviews {
   // likely follow-up with its own answer, kept as a follow-up of that question (so a live call shows it when they ask it).
   // Her own answers are kept. If a question already has a different kept answer, nothing is replaced: the file's answer
   // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
-  importQA(ivId, parsed, { by = 'From your file' } = {}) {
+  importQA(ivId, parsed, { by = 'From your file', source = 'file' } = {}) {
     const iv = this.get(ivId); if (!iv) return null;
     const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0 };
     const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
@@ -225,7 +225,7 @@ class Interviews {
         if (low(q.answer.full) === low(full)) { r.same++; return; }
         // Only into an empty sample spot, or over an earlier sample from a file. A sample she is editing, or her
         // words from a call, are never replaced.
-        if (q.draft && q.draft.model !== by) return;
+        if (q.draft && (q.draft.model !== by || q.draft.edited)) return;
         if (!q.draft || low(q.draft.full) !== low(full)) { q.draft = sample(full); r.samples++; }
         return;
       }
@@ -235,12 +235,15 @@ class Interviews {
     // If anything fails partway, the interview goes back to how it was, so nothing half done is saved later.
     const before = JSON.stringify(iv.questions); const beforeAsk = JSON.stringify(iv.askThem || null);
     this.holdSave = true;
+    // Looked up once, so a big file into a big interview stays quick.
+    const tops = new Map(); const fus = new Map();
+    for (const x of iv.questions) { if (x.parentId) fus.set(`${x.parentId}\n${low(x.text)}`, x); else if (!tops.has(low(x.text))) tops.set(low(x.text), x); }
     try {
       for (const item of (parsed && parsed.questions) || []) {
         const text = String(item.text || '').trim(); if (text.length < 6) continue;
         // The same question already here (curly or straight apostrophes, any case) is used, not added again.
-        let q = iv.questions.find((x) => !x.parentId && low(x.text) === low(text)); let added = null;
-        if (!q) { [added] = this.addQuestions(ivId, [{ text }], 'file', { own: true }); q = added; } // a follow-up with the same words doesn't block it
+        let q = tops.get(low(text)); let added = null;
+        if (!q) { [added] = this.addQuestions(ivId, [{ text }], source, { own: true }); q = added; if (q) tops.set(low(q.text), q); } // a follow-up with the same words doesn't block it
         if (!q) continue;
         if (added) r.questions++;
         if (item.ref && !q.ref) q.ref = item.ref;
@@ -250,9 +253,10 @@ class Interviews {
         give(q, item.answer, 'answers');
         for (const f of item.followUps || []) {
           const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
-          let fq = iv.questions.find((x) => x.parentId === q.id && low(x.text) === low(ft));
+          let fq = fus.get(`${q.id}\n${low(ft)}`);
           if (!fq) {
-            fq = { id: id('q'), text: ft, type: questionType(ft), source: 'file', parentId: q.id, answer: null, attempts: [] };
+            fq = { id: id('q'), text: ft, type: questionType(ft), source, parentId: q.id, answer: null, attempts: [] };
+            fus.set(`${q.id}\n${low(ft)}`, fq);
             // Right after its question and that question's other follow-ups, so the list reads in order.
             let at = iv.questions.indexOf(q);
             while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === q.id) at++;
@@ -307,6 +311,7 @@ class Interviews {
   editDraft(ivId, qId, fields) {
     const q = this.question(ivId, qId); if (!q || !q.draft) return null;
     for (const k of ['cues', 'number', 'full']) if (fields[k] !== undefined) q.draft[k] = k === 'cues' ? [].concat(fields.cues).map(String).filter(Boolean) : String(fields[k]);
+    q.draft.edited = true; // her words now: bringing the same file in again never replaces them
     this.save(); return q;
   }
   dropDraft(ivId, qId) { const q = this.question(ivId, qId); if (q && q.draft) { delete q.draft; this.save(); } return q; }

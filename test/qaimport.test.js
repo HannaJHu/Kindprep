@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { parseQA, cuesFrom } = require('../src/main/qaimport');
+const { parseQA, cuesFrom, pasteLooksLikeQA } = require('../src/main/qaimport');
 const { Interviews } = require('../src/main/interviews');
 
 const SAMPLE = [
@@ -191,4 +191,47 @@ test('edge cases from the second check', () => {
   // A Q and A list with no blank lines.
   const d = parseQA('1. Why SpaceX?\nI love rockets.\n2. What is your biggest weakness?\nI over-prepare.');
   assert.deepEqual(d.questions.map((q) => [q.text, q.answer]), [['Why SpaceX?', 'I love rockets.'], ['What is your biggest weakness?', 'I over-prepare.']]);
+});
+
+test('an ordinary paste stays one question per line', () => {
+  const plain = [
+    "1. Tell me about yourself\n2. Why do you want this job\nWhat's your weakness?",
+    '1. Why SpaceX?\n2. My biggest weakness\n3. Leadership example\nOne more about teamwork',
+    'Tell me about yourself.\n1. Why SpaceX?\nWhat would you do in the first 90 days?',
+    'Q1. Why SpaceX?\nQ2. Biggest weakness',
+    '1. Walk me through a project where you had to\nwork with a difficult teammate.\n2. Why SpaceX?',
+    'Round 1\n1. Why SpaceX?\n2. Biggest weakness\nRound 2\n1. Explain Ohm\'s law.',
+    'Q: Why SpaceX?\nTell me about yourself.',
+    'Why SpaceX?\nTell me about a time you failed.',
+  ];
+  for (const t of plain) assert.equal(pasteLooksLikeQA(t, parseQA(t)), false, t);
+  assert.equal(pasteLooksLikeQA(SAMPLE, parseQA(SAMPLE)), true); // a real prep doc still brings its answers in
+  const md = '# My prep\n\nShort intro line.\n\n## 1. Why ASP?\n\nI like building test hardware that ships and helps real teams.\n\n## 2. Tell me about a project.\n\nI led the levitation board for HyperXite and brought it up on the bench.';
+  assert.equal(pasteLooksLikeQA(md, parseQA(md)), true);
+});
+
+test('bringing the same file in again never replaces a sample she edited', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-qa-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  const [q] = ivs.addQuestions(iv.id, ['Why do you want to work here?'], 'mine');
+  ivs.keepAnswer(iv.id, q.id, { cues: ['Mine'], full: 'Mine.' });
+  const file = (a) => ({ questions: [{ text: 'Why do you want to work here?', answer: a, followUps: [] }], askThem: [] });
+  ivs.importQA(iv.id, file('File answer v1.'));
+  assert.equal(ivs.question(iv.id, q.id).draft.full, 'File answer v1.');
+  ivs.editDraft(iv.id, q.id, { full: 'v1 plus my edits' });
+  const r = ivs.importQA(iv.id, file('File answer v2.'));
+  assert.equal(ivs.question(iv.id, q.id).draft.full, 'v1 plus my edits');
+  assert.equal(r.samples, 0);
+  assert.equal(ivs.question(iv.id, q.id).answer.full, 'Mine.');
+});
+
+test('pasted questions are labelled as yours, and a long run of spaces is quick', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-qa-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.importQA(iv.id, parseQA(SAMPLE), { by: 'From your pasted text', source: 'mine' });
+  const qs = ivs.data.interviews.find((x) => x.id === iv.id).questions;
+  assert.ok(qs.length && qs.every((x) => x.source === 'mine'));
+  const t0 = Date.now(); parseQA(`${' '.repeat(100000)}x\n1. Why SpaceX?`); assert.ok(Date.now() - t0 < 500);
 });

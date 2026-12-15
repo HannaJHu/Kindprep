@@ -417,11 +417,11 @@
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       const odds = oddsTags(q, set);
       return `<div class="card${q.parentId ? ' fucard' : ''}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
-        <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (q.parentId ? (/^any/i.test(q.askedBy) ? 'Anyone may ask' : `${q.askedBy} may ask`) : `For ${q.askedBy}`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
-        ${q.notes ? `<details class="qnotes"><summary>Notes from your file, for you to read</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
+        ${q.notes ? `<details class="qnotes"><summary>Your notes from the file (not to say out loud)</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : set.questions.length ? `<p class="muted qnone">${qFilter === 'kept' ? 'No kept answers yet.' : 'Every question has an answer you kept.'}</p>` : '';
@@ -648,27 +648,29 @@
   $('ivPracticeAll').addEventListener('click', () => { const cur = iv(); if (cur) practice(cur.id); });
   $('ivAddQs').addEventListener('click', async () => {
     const t = $('ivPaste').value.trim(); if (!t || !iv()) return;
-    const st = await api.iv.addQuestions(iv().id, t); render(st); $('ivPaste').value = '';
+    const st = await api.iv.addQuestions(iv().id, t); if (st.importedFile) qFilter = 'all'; render(st); $('ivPaste').value = '';
     if (st.imported) warn(`Brought in ${st.imported.questions} questions with sample answers and ${st.imported.ask} questions to ask them. Keep the answers you like.`);
     if (st.importedFile) $('ivImportState').textContent = importNote(st.importedFile, '');
   });
   // What a file import brought in, in one or two plain sentences.
-  function importNote(r, file) {
+  function importNote(r, file, skipped) {
+    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
-    let m = `${file ? `From ${file}: ` : ''}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
+    let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had a different answer you kept. The file's answer is next to it as a sample to compare.`;
-    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples) m += ' Everything in it was already here.';
+    if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;
+    m += ` Scroll down to see them.${r.ask ? ' Questions to ask them are in the card above the list.' : ''}`;
     return m;
   }
   $('ivImportFile').addEventListener('click', async () => {
     const cur = iv(); if (!cur) { warn('Pick an interview first.'); return; }
-    const b = $('ivImportFile'); b.disabled = true; $('ivImportState').textContent = 'Reading your file...';
+    const b = $('ivImportFile'); b.disabled = true; $('ivImportState').textContent = 'Pick your file. Reading it takes a few seconds.';
     let r = null; try { r = await api.iv.importFile(cur.id); } catch { r = { ok: false, error: 'That file could not be brought in. Try again.' }; }
     b.disabled = false;
     if (r.canceled) { $('ivImportState').textContent = 'Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.'; return; }
-    if (!r.ok) { $('ivImportState').textContent = r.error; warn(r.error); return; }
-    render(r.state);
-    $('ivImportState').textContent = importNote(r.imported, r.file);
+    if (!r.ok) { $('ivImportState').textContent = r.error; return; } // the status line says it once (screen readers read it too)
+    qFilter = 'all'; render(r.state); // so nothing new hides behind the Kept or Need an answer filter
+    $('ivImportState').textContent = importNote(r.imported, r.file, r.skipped);
   });
 
   // ---------- tech questions and resume roast ----------

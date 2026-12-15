@@ -46,7 +46,7 @@ function readLines(text) {
   const src = String(text || '').replace(/\r\n?/g, '\n')
     .replace(/([.!?:”"')\]])[ \t]+(#{1,6}[ \t]+(?=(?:part|section|round|appendix|chapter)\b|\d{1,3}[.)][ \t]|q[ \t]*\d{1,3}[.)][ \t]))/gi, '$1\n\n$2');
   for (const raw of src.split('\n')) {
-    let s = raw.replace(/ /g, ' ').replace(/[​﻿]/g, '').replace(/\s+$/, '');
+    let s = raw.replace(/ /g, ' ').replace(/[​﻿]/g, '').trimEnd(); // not a regex: a long run of spaces would freeze the app
     if (!s.trim()) { blank = true; continue; }
     s = s.trim();
     let level = 0; const h = s.match(/^(#{1,6})\s+(.*)$/); if (h) { level = h[1].length; s = h[2]; }
@@ -269,6 +269,31 @@ function parseQA(text) {
 }
 
 // Short summary for the message after an import.
+// A paste only brings in answers when it clearly is a prep doc: every answer reads like an answer (long, not a
+// question, not the next numbered line), and the text has a doc's shape (headings, "Answer" lines or follow-ups),
+// with no question before the first one it found (a title or intro is fine). Anything else stays one question per line, as before.
+function pasteLooksLikeQA(text, parsed) {
+  const qs = (parsed && parsed.questions) || [];
+  const answered = qs.filter((q) => q.answer);
+  if (!qs.length || answered.length < Math.max(1, qs.length / 2)) return false;
+  for (const q of answered) {
+    const first = String(q.answer).split(/\n\s*\n/)[0].trim();
+    if (String(q.answer).trim().length < 40) return false;
+    if (NUMBERED.test(first) || Q_PREFIX.test(first) || (/\?\s*$/.test(first) && first.length < 160)) return false;
+  }
+  const lines = readLines(text);
+  const shaped = lines.some((l) => l.level) || lines.some((l) => A_PREFIX.test(l.text) || FOLLOW_MARK.test(l.text))
+    || qs.some((q) => (q.followUps || []).length);
+  if (!shaped) return false;
+  if (lines.some((l) => l.level)) return true; // a doc with headings may open with a short intro
+  const firstQ = qs[0].text.toLowerCase().slice(0, 30);
+  for (const l of lines) {
+    if (l.text.toLowerCase().includes(firstQ)) break;
+    if (isQuestionLike(l.text) || NUMBERED.test(l.text)) return false; // a question before the first one: a plain list, not a doc
+  }
+  return true;
+}
+
 function importSummary(parsed) {
   const q = parsed.questions.length;
   const a = parsed.questions.filter((x) => x.answer).length;
@@ -276,4 +301,4 @@ function importSummary(parsed) {
   return { questions: q, answers: a, followUps: f, ask: parsed.askThem.length };
 }
 
-module.exports = { parseQA, importSummary, cuesFrom, readLines, wrapWidth, paragraphs, sectionFor };
+module.exports = { parseQA, pasteLooksLikeQA, importSummary, cuesFrom, readLines, wrapWidth, paragraphs, sectionFor };

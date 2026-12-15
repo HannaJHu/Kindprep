@@ -143,7 +143,7 @@ async function pdfParagraphText(bytes) {
       const pageEnd = i === 0 && last && full && last.trim().length < full * 0.8 && /[.!?"”')\]]$/.test(last.trim());
       if ((normal && gap > normal * 1.35) || pageEnd) out.push('');
       last = l.text;
-      out.push(l.text.replace(/[ \t]+$/, ''));
+      out.push(l.text.trimEnd());
     });
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();

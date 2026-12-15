@@ -17,7 +17,7 @@ const providers = require('./providers');
 const codex = require('./codex');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
 const { fileText, pdfParagraphText } = require('./filetext');
-const { parseQA } = require('./qaimport');
+const { parseQA, pasteLooksLikeQA } = require('./qaimport');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
@@ -1049,10 +1049,10 @@ function setupIPC() {
     // A plain list ("1. Why SpaceX?" then "2. My biggest weakness") stays one question per line.
     // A list where every line is numbered (or a bullet) is only questions.
     const onlyList = String(text).split(/\n/).filter((x) => x.trim()).every((x) => /^\s*(?:\d{1,4}\s*[.)]|[-*•])\s+/.test(x));
-    const qa = onlyList ? { questions: [] } : parseQA(text);
-    if (qa.questions.length >= 1 && qa.questions.filter((q) => q.answer).length >= Math.max(1, qa.questions.length / 2)) {
-      return { ...ivState(), importedFile: interviews.importQA(ivId, qa, { by: 'From your pasted text' }) };
-    }
+    try {
+      const qa = onlyList ? null : parseQA(text);
+      if (qa && pasteLooksLikeQA(text, qa)) return { ...ivState(), importedFile: interviews.importQA(ivId, qa, { by: 'From your pasted text', source: 'mine' }) };
+    } catch (e) { console.warn('Pasted text could not be read as questions and answers', e); } // nothing was changed, so add it line by line
     interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState();
   });
   // Bring in a file of questions and answers (PDF, Markdown or text). Read on this laptop, no AI: every question with its
@@ -1070,12 +1070,14 @@ function setupIPC() {
       const buf = fs.readFileSync(file);
       let text = '';
       try { text = ext === '.pdf' ? await pdfParagraphText(buf) : (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, ''); } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
-      if (!text.trim()) return { ok: false, error: `${name} has no text to read. A scanned PDF is only pictures of pages. Save it as a PDF with text, or paste the text in the box.` };
+      if (!text.trim()) return { ok: false, error: ext === '.pdf'
+        ? `${name} has no text to read, only pictures of pages (a scanned PDF). If you have the Word or Google Doc, save it as a PDF again from there, or paste the text in the box.`
+        : `${name} is empty.` };
       const parsed = parseQA(text);
-      if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why ASP?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
+      if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why SpaceX?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
       const imported = interviews.importQA(ivId, parsed);
       return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped };
-    } catch (e) { return { ok: false, error: `That file couldn't be brought in (${String(e && e.message || e).slice(0, 160)}).` }; }
+    } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
   });
   ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { if (outcome === 'undo') interviews.undoOutcome(ivId); else interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
   ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {
