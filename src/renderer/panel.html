@@ -313,10 +313,11 @@
       <label>Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
       <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. <button id="picFactsGo" class="linkbtn small">Fill in My facts</button></p>
       <div id="picSaved" class="pracpics" hidden></div>
-      <div class="row"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or paste a screenshot here with Ctrl+V.</span></div>
+      <div class="row"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or drag a picture here, or paste a screenshot with Ctrl+V.</span></div>
       <details class="small"><summary>iPhone photo or PDF?</summary><p class="muted small">iPhone photos (HEIC): open the photo in the Windows Photos app, click Save as, and pick JPG. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>, and their pictures come in with their questions.</p></details>
       <div id="picReplace" class="screennote small" role="alertdialog" aria-labelledby="picReplaceText" hidden><p id="picReplaceText"></p><div class="row"><button id="picReplaceSave" class="ghost small">Save them, then use the new picture</button><button id="picReplaceYes" class="ghost small">Use the new picture</button><button id="picReplaceNo" class="ghost small">Keep these questions</button></div><p id="picReplaceErr" class="small" role="status"></p></div>
       <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
+      <p id="picTall" class="muted small" hidden>This picture is very tall, like a phone screenshot. For better questions, crop it to just the diagram (Windows key + Shift + S) and paste that.</p>
       <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
       <div class="row"><button id="picAsk" class="primary" disabled>Ask me about it</button><button id="picStop" class="ghost" hidden>Stop</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
     </div>
@@ -330,8 +331,8 @@
         </div>
       </div>
       <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
-      <p class="muted small">Your typed answer isn't saved. Save keeps the questions and model answers.</p>
-      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button><button id="picMore" class="ghost" hidden>More questions about this picture</button><button id="picStop2" class="ghost" hidden>Stop</button><button id="picBack2" class="ghost" hidden>Back to my questions</button></div>
+      <p id="picMineNote" class="muted small">Your typed answers stay while you move between questions here. Save keeps the questions and model answers, not what you typed.</p>
+      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picPrev" class="ghost" hidden>Previous</button><button id="picNext" class="ghost">Next question</button><button id="picMore" class="ghost" hidden>More questions about this picture</button><button id="picStop2" class="ghost" hidden>Stop</button><button id="picBack2" class="ghost" hidden>Back to my questions</button></div>
       <p id="picCardState" class="muted small"></p>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
       <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>

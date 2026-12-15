@@ -25,18 +25,20 @@ function prepContext({ settings = {}, interview = null, max = MAX_CONTEXT } = {}
 
 const DIAGRAM_SYSTEM = [
   'You are a friendly engineer helping a student practice for a technical interview.',
-  'You get a picture (a schematic, PCB layout, block diagram, product drawing or a screenshot) and her own prep notes.',
+  'You get a picture (a schematic, PCB layout, block diagram, product drawing or a screenshot) and the student\'s own prep notes.',
   'Write 3 questions an interviewer might ask while pointing at this picture, such as what a part does, why it is there,',
   'or what happens if it is removed or changed. Point at real things you can see, and say where they are in the picture',
   '(for example "the capacitor next to the regulator, top left").',
-  'For each, write a model answer she could say out loud in 3 to 5 short sentences. Use her notes where they fit.',
-  'Never make up her experience: only mention her projects if her notes say so. If you are not sure what a part is, say so in the answer.',
+  'For each, write a model answer the student could say out loud in 3 to 5 short sentences. Use their notes where they fit.',
+  'Never make up the student\'s experience: only mention their projects if their notes say so. If you are not sure what a part is, say so in the answer.',
   'Reply with JSON only: {"questions":[{"q":"...","where":"...","answer":"..."}]}',
 ].join(' ');
 
-function diagramUser(context, note) {
-  return [note ? `What the picture is, in her words: ${String(note).slice(0, 400)}` : '',
-    context ? `Her prep notes:\n${context}` : 'She has no prep notes yet.'].filter(Boolean).join('\n\n');
+function diagramUser(context, note, asked = []) {
+  const had = (asked || []).map((x) => String(x || '').slice(0, 200)).filter(Boolean).slice(0, 30);
+  return [note ? `What the picture is, in the student's words: ${String(note).slice(0, 400)}` : '',
+    context ? `The student's prep notes:\n${context}` : 'The student has no prep notes yet.',
+    had.length ? `Already asked (ask about other parts of the picture, not these again):\n${had.map((x) => `- ${x}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
 }
 
 // The model's reply as a list of { q, where, answer }. Takes JSON, JSON inside a code block, or plain numbered text.

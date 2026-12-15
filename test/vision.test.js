@@ -202,3 +202,26 @@ test('the Screen help key works only during a call, so it never takes Ctrl+Alt+1
   triggers.setCallKeys(false);
   triggers.stop();
 });
+
+test('More questions tells the AI what was already asked, and saved picture questions sit next to their question', () => {
+  const u = vision.diagramUser('notes', '', ['What does U3 do?']);
+  assert.match(u, /Already asked/); assert.match(u, /U3/);
+  assert.doesNotMatch(vision.diagramUser('notes', ''), /Already asked/);
+  assert.doesNotMatch(vision.DIAGRAM_SYSTEM + vision.diagramUser('', 'x'), /\bher\b|\bshe\b/i);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-vision-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.addQuestions(iv.id, ['First question', 'Tell me about your board', 'Last question'], 'mine');
+  const q = ivs.get(iv.id).questions[1];
+  ivs.addPictureQuestions(iv.id, null, 'dddddddddddddddd.png', [{ q: 'What does R7 do?' }, { q: 'Why a 4-layer board?' }], q.id);
+  const texts = ivs.get(iv.id).questions.map((x) => x.text);
+  assert.deepEqual(texts.slice(1, 4), ['Tell me about your board', 'What does R7 do?', 'Why a 4-layer board?']);
+  assert.ok(ivs.get(iv.id).questions.slice(2, 4).every((x) => !x.parentId), 'their own questions, not follow-ups');
+  // Undo for Remove picture adds back the missing picture and keeps one added since.
+  ivs.addPicture(iv.id, q.id, 'eeeeeeeeeeeeeeee.png');
+  const old = ivs.snapshot(iv.id, new Set([q.id]));
+  ivs.removePicture(iv.id, q.id, 'eeeeeeeeeeeeeeee.png');
+  ivs.addPicture(iv.id, q.id, 'ffffffffffffffff.png');
+  ivs.restoreQuestions(iv.id, old);
+  assert.deepEqual(ivs.get(iv.id).questions[1].pictures.map((p) => p.file).sort(), ['eeeeeeeeeeeeeeee.png', 'ffffffffffffffff.png']);
+});

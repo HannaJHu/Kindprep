@@ -633,7 +633,8 @@ function nextMatch() {
 }
 
 async function askAnswer(source) {
-  if (ov && ov.panicHidden) ov.panic(); // asking for an answer brings back captions hidden by the Stop and hide key
+  // An answer she asked for brings back captions hidden by the Stop and hide key. Automatic ones don't.
+  if (ov && ov.panicHidden && !/^auto/.test(String(source || ''))) ov.panic();
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', clearMatch: true, text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
 
@@ -1163,19 +1164,17 @@ function setupIPC() {
   ipcMain.handle('iv:removePictureQuestions', (_e, ivId, file) => { const items = interviews.removePictureQuestions(ivId, file); return { ok: true, removed: items.length, items, state: ivState() }; });
   ipcMain.handle('iv:restoreQuestions', (_e, ivId, items) => { interviews.restoreQuestions(ivId, items); return ivState(); });
   // Check my setup: is the Screen help key free? Taken by another app means it won't work during the call.
+  // The Stop and hide key too: if another app (like Teams) has it, pressing it there does that app's thing.
+  const isFree = (k) => { try { if (globalShortcut.isRegistered(k)) return true; const ok = globalShortcut.register(k, () => {}); if (ok) globalShortcut.unregister(k); return ok; } catch { return false; } };
   ipcMain.handle('vision:keyFree', () => {
-    const k = settings.screenHelp && settings.screenAccelerator; if (!k) return { key: '' };
-    try {
-      if (globalShortcut.isRegistered(k)) return { key: k, free: true };
-      const ok = globalShortcut.register(k, () => {}); if (ok) globalShortcut.unregister(k);
-      return { key: k, free: ok };
-    } catch { return { key: k, free: false }; }
+    const k = settings.screenHelp && settings.screenAccelerator; const p = settings.panicAccelerator || '';
+    return { key: k || '', free: k ? isFree(k) : undefined, panic: p, panicFree: p ? isFree(p) : undefined };
   });
   // Can the AI look at pictures? any: for Diagram practice (Codex counts). fast: for Screen help (Codex is too slow).
   ipcMain.handle('vision:canSee', () => { const k = aiKeys(); const fast = Boolean(k.claude || k.gemini || k.openai); return { fast, any: fast || Boolean(k.codex) }; });
   ipcMain.handle('iv:removePicture', (_e, ivId, qId, file) => { interviews.removePicture(ivId, qId, file); return { ok: true, state: ivState() }; });
   // Questions from Diagram practice, saved to the interview with their picture and sample answers.
-  ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId) => {
+  ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId, afterId) => {
     try {
       if (!interviews.get(ivId)) { ivId = interviews.get(interviews.data.activeInterview) ? interviews.data.activeInterview : interviews.liveId(); parentId = null; }
       if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on My interviews first, then save these to it.' };
@@ -1183,7 +1182,8 @@ function setupIPC() {
       if (!file && goodImage(image)) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
       // As their own questions (not follow-ups), so they show on Practice like any other question.
       const before = new Set((interviews.get(ivId).questions || []).map((q) => q.id));
-      const n = interviews.addPictureQuestions(ivId, null, file, (questions || []).slice(0, 8));
+      // Only new ones are sent (ones already saved are left out on the page), up to 40 so a long list stays usable.
+      const n = interviews.addPictureQuestions(ivId, null, file, (questions || []).slice(0, 40), afterId && interviews.get(ivId).questions.some((q) => q.id === afterId) ? afterId : '');
       const ids = interviews.get(ivId).questions.filter((q) => !before.has(q.id)).map((q) => q.id);
       return { ok: true, added: n, ids, ivId, file, state: ivState() };
     } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
@@ -1210,7 +1210,8 @@ function setupIPC() {
     // The first look by itself follows the button's rule, so it never starts by watching Kindprep's own screen.
     if (from === 'auto') from = 'button';
     // The key takes the screen the mouse is on, unless that's Kindprep's own screen: then the other one, like the button.
-    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && screen.getDisplayMatching(panel.getBounds()).id === mouse.id) from = 'button';
+    const inPanel = (b, p) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && panel.isFocused() && inPanel(panel.getBounds(), screen.getCursorScreenPoint())) from = 'button'; // only when the mouse is on Kindprep itself
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1283,15 +1284,17 @@ function setupIPC() {
         // A big photo or a 4K schematic: made smaller (2400 pixels wide at most) instead of refused.
         const big = nativeImage.createFromPath(file);
         const small = big.isEmpty() ? null : big.getSize().width > 2400 ? big.resize({ width: 2400, quality: 'good' }) : big;
-        const buf = small && small.toJPEG(88);
+        // PNG first, so a schematic with a see-through background doesn't turn black. JPEG only if PNG is still too big.
+        let buf = small && small.toPNG(); if (buf && buf.length > vision.MAX_IMAGE) buf = small.toJPEG(88);
         if (!buf || buf.length > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
-        return { ok: true, name: path.basename(file), mime: 'image/jpeg', data: buf.toString('base64'), shrunk: true };
+        const png = buf[0] === 0x89 && buf[1] === 0x50;
+        return { ok: true, name: path.basename(file), mime: png ? 'image/png' : 'image/jpeg', data: buf.toString('base64'), shrunk: true };
       }
       return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
     } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
   });
   let diagramCtl = null;
-  ipcMain.handle('vision:diagram', async (_e, ivId, image, note) => {
+  ipcMain.handle('vision:diagram', async (_e, ivId, image, note, asked) => {
     if (image && image.file && vision.PICTURE_NAME.test(image.file) && !image.data) {
       try { image = { mime: vision.mimeOf(image.file), data: fs.readFileSync(path.join(picturesDir(), image.file)).toString('base64') }; } catch { return { ok: false, error: 'This picture is missing.' }; }
     }
@@ -1300,7 +1303,7 @@ function setupIPC() {
     const timer = setTimeout(() => ctl.abort(), 90000);
     try {
       const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId) });
-      const r = await lookAt(image, vision.DIAGRAM_SYSTEM, vision.diagramUser(context, note), 1600, { signal: ctl.signal });
+      const r = await lookAt(image, vision.DIAGRAM_SYSTEM, vision.diagramUser(context, note, Array.isArray(asked) ? asked : []), 1600, { signal: ctl.signal });
       if (ctl.stopped) return { ok: false, canceled: true };
       const questions = vision.parseDiagram(r.text);
       if (!questions.length) return { ok: false, error: 'The AI didn\'t give questions this time. Try again, or add a few words about what the picture is.' };
@@ -1315,7 +1318,7 @@ function setupIPC() {
   let typedQuestion = ''; // what's in the question box on Live call, so the key sends it too
   ipcMain.on('vision:setQuestion', (_e, q) => { typedQuestion = String(q || '').slice(0, 600); });
   async function screenGo(ivId, question, mode = 'answer', from = 'button') {
-    if (ov && ov.panicHidden && mode !== 'hold') ov.panic(); // the answer shows in the captions, so bring them back
+    if (ov && ov.panicHidden && mode !== 'hold' && from !== 'auto') ov.panic(); // an answer she asked for shows in the captions, so bring them back
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
     let ctl = null;

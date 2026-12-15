@@ -458,7 +458,7 @@
       }
       return gone.size;
     };
-    const madeFrom = (file) => picGone(file);
+    const counts = new Map(); const madeFrom = (file) => { if (!counts.has(file)) counts.set(file, picGone(file)); return counts.get(file); };
     const shown = set.questions.filter((q) => qFilter === 'all' || (qFilter === 'pics' ? hasPic(q) : qFilter === 'kept' ? isKept(q) : !isKept(q)));
     box.innerHTML = shown.length ? shown.map((q) => {
       const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
@@ -467,8 +467,8 @@
       const odds = oddsTags(q, set);
       return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove picture</button>`}${madeFrom(p.file) && firstWith(p.file) === q.id ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">Remove the ${plural(madeFrom(p.file), 'question')} made from it</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button>${(q.pictures || []).length ? '' : `<button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button>`}<button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="ghost small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove picture</button>`}${firstWith(p.file) === q.id && madeFrom(p.file) ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">Remove the ${plural(madeFrom(p.file), 'question')} made from it</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -743,7 +743,7 @@
   // What a file import brought in, in one or two plain sentences.
   function importNote(r, file, skipped, byAI = false, leftOut = 0, aiDropped = 0) {
     if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
-    const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
+    const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), r.followUps ? plural(r.followUps, 'follow-up') : ''].filter(Boolean);
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}.`;
     else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
@@ -770,7 +770,7 @@
   function setImportNote(text, pics) {
     const el = $('ivImportState'); el.textContent = text;
     if (!pics) return;
-    const b = document.createElement('button'); b.className = 'linkbtn small'; b.textContent = `Show the ${plural(pics, 'question')} with pictures`;
+    const b = document.createElement('button'); b.className = 'linkbtn small'; b.textContent = 'Show the questions with pictures';
     b.addEventListener('click', () => { qFilter = 'pics'; render(); const box = document.querySelector('.qfilter'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
     el.append(' ', b);
   }
@@ -973,7 +973,7 @@
     if (onList) window.RM.showTab('interviews'); else go('questions');
     if (ST) render(); $('ivCompany').focus(); window.refreshAttach && window.refreshAttach('posting');
   }
-  function cancelNew() { editing = false; $('ivCreate').textContent = 'Create interview'; placeForm(false); render(); }
+  function cancelNew() { window.picWaiting = false; editing = false; $('ivCreate').textContent = 'Create interview'; placeForm(false); render(); }
   $('ivCancel').addEventListener('click', cancelNew);
   document.querySelectorAll('#ivSubnav button').forEach((b) => b.addEventListener('click', () => sub(b.dataset.sub)));
   $('ivCreate').addEventListener('click', async () => {
@@ -987,6 +987,7 @@
     if (wasOnList) go('questions'); // open the interview you just made
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
+    if (!isEdit && window.picWaiting && window.Vision && window.Vision.interviewAdded) window.Vision.interviewAdded(st.activeInterview); // came from Save on Diagram practice
   });
   window.RM && window.rm.getSettings().then((s) => { $('ivPersona').value = s.practicePersona || ''; $('ivDrill').checked = Boolean(s.followUpDrill); });
   $('ivDrill').addEventListener('change', () => { window.rm.saveSettings({ followUpDrill: $('ivDrill').checked }); if (!$('ivDrill').checked) hideDrill(); });

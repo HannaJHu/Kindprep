@@ -311,12 +311,16 @@ class Interviews {
   }
   // Practice questions the AI made from a picture: each comes with the picture and a sample answer to check.
   // Under parentId when they came from a question's picture, otherwise as new questions.
-  addPictureQuestions(ivId, parentId, file, list) {
+  // afterId: put them (as their own questions) right after that question and its follow-ups, so they sit next to
+  // the question the picture came from instead of at the end of a long list.
+  addPictureQuestions(ivId, parentId, file, list, afterId = '') {
     const iv = this.get(ivId); if (!iv) return 0;
     const parent = parentId ? iv.questions.find((x) => x.id === parentId) : null;
     const have = new Set(iv.questions.map((q) => `${q.parentId || ''}\n${q.text.toLowerCase().trim()}`));
     let n = 0; let at = parent ? iv.questions.indexOf(parent) : -1;
     if (parent) while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === parent.id) at++;
+    let after = !parent && afterId ? iv.questions.findIndex((x) => x.id === afterId) : -1;
+    if (after >= 0) { const fam = this.family(ivId, afterId); while (after + 1 < iv.questions.length && fam.has(iv.questions[after + 1].id)) after++; }
     for (const item of list || []) {
       const text = String(item.q || '').trim(); const full = String(item.answer || '').trim();
       if (text.length < 6 || have.has(`${parent ? parent.id : ''}\n${text.toLowerCase()}`)) continue;
@@ -324,7 +328,7 @@ class Interviews {
         ...(item.where ? { notes: `Where to look: ${item.where}` } : {}),
         ...(full ? { draft: { cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: 'From the picture', at: new Date().toISOString() } } : {}) };
       if (!q.pictures) delete q.pictures;
-      if (parent) { q.parentId = parent.id; iv.questions.splice(++at, 0, q); } else iv.questions.push(q);
+      if (parent) { q.parentId = parent.id; iv.questions.splice(++at, 0, q); } else if (after >= 0) iv.questions.splice(++after, 0, q); else iv.questions.push(q);
       have.add(`${parent ? parent.id : ''}\n${text.toLowerCase()}`); n++;
     }
     this.save(); return n;
@@ -344,7 +348,11 @@ class Interviews {
       if (!q || !q.id) continue;
       const i = iv.questions.findIndex((x) => x.id === q.id);
       // Still there (Undo for Remove picture): only its pictures go back, so an answer kept since stays.
-      if (i >= 0) { if (q.pictures) iv.questions[i].pictures = q.pictures; continue; }
+      if (i >= 0) { // only the missing pictures go back, so one added since stays too
+        const cur = iv.questions[i]; const have = new Set((cur.pictures || []).map((p) => p.file));
+        const back = (q.pictures || []).filter((p) => !have.has(p.file)); if (back.length) cur.pictures = [...(cur.pictures || []), ...back];
+        continue;
+      }
       const j = after ? iv.questions.findIndex((x) => x.id === after) : -1;
       const pos = after === null ? 0 : j >= 0 ? j + 1 : Math.min(Math.max(0, Number(at) || 0), iv.questions.length);
       iv.questions.splice(pos, 0, q);

@@ -365,13 +365,23 @@ async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png'
   }
   if (keys.gemini) {
     try {
-      const url = geminiUrl(CATALOG.gemini.models[0], geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
-      const res = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }], generationConfig: { maxOutputTokens: maxTokens } }) });
+      const model = CATALOG.gemini.models[0];
+      const url = geminiUrl(model, geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
+      let res = null;
+      // Same as text answers: thinking low (or off), with room for it, so the reply isn't cut off or empty.
+      for (const thinking of geminiThinking(model)) {
+        const generationConfig = { maxOutputTokens: maxTokens + 2000 };
+        if (thinking) generationConfig.thinkingConfig = thinking;
+        res = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }], generationConfig }) });
+        if (res.status === 400 && thinking) { const body = await res.text(); if (/thinking/i.test(body)) continue; throw new Error(body.slice(0, 200)); }
+        break;
+      }
       await checkOk(res, 'Gemini');
       const j = await res.json();
       const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
       if (text) return { text, model: 'Gemini' };
+      errors.push(`Gemini: it sent back no text (${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || 'empty'}).`); // a real error, not "no key"
     } catch (e) { if (signal?.aborted) throw e; errors.push(`Gemini: ${e.message}`); }
   }
   if (keys.openai) {
