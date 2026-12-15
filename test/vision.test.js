@@ -217,6 +217,9 @@ test('More questions tells the AI what was already asked, and saved picture ques
   const texts = ivs.get(iv.id).questions.map((x) => x.text);
   assert.deepEqual(texts.slice(1, 4), ['Tell me about your board', 'What does R7 do?', 'Why a 4-layer board?']);
   assert.ok(ivs.get(iv.id).questions.slice(2, 4).every((x) => !x.parentId), 'their own questions, not follow-ups');
+  // A second Save about the same picture goes after the first one's questions, so the order stays.
+  ivs.addPictureQuestions(iv.id, null, 'dddddddddddddddd.png', [{ q: 'Where is the ground pour?' }], q.id);
+  assert.deepEqual(ivs.get(iv.id).questions.map((x) => x.text).slice(1, 6), ['Tell me about your board', 'What does R7 do?', 'Why a 4-layer board?', 'Where is the ground pour?', 'Last question']);
   // Undo for Remove picture adds back the missing picture and keeps one added since.
   ivs.addPicture(iv.id, q.id, 'eeeeeeeeeeeeeeee.png');
   const old = ivs.snapshot(iv.id, new Set([q.id]));
@@ -224,4 +227,13 @@ test('More questions tells the AI what was already asked, and saved picture ques
   ivs.addPicture(iv.id, q.id, 'ffffffffffffffff.png');
   ivs.restoreQuestions(iv.id, old);
   assert.deepEqual(ivs.get(iv.id).questions[1].pictures.map((p) => p.file).sort(), ['eeeeeeeeeeeeeeee.png', 'ffffffffffffffff.png']);
+});
+
+test('A used-up Gemini limit says so in plain words', () => {
+  // claude.js needs packages these tests don't install: stand-ins are enough for friendlyError.
+  const Module = require('module'); const load = Module._load;
+  Module._load = function (req, ...rest) { try { return load.call(this, req, ...rest); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || req.startsWith('.')) throw e; return function Stub() {}; } };
+  let friendlyError; try { ({ friendlyError } = require('../src/main/claude')); } finally { Module._load = load; }
+  assert.match(friendlyError(new Error('Gemini error 429: {"error":{"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota"}}')), /Gemini limit is used up/);
+  assert.match(friendlyError(new Error('Claude error 429: rate limited')), /busy right now/);
 });

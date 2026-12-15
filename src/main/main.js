@@ -1168,7 +1168,10 @@ function setupIPC() {
   const isFree = (k) => { try { if (globalShortcut.isRegistered(k)) return true; const ok = globalShortcut.register(k, () => {}); if (ok) globalShortcut.unregister(k); return ok; } catch { return false; } };
   ipcMain.handle('vision:keyFree', () => {
     const k = settings.screenHelp && settings.screenAccelerator; const p = settings.panicAccelerator || '';
-    return { key: k || '', free: k ? isFree(k) : undefined, panic: p, panicFree: p ? isFree(p) : undefined };
+    const held = p ? globalShortcut.isRegistered(p) : true;
+    const panicFree = p ? isFree(p) : undefined;
+    if (p && !held && panicFree) setupTriggers(); // it was taken before and is free now: give it the real Stop and hide handler
+    return { key: k || '', free: k ? isFree(k) : undefined, panic: p, panicFree };
   });
   // Can the AI look at pictures? any: for Diagram practice (Codex counts). fast: for Screen help (Codex is too slow).
   ipcMain.handle('vision:canSee', () => { const k = aiKeys(); const fast = Boolean(k.claude || k.gemini || k.openai); return { fast, any: fast || Boolean(k.codex) }; });
@@ -1192,7 +1195,7 @@ function setupIPC() {
     : e && (e.name === 'TimeoutError' || /timed? ?out|aborted/i.test(String(e.first || e.message || ''))) ? 'That took too long, so Kindprep stopped. Try again.'
     : `The AI couldn't look at the picture. ${claude.friendlyError(new Error((e && (e.first || e.message)) || ''))}`);
   const visionIv = (ivId) => interviews?.get(ivId) || interviews?.get(interviews?.liveId?.()) || interviews?.get(interviews?.data?.activeInterview) || null;
-  const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind,
+  const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind, geminiModels: (settings.liveModels && settings.liveModels.gemini) || [],
     bytes: Buffer.from(String(image && image.data || ''), 'base64'), mime: image && image.mime || 'image/png', system, prompt, maxTokens,
     signal: more.signal || AbortSignal.timeout(90000), fast: Boolean(more.fast), onText: more.onText || null })
     .then((r) => { if (r.usage) try { claude.track(r.usage.model, r.usage.u); } catch { /* the money tracker is best effort */ } return r; });
@@ -1211,7 +1214,7 @@ function setupIPC() {
     if (from === 'auto') from = 'button';
     // The key takes the screen the mouse is on, unless that's Kindprep's own screen: then the other one, like the button.
     const inPanel = (b, p) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && panel.isFocused() && inPanel(panel.getBounds(), screen.getCursorScreenPoint())) from = 'button'; // only when the mouse is on Kindprep itself
+    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && inPanel(panel.getBounds(), screen.getCursorScreenPoint())) from = 'button'; // only when the mouse is on Kindprep itself
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1280,12 +1283,12 @@ function setupIPC() {
       if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
       const file = r.filePaths[0]; const mime = vision.MIME[path.extname(file).toLowerCase()];
       if (!mime) return { ok: false, error: vision.notPicture(file) };
-      if (fs.statSync(file).size > vision.MAX_IMAGE) {
+      if (fs.statSync(file).size > 4 * 1024 * 1024) {
         // A big photo or a 4K schematic: made smaller (2400 pixels wide at most) instead of refused.
         const big = nativeImage.createFromPath(file);
         const small = big.isEmpty() ? null : big.getSize().width > 2400 ? big.resize({ width: 2400, quality: 'good' }) : big;
         // PNG first, so a schematic with a see-through background doesn't turn black. JPEG only if PNG is still too big.
-        let buf = small && small.toPNG(); if (buf && buf.length > vision.MAX_IMAGE) buf = small.toJPEG(88);
+        let buf = small && small.toPNG(); if (buf && buf.length > 4 * 1024 * 1024) buf = small.toJPEG(88); // Claude takes up to about 5 MB
         if (!buf || buf.length > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
         const png = buf[0] === 0x89 && buf[1] === 0x50;
         return { ok: true, name: path.basename(file), mime: png ? 'image/png' : 'image/jpeg', data: buf.toString('base64'), shrunk: true };

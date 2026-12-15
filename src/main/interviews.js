@@ -320,7 +320,12 @@ class Interviews {
     let n = 0; let at = parent ? iv.questions.indexOf(parent) : -1;
     if (parent) while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === parent.id) at++;
     let after = !parent && afterId ? iv.questions.findIndex((x) => x.id === afterId) : -1;
-    if (after >= 0) { const fam = this.family(ivId, afterId); while (after + 1 < iv.questions.length && fam.has(iv.questions[after + 1].id)) after++; }
+    if (after >= 0) {
+      const fam = this.family(ivId, afterId); while (after + 1 < iv.questions.length && fam.has(iv.questions[after + 1].id)) after++;
+      // A second Save goes after the first one's questions about the same picture (and their follow-ups), so the order stays.
+      const same = (q) => q && !q.parentId && q.source === 'picture' && (q.pictures || []).some((p) => p.file === file);
+      while (same(iv.questions[after + 1])) { const f2 = this.family(ivId, iv.questions[after + 1].id); after++; while (after + 1 < iv.questions.length && f2.has(iv.questions[after + 1].id)) after++; }
+    }
     for (const item of list || []) {
       const text = String(item.q || '').trim(); const full = String(item.answer || '').trim();
       if (text.length < 6 || have.has(`${parent ? parent.id : ''}\n${text.toLowerCase()}`)) continue;

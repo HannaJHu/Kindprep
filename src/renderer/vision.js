@@ -127,10 +127,11 @@
     $('picAddIv').hidden = Boolean(n);
   }
   function factsNote() { const S0 = (window.RM && window.RM.S) || {}; $('picFactsNote').hidden = Boolean(String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
-  $('picAddIv').addEventListener('click', () => { window.picWaiting = true; window.RM.showTab('interviews'); if (window.IV && window.IV.startNew) window.IV.startNew(); });
+  $('picAddIv').addEventListener('click', () => { window.picWaiting = Date.now(); window.RM.showTab('interviews'); if (window.IV && window.IV.startNew) window.IV.startNew(); });
   // After the new interview is made, back here with Save ready (interview.js calls this).
   function interviewAdded(id) {
-    if (!window.picWaiting) return; window.picWaiting = false;
+    const w = window.picWaiting; window.picWaiting = 0;
+    if (!w || Date.now() - w > 600000) return; // only right after Add an interview here (within 10 minutes)
     if (!D.list.some((x) => !x.own && !x.saved)) return;
     window.RM.showTab('diagram'); fillIv(id).then(() => { $('picSaveState').textContent = `Now click ${$('picSave').textContent}.`; $('picSave').focus(); });
   }
@@ -163,11 +164,11 @@
     D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false; D.own = null; hideSaved(); $('picSaveState').textContent = '';
     $('picTall').hidden = true; $('picImg').onload = () => { const im = $('picImg'); $('picTall').hidden = !(im.naturalHeight > im.naturalWidth * 1.8); };
     $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = !picKey(); askLabel();
-    $('picQCard').hidden = true; $('picSaveState').textContent = '';
+    $('picQCard').hidden = true; $('picSaveState').textContent = ''; D.wantNew = false; layout();
     $('picState').textContent = picKey() ? 'Now click Ask me about it.' : 'Add an AI key first (see the note above).';
   }
   function useData(data, mime) {
-    D.open++; D.file = ''; D.qId = ''; D.from = null; $('picBack2').hidden = true;
+    D.open++; D.file = ''; D.qId = ''; D.from = null; $('picBack').hidden = true;
     const u = blobUrl(data, mime); setPicture({ data, mime }, u); ownUrl = u;
     fillIv();
   }
@@ -177,12 +178,13 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const unsaved = () => D.list.some((x) => !x.own && !x.saved);
   function newPicture(data, mime) { confirmReplace(() => useData(data, mime)); }
+  const typed = () => D.list.filter((x) => String(x.mine || '').trim()).length;
   function confirmReplace(run) {
-    if (!unsaved()) { run(); return; }
+    if (!unsaved() && !typed()) { run(); return; }
     pending = run; $('picReplaceErr').textContent = '';
-    const n = D.list.filter((x) => !x.own && !x.saved).length;
-    $('picReplaceText').textContent = `Use the new picture? Your ${plural(n, 'question')} about this one aren't saved yet.`;
-    $('picReplaceSave').hidden = $('picSave').hidden || $('picSave').disabled;
+    const n = D.list.filter((x) => !x.own && !x.saved).length; const t = typed();
+    $('picReplaceText').textContent = `Use the new picture?${n ? ` Your ${plural(n, 'question')} about this one aren't saved yet.` : ''}${t ? ` Your ${plural(t, 'typed answer')} will go away.` : ''}`;
+    $('picReplaceSave').hidden = !n || $('picSave').hidden || $('picSave').disabled;
     $('picReplace').hidden = false; $('picReplaceNo').focus(); // the safe choice is the one Enter picks
   }
   function closeReplace() { pending = null; $('picReplace').hidden = true; }
@@ -236,7 +238,7 @@
   document.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   document.addEventListener('drop', (e) => {
     if (e.defaultPrevented || !e.dataTransfer?.files?.length) return; e.preventDefault();
-    warn('To practice with a picture, drop it on Diagram practice. To add one to a question, click Paste a picture or Add a picture on that question.');
+    warn('To practice with a picture, drop it on the Diagram practice page.');
   });
   // Paste a screenshot anywhere on the Diagrams page.
   document.addEventListener('paste', (e) => {
@@ -273,8 +275,8 @@
       if (!D.saved) { $('picSave').disabled = false; saveLabel(); }
       picSay(`${plural(fresh.length, 'new question')} ready below.`);
       askLabel();
-      showQ(); saveLabel();
-      $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('picQCard').hidden = false; showQ(); saveLabel();
+      $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; if (!failed) $('picCardState').textContent = ''; } }
   });
   $('picStop').addEventListener('click', () => { api.vision.diagramStop(); D.ask++; D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; picSay(`Stopped. Click ${$('picAsk').textContent} to try again.`); });
@@ -285,7 +287,17 @@
     if (window.IV && window.IV.showQuestion) window.IV.showQuestion(f.ivId, f.qId);
   }
   $('picMore').addEventListener('click', () => $('picAsk').click());
-  $('picBack2').addEventListener('click', backToQuestions);
+  // Back with new questions not saved: a nudge first (they stay here, but are easy to forget). A second click goes.
+  $('picBack2').addEventListener('click', () => {
+    if (unsaved() && !D.nudged && !$('picSave').hidden && !$('picSave').disabled) { D.nudged = true; $('picBackNote').textContent = 'Your new questions are not saved yet. Click Save at the bottom, or click Back again to leave them here for now.'; return; }
+    D.nudged = false; $('picBackNote').textContent = ''; backToQuestions();
+  });
+  // With a question open, the top card shows just the picture. This brings back the ways to pick another one.
+  function layout() {
+    const open = !$('picQCard').hidden && !D.wantNew;
+    $('picCard').classList.toggle('picopen', open); $('picOther').hidden = !open;
+  }
+  $('picOtherBtn').addEventListener('click', () => { D.wantNew = true; layout(); $('picPick').focus(); });
   function showQ() {
     const q = D.list[D.i]; if (!q) return;
     $('picCount').textContent = `Question ${D.i + 1} of ${D.list.length}`;
@@ -295,7 +307,8 @@
     $('picMine').value = q.mine || ''; $('picModel').hidden = true; $('picModel').textContent = ''; $('picHint').hidden = true;
     $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Back to question 1'; $('picNext').hidden = D.list.length < 2;
     $('picSave').hidden = !D.list.some((x) => !x.own); // the file's own question is already in the list
-    $('picBack2').hidden = !D.from; $('picBack2').textContent = D.from && D.from.strip ? 'Show its question in the list' : 'Back to my questions';
+    $('picBack').hidden = !D.from; $('picBack2').textContent = D.from && D.from.strip ? 'Show its question in the list' : 'Back to my questions'; D.nudged = false; $('picBackNote').textContent = '';
+    layout();
     $('picMore').hidden = !picKey(); // more questions are added after these, right here
     $('picPrev').hidden = D.i === 0;
     $('picMineNote').hidden = D.list.length < 2 && !D.list.some((x) => !x.own);
@@ -316,19 +329,22 @@
   $('picSave').addEventListener('click', () => saveNow());
   async function saveNow() {
     const ivId = $('picIv').value;
-    if (!D.list.length || D.saved || !ivId) return;
+    if (!D.list.length || D.saved || !ivId || D.saving) return;
     const toSave = D.list.filter((x) => !x.own && !x.saved); if (!toSave.length) { D.saved = true; return; }
-    $('picSave').disabled = true; $('picSaveState').textContent = 'Saving...';
-    const image = D.file ? { file: D.file } : D.image; const mine = D.open; const list = D.list;
-    const r = await api.vision.saveQuestions(ivId, image, toSave, null, D.from && D.from.ivId === ivId ? D.from.qId : '');
-    if (mine !== D.open || list !== D.list) { if (window.IV && window.IV.reload) window.IV.reload(); return; } // a new picture came in meanwhile; the save still counts
-    if (!r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = r.error; return; }
-    // A second save (after Ask new questions) adds to what Undo takes back, so Undo never leaves some behind.
+    $('picSave').disabled = true; $('picSaveState').textContent = 'Saving...'; D.saving = true;
+    const image = D.file ? { file: D.file } : D.image; const mine = D.open;
+    let r; try { r = await api.vision.saveQuestions(ivId, image, toSave, null, D.from && D.from.ivId === ivId ? D.from.qId : ''); } finally { D.saving = false; }
+    if (r && r.ok) toSave.forEach((x) => { x.saved = true; }); // saved even if More added new questions meanwhile
+    if (mine !== D.open) { if (window.IV && window.IV.reload) window.IV.reload(); return; } // a new picture came in meanwhile; the save still counts
+    if (!r || !r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = (r && r.error) || 'Could not save. Try again.'; return; }
+    // A second save (after More questions) adds to what Undo takes back, so Undo never leaves some behind.
     if (D.savedIv !== (r.ivId || ivId)) D.savedIds = [];
-    toSave.forEach((x) => { x.saved = true; });
-    D.saved = true; D.savedIds = [...D.savedIds, ...(r.ids || [])]; D.savedIv = r.ivId || ivId; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`;
+    D.savedIds = [...D.savedIds, ...(r.ids || [])]; D.savedIv = r.ivId || ivId;
     if (r.file) D.file = r.file; // a pasted picture now has a file, so the next save reuses it
-    $('picSaveState').textContent = r.added ? `Added ${plural(r.added, 'question')} to Interview questions, with this picture. To take them out later, click Remove the questions made from it under the picture.` : 'They were already there.';
+    D.saved = !unsaved();
+    if (D.saved) $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`; else { $('picSave').disabled = false; saveLabel(); }
+    $('picSaveState').textContent = (r.added ? `Added ${plural(r.added, 'question')} to Interview questions, with this picture. To take them out later, use the Remove link under the picture there.` : 'They were already there.')
+      + (D.saved ? '' : ' The newest questions are not saved yet.');
     $('picUndo').hidden = !D.savedIds.length; $('picShowSaved').hidden = !(r.ids || []).length;
     D.firstSaved = (r.ids || [])[0] || '';
     askLabel();
@@ -354,7 +370,13 @@
   // answer), it opens on that question first; Ask adds more questions about the picture. Without it, it asks right away.
   // from: 'strip' when picked from the row of saved pictures; otherwise the question it was opened from.
   function openPicture(args) {
-    if (unsaved()) { window.RM.showTab('diagram'); confirmReplace(() => openNow(args)); return; }
+    // The same picture is already open: just go there, on that question if it's in the list.
+    if (args && args.file && args.file === D.file && D.list.length) {
+      window.RM.showTab('diagram');
+      const k = args.own ? D.list.findIndex((x) => x.q === args.own.q) : -1; if (k >= 0) { D.i = k; showQ(); }
+      return;
+    }
+    if (unsaved() || typed()) { window.RM.showTab('diagram'); confirmReplace(() => openNow(args)); return; }
     openNow(args);
   }
   async function openNow({ file, ivId, qId, note, from = undefined, own = null }) {
@@ -372,7 +394,8 @@
       D.own = own; D.list = [own]; D.i = 0; $('picNote').value = '';
       askLabel();
       $('picState').textContent = 'This is your question from the list. Click More questions about this picture for new ones.';
-      showQ(); saveLabel(); $('picQCard').hidden = false; keyCheck(); $('picMine').focus();
+      $('picQCard').hidden = false; showQ(); saveLabel(); keyCheck();
+      $('picQCard').scrollIntoView({ block: 'start' }); $('picMine').focus({ preventScroll: true });
       return;
     }
     $('picNote').value = note ? String(note).slice(0, 300) : '';
@@ -395,8 +418,9 @@
     $('screenIntroBtn').textContent = $('screenGo').textContent;
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
-    $('screenKeyNote').innerHTML = (key ? `After you click Start call, press <kbd>${esc(key)}</kbd> from Teams or Zoom. It takes the screen your mouse is on (if your mouse is on Kindprep, the other screen).${hold ? ' Press once to capture, again to answer.' : ''} ` : '')
-      + `To stop an answer, click Stop${S.panicAccelerator ? ` or press <kbd>${esc(S.panicAccelerator)}</kbd>. That key also hides the captions. They come back when you press it again or ask for a new answer` : ''}.`;
+    $('screenKeyNote').innerHTML = (key ? `<span class="keyline">After you click Start call, press <kbd>${esc(key)}</kbd> from Teams or Zoom.${hold ? ' Press once to capture, again to answer.' : ''}</span>`
+      + '<span class="keyline">It takes the screen your mouse is on. With one screen, click into Zoom or Teams first, so Kindprep isn\'t in front.</span>' : '')
+      + `<span class="keyline">To stop an answer, click Stop${S.panicAccelerator ? ` or press <kbd>${esc(S.panicAccelerator)}</kbd>. That key also hides the captions until you press it again` : ''}.</span>`;
     $('screenAutoStop').hidden = !(on && S.screenAuto);
     $('screenWhen').textContent = S.screenAuto
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
@@ -421,7 +445,7 @@
     if ((busy && mode !== 'hold') || !keyCheck()) return;
     if (mode !== 'hold') { busy = true; $('screenGo').disabled = true; } // a double-click takes one screenshot, not two
     const r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
-    if (r && !r.ok) { busy = false; $('screenGo').disabled = !hasKey(); if (!r.canceled && r.error) $('screenState').textContent = r.error; }
+    if (r && !r.ok && !r.canceled) { busy = false; $('screenGo').disabled = !hasKey(); if (r.error) $('screenState').textContent = r.error; } // canceled: a newer capture or Stop handles the state
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
   $('screenNow').addEventListener('click', () => go('held'));

@@ -336,7 +336,7 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
 // Ask any AI you have a key for about one picture (Diagram practice, Screen help). Same order as readImage:
 // Claude, Gemini, ChatGPT, then Codex. Only runs when you click.
 // fast: Claude Haiku with no thinking (Screen help, where every second counts). onText streams Claude's words as they come.
-async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png', system, prompt, maxTokens = 1200, signal, fast = false, onText = null }) {
+async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes, mime = 'image/png', system, prompt, maxTokens = 1200, signal, fast = false, onText = null }) {
   const data = Buffer.from(bytes).toString('base64'); const errors = [];
   if (keys.claude) {
     let said = '';
@@ -365,17 +365,23 @@ async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png'
   }
   if (keys.gemini) {
     try {
-      const model = CATALOG.gemini.models[0];
-      const url = geminiUrl(model, geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
-      let res = null;
-      // Same as text answers: thinking low (or off), with room for it, so the reply isn't cut off or empty.
-      for (const thinking of geminiThinking(model)) {
-        const generationConfig = { maxOutputTokens: maxTokens + 2000 };
-        if (thinking) generationConfig.thinkingConfig = thinking;
-        res = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }], generationConfig }) });
-        if (res.status === 400 && thinking) { const body = await res.text(); if (/thinking/i.test(body)) continue; throw new Error(body.slice(0, 200)); }
-        break;
+      // The models your key can use (from Test my keys), flash ones first, then the built-in list. A retired one (404) is skipped.
+      const flashFirst = (l) => [...l.filter((m) => /flash/i.test(m)), ...l.filter((m) => !/flash/i.test(m))];
+      const tries = [...new Set([...flashFirst((geminiModels || []).filter((m) => typeof m === 'string' && /^gemini/i.test(m))), ...CATALOG.gemini.models])].slice(0, 4);
+      let res = null; let model = '';
+      for (const m of tries) {
+        model = m;
+        const url = geminiUrl(model, geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
+        // Same as text answers: thinking low (or off), with room for it, so the reply isn't cut off or empty.
+        for (const thinking of geminiThinking(model)) {
+          const generationConfig = { maxOutputTokens: maxTokens + 2000 };
+          if (thinking) generationConfig.thinkingConfig = thinking;
+          res = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }], generationConfig }) });
+          if (res.status === 400 && thinking) { const body = await res.text(); if (/thinking/i.test(body)) continue; throw new Error(body.slice(0, 200)); }
+          break;
+        }
+        if (res.status !== 404) break; // 404: this model is retired or not open to the key; try the next one
       }
       await checkOk(res, 'Gemini');
       const j = await res.json();
