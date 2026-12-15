@@ -329,7 +329,8 @@ class Interviews {
     }
     this.save(); return n;
   }
-  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId); return this.save(); }
+  // A question goes with its follow-ups, so none are left behind with no question to practice them under.
+  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId && q.parentId !== qId); return this.save(); }
 
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.
   saveDraft(ivId, qId, draft) {

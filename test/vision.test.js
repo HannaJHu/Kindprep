@@ -101,6 +101,10 @@ test('pictures on questions and questions made from a picture', () => {
   // Saved and loaded back the same.
   const again = new Interviews(dir);
   assert.equal(again.get(iv.id).questions.filter((x) => x.source === 'picture').length, 3);
+  // Remove question takes its follow-ups with it, so none are left with no question.
+  ivs.removeQuestion(iv.id, q.id);
+  assert.equal(ivs.get(iv.id).questions.filter((x) => x.id === q.id || x.parentId === q.id).length, 0);
+  assert.ok(ivs.get(iv.id).questions.some((x) => /connector/.test(x.text)), 'other questions stay');
 });
 
 test('screen help keeps the prep in the cached system part', () => {

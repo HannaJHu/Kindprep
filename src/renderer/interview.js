@@ -415,7 +415,7 @@
   }
   let qFilter = 'all'; // All / Need an answer / Kept / With pictures, above the question list
   let delAsk = ''; let delT = 0; // a Remove was clicked once: the next click within 4 seconds removes it
-  const armDel = (key, b) => { delAsk = key; b.textContent = 'Click again to remove'; clearTimeout(delT); delT = setTimeout(() => { delAsk = ''; document.querySelectorAll('[data-del],[data-picdel]').forEach((x) => { if (x.textContent === 'Click again to remove') x.textContent = x.dataset.del ? 'Remove question' : 'Remove picture'; }); }, 4000); };
+  const armDel = (key, b, label = 'Click again to remove') => { delAsk = key; b.textContent = label; clearTimeout(delT); delT = setTimeout(() => { delAsk = ''; document.querySelectorAll('[data-del],[data-picdel]').forEach((x) => { if (/^Click again/.test(x.textContent)) x.textContent = x.dataset.del ? 'Remove question' : 'Remove picture'; }); }, 4000); };
   function renderQuestions(set, box, setId) {
     const isKept = (q) => Boolean(q.answer?.approved);
     const hasPic = (q) => Boolean((q.pictures || []).length);
@@ -429,10 +429,10 @@
       return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : 'Practice'}</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">${delAsk === q.id ? 'Click again to remove' : 'Remove question'}</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">New questions about this picture</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">${delAsk === `${q.id}|${p.file}` ? 'Click again to remove' : 'Remove picture'}</button></figcaption></figure>`).join('')}</div>` : ''}
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Practice with this picture</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">${delAsk === `${q.id}|${p.file}` ? 'Click again to remove' : 'Remove picture'}</button></figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
-        ${q.notes ? `<details class="qnotes"><summary>Your notes from the file (not to say out loud)</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
+        ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : set.questions.length ? `<p class="muted qnone">${qFilter === 'kept' ? 'No kept answers yet.' : qFilter === 'pics' ? 'No questions with pictures yet.' : 'Every question has an answer you kept.'}</p>` : '';
@@ -451,7 +451,8 @@
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     // Remove question asks once: the first click changes the words to "Click again to remove".
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      if (delAsk !== b.dataset.del) { armDel(b.dataset.del, b); return; }
+      const kids = set.questions.filter((x) => x.parentId === b.dataset.del).length; // its follow-ups go with it
+      if (delAsk !== b.dataset.del) { armDel(b.dataset.del, b, kids ? `Click again to remove it and ${plural(kids, 'follow-up')}` : 'Click again to remove'); return; }
       delAsk = ''; clearTimeout(delT); render(await api.iv.removeQuestion(setId, b.dataset.del));
     }));
     // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
@@ -469,7 +470,9 @@
     box.querySelectorAll('[data-piczoom]').forEach((b) => b.addEventListener('click', () => window.Vision && window.Vision.zoomFile(b.dataset.piczoom)));
     box.querySelectorAll('[data-picprac]').forEach((b) => b.addEventListener('click', () => {
       const q = set.questions.find((x) => x.id === b.dataset.picprac);
-      if (window.Vision) window.Vision.openPicture({ file: b.dataset.file, ivId: setId, qId: q ? q.id : '', note: q ? q.text : '' });
+      // Opens on this question itself, with the file's answer as the model answer. More questions about the picture are one click away there.
+      const own = q ? { q: q.text, answer: (q.answer && q.answer.full) || (q.draft && q.draft.full) || '', own: true } : null;
+      if (window.Vision) window.Vision.openPicture({ file: b.dataset.file, ivId: setId, qId: q ? q.id : '', note: q ? q.text : '', own });
     }));
     if (window.Vision) box.querySelectorAll('img[data-pic]').forEach((img) => window.Vision.showPicture(img, img.dataset.pic));
     box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.edit] = true; render(); }));
@@ -691,8 +694,8 @@
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had a different answer you kept. The file's answer is next to it as a sample to compare.`;
-    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click New questions about this picture under a picture, or click With pictures above the list.`;
-    else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. If the PDF has diagrams drawn with lines (not pasted-in pictures), Kindprep can\'t read them. Use Paste a picture on that question.';
+    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click Practice with this picture under a picture, or click With pictures above the list.`;
+    else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. If the PDF has diagrams drawn with lines (not pasted-in pictures), Kindprep can\'t read them. Take a screenshot of each diagram, then click Paste a picture on its question.';
     if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so ${leftOut === 1 ? 'it was' : 'they were'} left out.`;
     if (byAI) m += ' The file had no numbered questions, so an AI split it, using only the file\'s own words. Check the list.';
     if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;
@@ -949,7 +952,11 @@
     showQuestion: async (ivId, qId) => {
       const st = await api.iv.state();
       if (ivId && st.interviews.some((x) => x.id === ivId) && st.activeInterview !== ivId) { try { await api.iv.setActive?.(ivId); } catch { /* stays on the open interview */ } }
-      qFilter = 'all'; render(await api.iv.state());
+      // Keeps the filter you picked, unless it would hide this question.
+      const st2 = await api.iv.state(); const iv2 = st2.interviews.find((x) => x.id === (ivId || st2.activeInterview)); const q2 = iv2 && iv2.questions.find((x) => x.id === qId);
+      const fits = q2 && (qFilter === 'all' || (qFilter === 'pics' ? (q2.pictures || []).length : qFilter === 'kept' ? q2.answer?.approved : !q2.answer?.approved));
+      if (!fits) qFilter = 'all';
+      render(st2);
       setTimeout(() => { const c = document.querySelector(`#ivQList [data-qcard="${CSS.escape(qId || '')}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flashcard'); setTimeout(() => c.classList.remove('flashcard'), 1600); } }, 60);
     },
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },

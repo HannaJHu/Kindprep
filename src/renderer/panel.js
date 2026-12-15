@@ -179,7 +179,8 @@ function showTab(name) {
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
   if ((sec === 'home' || sec === 'live') && S && S.addonBrief) renderBrief();
-  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
+  const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.group || name); // its own sidebar button if it has one
+  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).

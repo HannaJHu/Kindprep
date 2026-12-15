@@ -107,8 +107,8 @@ function setupTriggers() {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
     onNextMatch: () => nextMatch(),
-    // The Hide overlay key also stops Capture by itself, so one key ends all screen capture fast.
-    onPanic: () => { ov?.panic(); if (ov && ov.active && !ov.panicHidden) return; screenStop(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
+    // The Stop and hide key: every press stops a Screen help answer and Capture by itself. Only the captions toggle.
+    onPanic: () => { ov?.panic(); screenStop(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
     onScreen: () => screenKey(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -1099,7 +1099,8 @@ function setupIPC() {
       }).filter(Boolean);
       for (const q of parsed.questions) { q.pictures = files(q.pictures); for (const f of q.followUps || []) f.pictures = files(f.pictures); }
       const imported = interviews.importQA(ivId, parsed);
-      const leftOutPictures = Math.max(0, pics.length - saved.size); // pictures not next to any question (a cover logo, say)
+      // Pictures not next to any question (a cover logo, say). Not counted when an AI split the file, since it drops the picture marks.
+      const leftOutPictures = parsed.byAI ? 0 : Math.max(0, pics.length - [...saved.values()].filter(Boolean).length);
       return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI), leftOutPictures };
     } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
   });
@@ -1138,6 +1139,12 @@ function setupIPC() {
       return { ok: true, state: ivState() };
     } catch (e) { console.warn('Add picture failed', e); return { ok: false, error: 'Kindprep couldn\'t add that picture. Try another one.' }; }
   });
+  // Undo for Save on Diagram practice: takes back only the questions that Save just added.
+  ipcMain.handle('vision:unsaveQuestions', (_e, ivId, ids) => {
+    const iv = interviews.get(ivId); const drop = new Set((ids || []).map(String));
+    if (iv && drop.size) { iv.questions = iv.questions.filter((q) => !(drop.has(q.id) && q.source === 'picture')); interviews.save(); }
+    return { ok: true, state: ivState() };
+  });
   ipcMain.handle('iv:removePicture', (_e, ivId, qId, file) => { interviews.removePicture(ivId, qId, file); return { ok: true, state: ivState() }; });
   // Questions from Diagram practice, saved to the interview with their picture and sample answers.
   ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId) => {
@@ -1146,12 +1153,15 @@ function setupIPC() {
       if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on My interviews first, then save these to it.' };
       let file = image && image.file && vision.PICTURE_NAME.test(image.file) ? image.file : null;
       if (!file && goodImage(image)) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
-      const n = interviews.addPictureQuestions(ivId, parentId || null, file, (questions || []).slice(0, 8));
-      return { ok: true, added: n, state: ivState() };
+      // As their own questions (not follow-ups), so they show on Practice like any other question.
+      const before = new Set((interviews.get(ivId).questions || []).map((q) => q.id));
+      const n = interviews.addPictureQuestions(ivId, null, file, (questions || []).slice(0, 8));
+      const ids = interviews.get(ivId).questions.filter((q) => !before.has(q.id)).map((q) => q.id);
+      return { ok: true, added: n, ids, ivId, state: ivState() };
     } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
   });
   const visionError = (e) => (e && e.noKey ? e.message
-    : e && (e.name === 'TimeoutError' || /timed? ?out|aborted/i.test(String(e.first || e.message || ''))) ? 'That took over 90 seconds, so Kindprep stopped. Try again.'
+    : e && (e.name === 'TimeoutError' || /timed? ?out|aborted/i.test(String(e.first || e.message || ''))) ? 'That took too long, so Kindprep stopped. Try again.'
     : `The AI couldn't look at the picture. ${claude.friendlyError(new Error((e && (e.first || e.message)) || ''))}`);
   const visionIv = (ivId) => interviews?.get(ivId) || interviews?.get(interviews?.liveId?.()) || interviews?.get(interviews?.data?.activeInterview) || null;
   const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind,
@@ -1171,8 +1181,6 @@ function setupIPC() {
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
     if (mouse.id !== mine.id) return mouse;
-    // Kindprep beside the call on one screen: take this screen (Kindprep fades out for the screenshot).
-    if (panel.getBounds().width < 0.6 * mine.workArea.width) return mouse;
     return all.find((x) => x.id !== mine.id && x.id === screen.getPrimaryDisplay().id) || all.find((x) => x.id !== mine.id) || mouse;
   }
   let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
@@ -1230,19 +1238,25 @@ function setupIPC() {
       return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
     } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
   });
+  let diagramCtl = null;
   ipcMain.handle('vision:diagram', async (_e, ivId, image, note) => {
     if (image && image.file && vision.PICTURE_NAME.test(image.file) && !image.data) {
       try { image = { mime: vision.mimeOf(image.file), data: fs.readFileSync(path.join(picturesDir(), image.file)).toString('base64') }; } catch { return { ok: false, error: 'This picture is missing.' }; }
     }
     if (!goodImage(image)) return { ok: false, error: 'Pick a picture first (PNG, JPG, WEBP or GIF, up to 10 MB).' };
+    diagramCtl?.abort(); const ctl = new AbortController(); diagramCtl = ctl;
+    const timer = setTimeout(() => ctl.abort(), 90000);
     try {
       const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId) });
-      const r = await lookAt(image, vision.DIAGRAM_SYSTEM, vision.diagramUser(context, note), 1600);
+      const r = await lookAt(image, vision.DIAGRAM_SYSTEM, vision.diagramUser(context, note), 1600, { signal: ctl.signal });
+      if (ctl.stopped) return { ok: false, canceled: true };
       const questions = vision.parseDiagram(r.text);
       if (!questions.length) return { ok: false, error: 'The AI didn\'t give questions this time. Try again, or add a few words about what the picture is.' };
       return { ok: true, questions, model: r.model };
-    } catch (e) { return { ok: false, error: visionError(e) }; }
+    } catch (e) { return ctl.stopped ? { ok: false, canceled: true } : { ok: false, error: visionError(e) }; } finally { clearTimeout(timer); if (diagramCtl === ctl) diagramCtl = null; }
   });
+  // Stop on Diagram practice ends the AI request too, so it doesn't keep running (or cost money).
+  ipcMain.handle('vision:diagramStop', () => { if (diagramCtl) { diagramCtl.stopped = true; diagramCtl.abort(); } return { ok: true }; });
   // Screen help: one click captures the screen and answers (or only captures, if you picked that in Settings).
   // Words stream to Kindprep as they come; during a call they also show in the captions.
   let heldShot = null; let heldWaiting = false; let screenCtl = null;
