@@ -203,10 +203,16 @@ test('an ordinary paste stays one question per line', () => {
     'Round 1\n1. Why SpaceX?\n2. Biggest weakness\nRound 2\n1. Explain Ohm\'s law.',
     'Q: Why SpaceX?\nTell me about yourself.',
     'Why SpaceX?\nTell me about a time you failed.',
+    '## Behavioral\n1. Tell me about yourself\nWhy do you want to work at SpaceX and not Blue Origin or another company\n2. What is your biggest weakness\nDescribe a time you disagreed with a teammate and how you handled it',
+    '# My questions\n1. Tell me about yourself\n2. Why do you want this internship\nAlso ask them about the team culture and what a typical day looks like for interns\n3. Biggest weakness',
+    '## Behavioral\n1. Walk me through a project where you had to\nwork with a difficult teammate and what you did about it\n2. Why SpaceX?',
+    'Follow-up questions\n1. Tell me more about that project\nWhat was the hardest part of the project and how did you get through it\n2. How did you measure success on it',
+    '1. Tell me about a project you are proud of\na. Your role on the team and the main technical challenge you solved\nb. What you would do differently next time\n2. Why EE?\na. What got you into it\nb. Which classes you liked most',
+    '## Behavioral\n1. Tell me about a time you failed.\nA time you showed leadership on a team project.\nA time you had to learn something new very quickly.\n2. Why SpaceX?',
   ];
   for (const t of plain) assert.equal(pasteLooksLikeQA(t, parseQA(t)), false, t);
   assert.equal(pasteLooksLikeQA(SAMPLE, parseQA(SAMPLE)), true); // a real prep doc still brings its answers in
-  const md = '# My prep\n\nShort intro line.\n\n## 1. Why ASP?\n\nI like building test hardware that ships and helps real teams.\n\n## 2. Tell me about a project.\n\nI led the levitation board for HyperXite and brought it up on the bench.';
+  const md = '# My prep\n\nShort intro line.\n\n## 1. Why ASP?\n\nI like building test hardware that ships and helps real teams. ASP builds the test stands I want to learn from, and the team is small enough that I would own real parts of a project.\n\n## 2. Tell me about a project.\n\nI led the levitation board for HyperXite and brought it up on the bench. I picked the parts, laid out the four-layer board and tested each power rail before we ran the magnets.';
   assert.equal(pasteLooksLikeQA(md, parseQA(md)), true);
 });
 

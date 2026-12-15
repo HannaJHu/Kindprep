@@ -237,7 +237,7 @@ class Interviews {
     this.holdSave = true;
     // Looked up once, so a big file into a big interview stays quick.
     const tops = new Map(); const fus = new Map();
-    for (const x of iv.questions) { if (x.parentId) fus.set(`${x.parentId}\n${low(x.text)}`, x); else if (!tops.has(low(x.text))) tops.set(low(x.text), x); }
+    for (const x of iv.questions) { if (x.parentId) { const k = `${x.parentId}\n${low(x.text)}`; if (!fus.has(k)) fus.set(k, x); } else if (!tops.has(low(x.text))) tops.set(low(x.text), x); }
     try {
       for (const item of (parsed && parsed.questions) || []) {
         const text = String(item.text || '').trim(); if (text.length < 6) continue;

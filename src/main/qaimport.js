@@ -280,9 +280,14 @@ function pasteLooksLikeQA(text, parsed) {
     const first = String(q.answer).split(/\n\s*\n/)[0].trim();
     if (String(q.answer).trim().length < 40) return false;
     if (NUMBERED.test(first) || Q_PREFIX.test(first) || (/\?\s*$/.test(first) && first.length < 160)) return false;
+    if (/^[a-z]/.test(first)) return false; // the second line of a wrapped question
+    if (q.num && String(q.answer).split(/\n\s*\n/).some((p) => Number((p.trim().match(/^(\d{1,3})\s*[.)]\s/) || [])[1]) === q.num + 1)) return false; // the next question swallowed
   }
+  const listy = answered.filter((q) => { const f = String(q.answer).split(/\n\s*\n/)[0].trim(); return !/[.!"”')\]]$/.test(f) || (!/[.!?]\s+\S/.test(f) && f.length < 120 && (ASKS.test(f) || /^(?:a|an|the|your|my)\s/i.test(f))); });
+  if (listy.length * 2 > answered.length) return false; // most "answers" are list lines, not answers
+  if (answered.reduce((n, q) => n + String(q.answer).trim().length, 0) / answered.length < 120) return false; // real answers are a few sentences
   const lines = readLines(text);
-  const shaped = lines.some((l) => l.level) || lines.some((l) => A_PREFIX.test(l.text) || FOLLOW_MARK.test(l.text))
+  const shaped = lines.some((l) => l.level) || lines.some((l) => /^(?:a\s*:|(?:my |sample )?answer\b)/i.test(l.text) || FOLLOW_MARK.test(l.text))
     || qs.some((q) => (q.followUps || []).length);
   if (!shaped) return false;
   if (lines.some((l) => l.level)) return true; // a doc with headings may open with a short intro
