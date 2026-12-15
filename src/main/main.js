@@ -101,13 +101,14 @@ function setupLoopback() {
 
 let screenKey = () => {}; // set once the Screen help handlers are ready
 let updateSign = () => {}; // the always-on-top sign that says the screen is being captured
+let screenStop = () => {}; // stops a Screen help answer that is still coming
 function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
     onNextMatch: () => nextMatch(),
     // The Hide overlay key also stops Capture by itself, so one key ends all screen capture fast.
-    onPanic: () => { ov?.panic(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
+    onPanic: () => { ov?.panic(); if (ov && ov.active && !ov.panicHidden) return; screenStop(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
     onScreen: () => screenKey(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -1098,7 +1099,8 @@ function setupIPC() {
       }).filter(Boolean);
       for (const q of parsed.questions) { q.pictures = files(q.pictures); for (const f of q.followUps || []) f.pictures = files(f.pictures); }
       const imported = interviews.importQA(ivId, parsed);
-      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI) };
+      const leftOutPictures = Math.max(0, pics.length - saved.size); // pictures not next to any question (a cover logo, say)
+      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI), leftOutPictures };
     } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
   });
   // ---------- Diagram practice and Screen help (see vision.js) ----------
@@ -1148,7 +1150,9 @@ function setupIPC() {
       return { ok: true, added: n, state: ivState() };
     } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
   });
-  const visionError = (e) => (e && e.noKey ? e.message : `The AI couldn't look at the picture. ${claude.friendlyError(new Error((e && (e.first || e.message)) || ''))}`);
+  const visionError = (e) => (e && e.noKey ? e.message
+    : e && (e.name === 'TimeoutError' || /timed? ?out|aborted/i.test(String(e.first || e.message || ''))) ? 'That took over 90 seconds, so Kindprep stopped. Try again.'
+    : `The AI couldn't look at the picture. ${claude.friendlyError(new Error((e && (e.first || e.message)) || ''))}`);
   const visionIv = (ivId) => interviews?.get(ivId) || interviews?.get(interviews?.liveId?.()) || interviews?.get(interviews?.data?.activeInterview) || null;
   const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind,
     bytes: Buffer.from(String(image && image.data || ''), 'base64'), mime: image && image.mime || 'image/png', system, prompt, maxTokens,
@@ -1167,6 +1171,8 @@ function setupIPC() {
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
     if (mouse.id !== mine.id) return mouse;
+    // Kindprep beside the call on one screen: take this screen (Kindprep fades out for the screenshot).
+    if (panel.getBounds().width < 0.6 * mine.workArea.width) return mouse;
     return all.find((x) => x.id !== mine.id && x.id === screen.getPrimaryDisplay().id) || all.find((x) => x.id !== mine.id) || mouse;
   }
   let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
@@ -1193,7 +1199,7 @@ function setupIPC() {
   // time Capture by itself is running. It is a small always-on-top window at the top of the screen.
   let signWin = null; let flashUntil = 0; let flashTimer = null;
   function signText() {
-    if (settings.screenHelp && settings.screenAuto && call) return settings.panicAccelerator ? `Kindprep is checking your screen. Press ${settings.panicAccelerator} to stop.` : 'Kindprep is checking your screen. Turn off on Live call.';
+    if (settings.screenHelp && settings.screenAuto && call) return settings.panicAccelerator ? `Kindprep is checking your screen. Press ${settings.panicAccelerator} to stop.` : 'Kindprep is checking your screen. Turn it off on Live call in Kindprep.';
     if (Date.now() < flashUntil) return 'Kindprep took one screenshot';
     return '';
   }
@@ -1278,7 +1284,7 @@ function setupIPC() {
         const totalMs = Date.now() - t0; first = first || totalMs;
         if (!r.streamed) { tell({ state: 'text', text: r.text }); if (inCall) ov?.send('answer', { state: 'body', text: r.text }); }
         if (inCall) ov?.send('answer', { state: 'done', firstMs: first, totalMs, unchecked: [], partial: 'From a screenshot and your prep' });
-        tell({ state: 'done', model: r.model, firstMs: first, totalMs });
+        tell({ state: 'done', model: r.model, firstMs: first, totalMs, from, question: q });
         if (from === 'auto') lastLook = null; // a fresh start for the next check, so the answer itself doesn't count as a change
         return { ok: true, answer: r.text.trim(), model: r.model, firstMs: first, totalMs };
       } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; if (heldShot === shot) heldShot = null; } } // a newer Capture only screenshot stays
@@ -1291,7 +1297,8 @@ function setupIPC() {
     }
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
-  ipcMain.handle('vision:screenStop', () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } return { ok: true }; });
+  screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } };
+  ipcMain.handle('vision:screenStop', () => { screenStop(); return { ok: true }; });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.
   function showPanelQuietly() { if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }

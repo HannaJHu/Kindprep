@@ -158,7 +158,7 @@ const PAGES = {
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
   tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
-  diagram: { title: 'Practice', group: 'practice', tab: 'Diagrams' },
+  diagram: { title: 'Practice', group: 'practice', tab: 'Diagram practice' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },

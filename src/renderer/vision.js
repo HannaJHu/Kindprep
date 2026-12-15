@@ -32,24 +32,30 @@
 
   // A picture at full size, over the page. Click anywhere or press Escape to close.
   let zoomBox = null; let zoomFrom = null;
+  const HINT_FIT = 'Click the picture to make it bigger. Click outside it or press Escape to go back.';
+  const HINT_BIG = 'Scroll to look around. Click the picture to make it smaller. Click outside it or press Escape to go back.';
   function zoom(src) {
     if (!src) return;
     if (!zoomBox) {
       zoomBox = document.createElement('div'); zoomBox.className = 'piczoom'; zoomBox.hidden = true;
       zoomBox.setAttribute('role', 'dialog'); zoomBox.setAttribute('aria-modal', 'true'); zoomBox.setAttribute('aria-label', 'Full picture. Click or press Escape to close.');
-      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<div class="piczoomwrap"><img alt="The full picture"></div><p class="small">Click the picture to make it bigger. Click outside it or press Escape to go back.</p>';
+      zoomBox.tabIndex = -1; zoomBox.innerHTML = `<div class="piczoomwrap"><img alt="The full picture"></div><p class="small">${HINT_FIT}</p>`;
       // Click the picture: twice as big, and you can scroll around it. Click again: back to fit. Click outside: close.
       zoomBox.addEventListener('click', (e) => {
         const img = zoomBox.querySelector('img');
         if (e.target !== img) { closeZoom(); return; }
-        if (zoomBox.classList.contains('big')) { zoomBox.classList.remove('big'); img.style.width = ''; return; }
-        const w = img.clientWidth; zoomBox.classList.add('big'); img.style.width = `${Math.round(w * 2)}px`;
+        const hint = zoomBox.querySelector('p');
+        if (zoomBox.classList.contains('big')) { zoomBox.classList.remove('big'); img.style.width = ''; hint.textContent = HINT_FIT; return; }
+        const r = img.getBoundingClientRect(); const fx = (e.clientX - r.left) / r.width; const fy = (e.clientY - r.top) / r.height;
+        zoomBox.classList.add('big'); img.style.width = `${Math.round(r.width * 2)}px`; hint.textContent = HINT_BIG;
+        const wrap = zoomBox.querySelector('.piczoomwrap'); // keep the spot you clicked in the middle
+        wrap.scrollLeft = fx * img.offsetWidth - wrap.clientWidth / 2; wrap.scrollTop = fy * img.offsetHeight - wrap.clientHeight / 2;
       });
       // Escape closes it; Tab stays on it, so focus doesn't wander behind the dark cover.
       document.addEventListener('keydown', (e) => { if (!zoomBox || zoomBox.hidden) return; if (e.key === 'Escape') closeZoom(); else if (e.key === 'Tab') { e.preventDefault(); zoomBox.focus(); } });
       document.body.appendChild(zoomBox);
     }
-    zoomFrom = document.activeElement; zoomBox.classList.remove('big'); const img = zoomBox.querySelector('img'); img.style.width = ''; img.src = src; zoomBox.hidden = false; zoomBox.focus();
+    zoomFrom = document.activeElement; zoomBox.classList.remove('big'); zoomBox.querySelector('p').textContent = HINT_FIT; const img = zoomBox.querySelector('img'); img.style.width = ''; img.src = src; zoomBox.hidden = false; zoomBox.focus();
   }
   function closeZoom() { zoomBox.hidden = true; if (zoomFrom && zoomFrom.focus) zoomFrom.focus(); zoomFrom = null; }
   async function zoomFile(file) { const x = await loadFile(file); if (x) zoom(x.url); else warn('This picture is missing.'); }
@@ -57,7 +63,10 @@
   // Pictures need a Claude, Gemini or ChatGPT key. Say so before anything is clicked, not after a wait.
   function hasKey() { const R = window.RM || {}; const k = R.KEYS || {}; if (!Object.keys(k).length) return true; return Boolean(k.anthropic || k.gemini || k.openai); }
   document.addEventListener('click', (e) => { if (e.target.closest('[data-keysgo]')) { window.RM.showTab('settings'); if (window.setSection) window.setSection('keys'); } });
-  function keyCheck() { const ok = hasKey(); $('picKeyNote').hidden = ok; $('screenKeyMissing').hidden = ok || !S.screenHelp; if (!ok) { $('picAsk').disabled = true; $('screenGo').disabled = true; } else { $('picAsk').disabled = !D.image || D.busy; $('screenGo').disabled = busy; } return ok; }
+  function keyCheck() { const ok = hasKey(); screenFacts(); $('picKeyNote').hidden = ok; $('screenKeyMissing').hidden = ok || !S.screenHelp; if (!ok) { $('picAsk').disabled = true; $('screenGo').disabled = true; } else { $('picAsk').disabled = !D.image || D.busy; $('screenGo').disabled = busy; } return ok; }
+
+  // Screen help with no fact sheet and no interview picked gives general answers: say so.
+  function screenFacts() { const S0 = (window.RM && window.RM.S) || {}; const n = $('screenFactsNote'); if (n) n.hidden = !S.screenHelp || Boolean(liveNow() || String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
 
   // The interview picked on the Live call page (the one Screen help uses).
   const liveNow = () => (($('liveIv') && $('liveIv').value) || '').split('|')[0] || '';
@@ -90,6 +99,7 @@
   function factsNote() { const S0 = (window.RM && window.RM.S) || {}; $('picFactsNote').hidden = Boolean(String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
   $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); fillIv(); });
   $('picFactsGo').addEventListener('click', () => window.RM.showTab('facts'));
+  $('picPdfGo').addEventListener('click', () => window.RM.showTab('questions'));
   // The pictures already in this interview's questions (from a PDF or added by hand), to practice with in one click.
   function savedPics(iv) {
     const seen = new Set(); const pics = [];
@@ -97,8 +107,10 @@
     const box = $('picSaved');
     if (!pics.length) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = `<p class="small"><b>Or pick one from ${esc(ivName())}</b> <span class="muted">(${pics.length} ${pics.length === 1 ? 'picture' : 'pictures'})</span></p><div class="pracpicrow">${pics.slice(0, 60).map((p) => `<button class="qpicopen pracpick" data-savedpic="${esc(p.file)}" data-q="${esc(p.qId)}" title="${esc(p.text.slice(0, 120))}" aria-label="Practice with the picture for: ${esc(p.text.slice(0, 120))}"><img data-pic="${esc(p.file)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>`;
-    box.querySelectorAll('img[data-pic]').forEach((img) => showPicture(img, img.dataset.pic));
+    box.innerHTML = `<p class="small"><b>Or pick a picture from ${esc(ivName())} (${pics.length})</b> <span class="muted">Point at one to see its question.</span></p><div class="pracpicrow">${pics.slice(0, 60).map((p) => `<button class="qpicopen pracpick" data-savedpic="${esc(p.file)}" data-q="${esc(p.qId)}" title="${esc(p.text.slice(0, 120))}" aria-label="Practice with the picture for: ${esc(p.text.slice(0, 120))}"><img data-pic="${esc(p.file)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>`;
+    // Load each small picture only when it scrolls into view, so the page opens fast.
+    const seeIt = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) { seeIt.unobserve(x.target); showPicture(x.target, x.target.dataset.pic); } }), { root: box.querySelector('.pracpicrow') });
+    box.querySelectorAll('img[data-pic]').forEach((img) => seeIt.observe(img));
     box.querySelectorAll('[data-savedpic]').forEach((b) => b.addEventListener('click', () => {
       const p = pics.find((x) => x.file === b.dataset.savedpic && x.qId === b.dataset.q);
       openPicture({ file: b.dataset.savedpic, ivId: $('picIv').value, qId: b.dataset.q, note: p ? p.text : '', from: null });
@@ -107,14 +119,14 @@
 
   function setPicture(image, url) {
     if (ownUrl && ownUrl !== url) { URL.revokeObjectURL(ownUrl); ownUrl = ''; }
-    D.ask++; // an answer still on its way belongs to the old picture
+    D.ask++; D.busy = false; $('picStop').hidden = true; // an answer still on its way belongs to the old picture
     D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false;
     $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = !hasKey(); $('picAsk').textContent = 'Ask me about it';
     $('picQCard').hidden = true; $('picSaveState').textContent = '';
     $('picState').textContent = 'Now click Ask me about it.';
   }
   function useData(data, mime) {
-    D.file = ''; D.qId = ''; D.from = null; $('picBack').hidden = true;
+    D.file = ''; D.qId = ''; D.from = null; $('picBack').hidden = true; $('picBack2').hidden = true;
     const u = blobUrl(data, mime); setPicture({ data, mime }, u); ownUrl = u;
     fillIv();
   }
@@ -154,12 +166,14 @@
       $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !hasKey(); } }
   });
-  $('picStop').addEventListener('click', () => { D.ask++; D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image; $('picState').textContent = 'Stopped. Click Ask me about it to try again.'; });
-  $('picBackBtn').addEventListener('click', () => {
+  $('picStop').addEventListener('click', () => { D.ask++; D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !hasKey(); $('picState').textContent = 'Stopped. Click Ask me about it to try again.'; });
+  function backToQuestions() {
     const f = D.from; if (!f) return;
-    window.RM.showTab('interview'); if (window.IV && window.IV.sub) window.IV.sub('questions');
-    setTimeout(() => { const c = document.querySelector(`[data-qcard="${CSS.escape(f.qId)}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flashcard'); setTimeout(() => c.classList.remove('flashcard'), 1600); } }, 80);
-  });
+    window.RM.showTab('questions');
+    if (window.IV && window.IV.showQuestion) window.IV.showQuestion(f.ivId, f.qId);
+  }
+  $('picBackBtn').addEventListener('click', backToQuestions);
+  $('picBack2').addEventListener('click', backToQuestions);
   function showQ() {
     const q = D.list[D.i]; if (!q) return;
     $('picCount').textContent = `Question ${D.i + 1} of ${D.list.length}`;
@@ -188,7 +202,7 @@
     const image = D.file ? { file: D.file } : D.image;
     const r = await api.vision.saveQuestions(ivId, image, D.list, D.qId || null);
     if (!r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = r.error; return; }
-    D.saved = true; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`;
+    D.saved = true; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`; $('picBack2').hidden = !D.from;
     $('picSaveState').textContent = r.added ? `Added ${r.added} to Interview questions, with this picture.` : 'They were already there.';
     if (window.IV && window.IV.reload) window.IV.reload();
   });
@@ -200,7 +214,7 @@
     if (!x) { warn('This picture is missing.'); return; }
     setPicture({ data: x.data, mime: x.mime }, x.url);
     D.file = file; D.qId = qId || '';
-    if (from !== null) { D.from = { ivId, qId: qId || '' }; }
+    D.from = from === null ? null : { ivId, qId: qId || '' }; $('picBack2').hidden = true;
     $('picBack').hidden = !D.from;
     $('picNote').value = note ? String(note).slice(0, 300) : '';
     await fillIv(ivId);
@@ -221,10 +235,13 @@
     $('screenRule').hidden = !on || !S.screenHelpSeen; // the reminder stays as one short line
     const hold = S.screenMode === 'hold';
     $('screenGo').textContent = hold ? 'Capture screen' : 'Capture and answer question';
+    $('screenIntroBtn').textContent = $('screenGo').textContent;
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
     $('screenKeyNote').innerHTML = (key ? `During a Live call, press <kbd>${esc(key)}</kbd> from Zoom or Teams. It sends the question typed above too.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
-      + 'During a call the answer also shows in the captions.';
+      + 'During a call the answer also shows in the captions.'
+      + (S.panicAccelerator ? ` To stop the answer and hide the captions, press <kbd>${esc(S.panicAccelerator)}</kbd>.` : '');
+    $('screenAutoStop').hidden = !(on && S.screenAuto);
     $('screenWhen').textContent = S.screenAuto
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
       : `Not capturing now. Kindprep captures only when you click${key ? ` or press ${key}` : ''}.`;
@@ -234,6 +251,7 @@
   }
   $('screenHelpOn').addEventListener('change', () => {
     // Turning it on shows the reminder again, so it's there before each interview.
+    if (!$('screenHelpOn').checked) api.vision.screenStop(); // off means off: an answer on its way stops too
     window.RM.save($('screenHelpOn').checked ? { screenHelp: true, screenHelpSeen: false } : { screenHelp: false, screenAuto: false });
   });
   $('screenReminderOk').addEventListener('click', () => window.RM.save({ screenHelpSeen: true }));
@@ -246,12 +264,15 @@
   async function go(mode) {
     if ((busy && mode !== 'hold') || !keyCheck()) return;
     const r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
-    if (r && !r.ok && !r.canceled && r.error) { busy = false; $('screenGo').disabled = false; $('screenState').textContent = r.error; }
+    if (r && !r.ok && !r.canceled && r.error) { busy = false; $('screenGo').disabled = !hasKey(); $('screenState').textContent = r.error; }
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
   $('screenNow').addEventListener('click', () => go('held'));
   $('screenShotZoom').addEventListener('click', () => zoom(shotUrl));
   $('screenStop').addEventListener('click', () => api.vision.screenStop());
+  $('screenAutoStop').addEventListener('click', () => window.RM.save({ screenAuto: false }));
+  $('screenFactsGo').addEventListener('click', () => window.RM.showTab('facts'));
+  $('liveIv') && $('liveIv').addEventListener('change', screenFacts);
   let slowT = 0;
 
   // A short sign inside Kindprep after each capture (the sign over every app comes from the main process).
@@ -287,12 +308,13 @@
       answer += m.text; $('screenAnswer').textContent = answer; // each piece adds to the answer
       if (/^Still working/.test($('screenState').textContent)) $('screenState').textContent = 'Answering from your prep...';
     } else if (m.state === 'done') {
-      busy = false; $('screenGo').disabled = false; $('screenStop').hidden = true; clearTimeout(slowT);
+      busy = false; $('screenGo').disabled = !hasKey(); $('screenStop').hidden = true; clearTimeout(slowT);
       $('screenAnswer').setAttribute('aria-busy', 'false');
       $('screenState').textContent = `Answer ready below. Done in ${(m.totalMs / 1000).toFixed(1)} seconds.`;
-      $('screenQ').value = ''; api.vision.setQuestion(''); // the next screenshot starts with an empty question
+      // The next screenshot starts with an empty question, unless she typed a new one meanwhile (or it was an automatic answer).
+      if (m.from !== 'auto' && m.question === $('screenQ').value.trim()) { $('screenQ').value = ''; api.vision.setQuestion(''); }
     } else if (m.state === 'error') {
-      busy = false; $('screenGo').disabled = false; $('screenStop').hidden = true; clearTimeout(slowT); $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
+      busy = false; $('screenGo').disabled = !hasKey(); $('screenStop').hidden = true; clearTimeout(slowT); $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
     }
   });
 
