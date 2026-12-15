@@ -1,38 +1,75 @@
-// Pictures: practice with a diagram (Practice > Diagrams), and Screen help on the Live call page.
-// Screen help captures only when you click, press its key, or turn on Capture by itself in Settings.
+// Pictures: Diagram practice (Practice > Diagrams), and Screen help on the Live call page.
+// Screen help captures only when you click, press its key, or turn on Capture by itself in Settings (off by default).
 (function () {
   const $ = (id) => document.getElementById(id);
   const api = window.rm;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const warn = (m) => window.RM && window.RM.warn(m);
 
-  // Pictures are shown from Blob URLs (the page only allows self and blob: images).
-  const urls = new Map();
+  // Pictures are shown from Blob URLs (the page only allows self and blob: images). One read per file.
+  const files = new Map(); // file -> Promise of { url, data, mime } or null
   function blobUrl(data, mime) {
     const bin = atob(data); const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return URL.createObjectURL(new Blob([bytes], { type: mime }));
   }
-  async function fileUrl(file) {
-    if (urls.has(file)) return urls.get(file);
-    const r = await api.vision.picture(file);
-    if (!r || !r.ok) return '';
-    const u = blobUrl(r.data, r.mime); urls.set(file, u); return u;
+  function loadFile(file) {
+    if (!files.has(file)) {
+      const p = Promise.resolve().then(() => api.vision.picture(file))
+        .then((r) => (r && r.ok ? { url: blobUrl(r.data, r.mime), data: r.data, mime: r.mime } : null))
+        .catch(() => null)
+        .then((x) => { if (!x) files.delete(file); return x; }); // a missing picture can be tried again later
+      files.set(file, p);
+    }
+    return files.get(file);
   }
   async function showPicture(img, file) {
-    const u = await fileUrl(file);
-    if (u) img.src = u; else { img.alt = 'This picture is missing'; img.closest('figure')?.classList.add('missing'); }
+    const x = await loadFile(file);
+    if (x) img.src = x.url; else { img.alt = 'This picture is missing'; img.closest('figure')?.classList.add('missing'); }
   }
 
-  // ---------- Practice with a picture ----------
-  const D = { image: null, file: '', ivId: '', qId: '', list: [], i: 0, url: '', saved: false, busy: false };
-  function setPicture(image, url) {
-    if (D.url && ![...urls.values()].includes(D.url)) URL.revokeObjectURL(D.url);
-    D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false;
-    $('picImg').src = url; $('picBox').hidden = false; $('picAsk').disabled = false;
-    $('picQCard').hidden = true; $('picState').textContent = 'Now click Ask me about it.';
+  // The interview picked on the Live call page (the one Screen help uses).
+  const liveNow = () => (($('liveIv') && $('liveIv').value) || '').split('|')[0] || '';
+
+  // ---------- Diagram practice ----------
+  const D = { image: null, file: '', qId: '', list: [], i: 0, url: '', saved: false, ask: 0 };
+  let ownUrl = ''; // Blob URL made for a picked or pasted picture. Saved pictures keep theirs in the cache.
+
+  // Which interview's prep to use, and where Save puts the questions.
+  async function fillIv(prefer) {
+    let st = null; try { st = await api.iv.state(); } catch { return; }
+    const list = (st && st.interviews) || [];
+    const want = prefer || $('picIv').value || liveNow() || st.activeInterview || '';
+    const stage = (x) => (st.stages && st.stages[x.stage]) || '';
+    $('picIv').innerHTML = list.length
+      ? list.map((x) => `<option value="${esc(x.id)}">${esc(x.company)}${stage(x) ? ` · ${esc(stage(x))}` : ''}</option>`).join('')
+      : '<option value="">No interview yet (uses your fact sheet)</option>';
+    if (list.some((x) => x.id === want)) $('picIv').value = want;
+    saveLabel();
   }
-  function useData(data, mime) { D.file = ''; D.qId = ''; setPicture({ data, mime }, blobUrl(data, mime)); }
+  const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent.split(' · ')[0] : ''; };
+  function saveLabel() {
+    if (D.saved) return;
+    const n = ivName();
+    $('picSave').textContent = n ? `Save these questions to ${n}` : 'Save these questions to my interview';
+    $('picSave').disabled = !n;
+    $('picSave').title = n ? '' : 'Add an interview on My interviews first.';
+  }
+  $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); });
+
+  function setPicture(image, url) {
+    if (ownUrl && ownUrl !== url) { URL.revokeObjectURL(ownUrl); ownUrl = ''; }
+    D.ask++; // an answer still on its way belongs to the old picture
+    D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false;
+    $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = false;
+    $('picQCard').hidden = true; $('picSaveState').textContent = '';
+    $('picState').textContent = 'Now click Ask me about it.';
+  }
+  function useData(data, mime) {
+    D.file = ''; D.qId = '';
+    const u = blobUrl(data, mime); setPicture({ data, mime }, u); ownUrl = u;
+    fillIv();
+  }
 
   $('picPick').addEventListener('click', async () => {
     const r = await api.vision.pickImage();
@@ -40,7 +77,7 @@
     if (!r.ok) { $('picState').textContent = r.error; return; }
     useData(r.data, r.mime);
   });
-  // Paste a screenshot anywhere on the Diagrams page (not into a text box).
+  // Paste a screenshot anywhere on the Diagrams page.
   document.addEventListener('paste', (e) => {
     if (!$('tab-diagram').classList.contains('on')) return;
     const item = [...(e.clipboardData?.items || [])].find((x) => x.kind === 'file' && /^image\/(png|jpeg|webp|gif)$/.test(x.type));
@@ -54,16 +91,18 @@
   });
 
   $('picAsk').addEventListener('click', async () => {
-    if (!D.image || D.busy) return;
-    D.busy = true; $('picAsk').disabled = true; $('picState').textContent = 'Looking at the picture. This takes a few seconds.';
+    if (!D.image) return;
+    const mine = ++D.ask;
+    $('picAsk').disabled = true; $('picState').textContent = 'Looking at the picture. This takes a few seconds.';
     try {
-      const r = await api.vision.diagram(D.ivId || ivNow(), D.image, $('picNote').value.trim());
+      const r = await api.vision.diagram($('picIv').value, D.image, $('picNote').value.trim());
+      if (mine !== D.ask) return; // a new picture was picked meanwhile
       if (!r.ok) { $('picState').textContent = r.error; return; }
       D.list = r.questions; D.i = 0; D.saved = false;
-      $('picState').textContent = `${r.questions.length} questions ready.`;
-      showQ();
+      $('picState').textContent = `${r.questions.length} questions ready below.`;
+      saveLabel(); showQ();
       $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } finally { D.busy = false; $('picAsk').disabled = !D.image; }
+    } finally { if (mine === D.ask) $('picAsk').disabled = !D.image; }
   });
   function showQ() {
     const q = D.list[D.i]; if (!q) return;
@@ -71,94 +110,89 @@
     $('picQ').textContent = q.q;
     $('picWhere').textContent = q.where ? `Look at ${q.where}` : '';
     $('picWhere').hidden = !q.where;
-    delete $('picShow').dataset.nudged;
-    $('picMine').value = ''; $('picModel').hidden = true; $('picModel').textContent = '';
-    $('picShow').textContent = 'Show the model answer';
+    $('picMine').value = ''; $('picModel').hidden = true; $('picModel').textContent = ''; $('picHint').hidden = true;
     $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Start over';
     $('picSave').hidden = false;
-    $('picSave').disabled = D.saved;
-    $('picSave').textContent = D.saved ? 'Saved to my interview' : 'Save these questions to my interview';
   }
+  $('picQThumbBtn').addEventListener('click', () => $('picBox').scrollIntoView({ behavior: 'smooth', block: 'center' }));
   $('picShow').addEventListener('click', () => {
     const q = D.list[D.i]; if (!q) return;
-    if (!$('picMine').value.trim() && $('picShow').dataset.nudged !== String(D.i)) {
-      $('picShow').dataset.nudged = String(D.i);
-      $('picShow').textContent = 'Show it anyway';
-      $('picMine').focus(); return;
-    }
-    $('picModel').textContent = q.answer || 'No model answer this time.';
+    // First click with nothing typed: a nudge. Second click shows it anyway.
+    if (!$('picMine').value.trim() && $('picHint').hidden) { $('picHint').hidden = false; $('picMine').focus(); return; }
+    $('picHint').hidden = true;
+    $('picModel').textContent = q.answer || 'The AI gave no model answer for this one. Try the next question.';
     $('picModel').hidden = false;
   });
   $('picNext').addEventListener('click', () => { D.i = D.i + 1 < D.list.length ? D.i + 1 : 0; showQ(); $('picMine').focus(); });
   $('picSave').addEventListener('click', async () => {
-    if (!D.list.length || D.saved) return;
+    const ivId = $('picIv').value;
+    if (!D.list.length || D.saved || !ivId) return;
     $('picSave').disabled = true; $('picSaveState').textContent = 'Saving';
     const image = D.file ? { file: D.file } : D.image;
-    const r = await api.vision.saveQuestions(D.ivId || ivNow(), image, D.list, D.qId || null);
+    const r = await api.vision.saveQuestions(ivId, image, D.list, D.qId || null);
     if (!r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = r.error; return; }
-    D.saved = true; $('picSave').textContent = 'Saved to my interview';
-    $('picSaveState').textContent = r.added ? `Added ${r.added} to Questions and answers.` : 'They were already there.';
+    D.saved = true; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`;
+    $('picSaveState').textContent = r.added ? `Added ${r.added} to Interview questions, with this picture.` : 'They were already there.';
     if (window.IV && window.IV.reload) window.IV.reload();
   });
 
-  // Opened from a question's picture on the Questions and answers page.
+  // Opened from a question's picture on the Interview questions page: new questions about that picture.
   async function openPicture({ file, ivId, qId, note }) {
-    const u = await fileUrl(file);
-    if (!u) { warn('This picture is missing.'); return; }
-    const r = await api.vision.picture(file);
-    D.file = file; D.ivId = ivId || ''; D.qId = qId || '';
-    setPicture({ data: r.data, mime: r.mime }, u);
+    const x = await loadFile(file);
+    if (!x) { warn('This picture is missing.'); return; }
+    setPicture({ data: x.data, mime: x.mime }, x.url);
+    D.file = file; D.qId = qId || '';
     $('picNote').value = note ? String(note).slice(0, 300) : '';
+    await fillIv(ivId);
     window.RM.showTab('diagram');
     $('picAsk').click();
   }
-
-  // The interview Kindprep would use now: the call's, else the one picked on Live call, else the current one.
-  function ivNow() {
-    const v = ($('liveIv') && $('liveIv').value) || '';
-    return v.split('|')[0] || '';
-  }
+  fillIv();
 
   // ---------- Screen help ----------
-  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let lastAuto = 0; let held = false;
+  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let held = false;
   function settings(s) {
     S = s || {};
     const on = Boolean(S.screenHelp);
     $('screenHelpOn').checked = on;
+    $('screenHelpOnText').textContent = on ? 'Screen help is on' : 'Screen help is off';
     $('screenTools').hidden = !on; $('screenOffNote').hidden = on;
     $('screenReminder').hidden = !on || Boolean(S.screenHelpSeen);
     const hold = S.screenMode === 'hold';
     $('screenGo').textContent = hold ? 'Capture screen' : 'Capture and answer question';
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
-    $('screenKeyNote').textContent = (key ? `From any app, press ${key}. ` : '') + 'During a call the answer also shows in the captions.';
-    sign();
+    $('screenKeyNote').innerHTML = (key ? `Shortcut <kbd>${esc(key)}</kbd> works in Zoom and Teams too.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
+      + 'During a call the answer also shows in the captions.';
+    $('screenWhen').textContent = S.screenAuto
+      ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
+      : `Not capturing now. Kindprep captures only when you click${key ? ` or press ${key}` : ''}.`;
+    $('screenAuto').disabled = !on;
     autoLoop();
   }
   $('screenHelpOn').addEventListener('change', () => {
-    const on = $('screenHelpOn').checked;
-    window.RM.save(on ? { screenHelp: true } : { screenHelp: false, screenAuto: false });
+    window.RM.save($('screenHelpOn').checked ? { screenHelp: true } : { screenHelp: false, screenAuto: false });
   });
   $('screenReminderOk').addEventListener('click', () => window.RM.save({ screenHelpSeen: true }));
+  $('screenReminderOff').addEventListener('click', () => window.RM.save({ screenHelp: false, screenAuto: false }));
   $('screenMore').addEventListener('click', () => { window.RM.showTab('settings'); if (window.setSection) window.setSection('trigger'); setTimeout(() => $('screenSettings')?.scrollIntoView({ block: 'start' }), 60); });
   $('screenQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(held && S.screenMode === 'hold' ? 'screenNow' : 'screenGo').click(); } });
 
   async function go(mode) {
     if (busy && mode !== 'hold') return;
-    const r = await api.vision.screenGo(ivNow(), $('screenQ').value.trim(), mode);
-    if (r && !r.ok && !r.canceled && r.error) $('screenState').textContent = r.error;
+    const r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
+    if (r && !r.ok && !r.canceled && r.error) { busy = false; $('screenGo').disabled = false; $('screenState').textContent = r.error; }
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
   $('screenNow').addEventListener('click', () => go('held'));
 
-  // The red sign at the top: shows while a capture is happening, and the whole time Capture by itself is on.
-  let capturing = 0;
-  function sign() {
-    const auto = Boolean(S.screenHelp && S.screenAuto);
-    $('captureSign').hidden = !(auto || capturing);
-    $('captureSignText').textContent = auto ? 'Screen capture by itself is on' : 'Capturing the screen';
+  // A short sign inside Kindprep after each capture (the sign over every app comes from the main process).
+  let flashT = 0;
+  function flash() {
+    clearTimeout(flashT);
+    $('captureSignText').textContent = 'Kindprep took one screenshot'; $('captureSign').hidden = false;
+    flashT = setTimeout(() => { $('captureSign').hidden = true; }, 1500);
   }
-  function flash() { clearTimeout(capturing); capturing = setTimeout(() => { capturing = 0; sign(); }, 1500); sign(); }
 
   api.onScreenHelp((m) => {
     if (!m) return;
@@ -167,40 +201,37 @@
       if (shotUrl) URL.revokeObjectURL(shotUrl);
       shotUrl = blobUrl(m.image.data, m.image.mime); $('screenShot').src = shotUrl;
       $('screenOut').hidden = false;
-      held = Boolean(m.held);
-      if (held) {
+      if (m.held) {
+        held = true;
         $('screenAnswer').textContent = '';
-        $('screenState').textContent = 'Captured. Type their question if you like, then click Answer now.';
+        $('screenState').textContent = 'Screenshot saved. Type their question if you like, then click Answer now.';
         $('screenNow').hidden = false;
       }
-      if (m.from === 'auto') lastAuto = Date.now();
     } else if (m.state === 'start') {
       busy = true; answer = ''; held = false; $('screenNow').hidden = true;
       $('screenAnswer').textContent = ''; $('screenOut').hidden = false;
       $('screenState').textContent = 'Answering';
       $('screenGo').disabled = true;
     } else if (m.state === 'text') {
-      answer = m.text; $('screenAnswer').textContent = answer;
+      answer += m.text; $('screenAnswer').textContent = answer; // each piece adds to the answer
     } else if (m.state === 'done') {
       busy = false; $('screenGo').disabled = false;
-      const first = m.firstMs ? ` First words in ${(m.firstMs / 1000).toFixed(1)} s.` : '';
+      const first = m.firstMs && m.firstMs < m.totalMs ? ` First words in ${(m.firstMs / 1000).toFixed(1)} s.` : '';
       $('screenState').textContent = `Answered in ${(m.totalMs / 1000).toFixed(1)} s.${first}`;
     } else if (m.state === 'error') {
       busy = false; $('screenGo').disabled = false; $('screenState').textContent = m.error;
     }
   });
 
-  // Capture by itself: every 10 seconds a tiny look at the screen. A new answer only when the screen changed,
-  // at most every 20 seconds, and never while one is on the way.
+  // Capture by itself: every 10 seconds a tiny look at the screen, only during a call (the main process checks).
+  // A new answer only when the screen changed, never while one is on the way.
   function autoLoop() {
-    const want = Boolean(S.screenHelp && S.screenAuto);
-    if (!want) { clearInterval(autoTimer); autoTimer = 0; return; }
+    if (!(S.screenHelp && S.screenAuto)) { clearInterval(autoTimer); autoTimer = 0; return; }
     if (autoTimer) return;
-    api.vision.screenChanged(true);
     autoTimer = setInterval(async () => {
-      if (busy || Date.now() - lastAuto < 20000) return;
+      if (busy) return;
       const r = await api.vision.screenChanged(false);
-      if (r && r.ok && r.changed && !busy) { lastAuto = Date.now(); api.vision.screenAuto(ivNow()); }
+      if (r && r.ok && r.changed && !busy) api.vision.screenAuto(liveNow());
     }, 10000);
   }
 

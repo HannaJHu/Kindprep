@@ -1446,7 +1446,7 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 .shotthumb { width: 160px; max-width: 35%; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .screenanswer { flex: 1; font-size: 16px; line-height: 1.5; white-space: pre-wrap; }
 .diagpic { margin: 10px 0; text-align: center; }
-.diagpic img { max-width: 100%; max-height: 340px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.diagpic img { max-width: 100%; max-height: 260px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .diagq { font-size: 17px; font-weight: 600; margin: 4px 0; }
 .diagmodel { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--accent-soft); white-space: pre-wrap; line-height: 1.5; }
 
@@ -1460,3 +1460,14 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 .qpic figcaption { display: flex; gap: 10px; font-size: 12px; }
 .qpic.missing .qpicopen img { height: 40px; }
 .picsave { margin-top: 10px; }
+
+/* Diagram practice: small picture next to the question, so you don't scroll back up */
+.picqrow { display: flex; gap: 12px; align-items: flex-start; }
+.picqrow > div { flex: 1; min-width: 0; }
+.picqthumb { flex: none; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); cursor: zoom-in; }
+.picqthumb img { display: block; width: 96px; height: 72px; object-fit: contain; }
+/* Pictures under a question on the Practice page */
+.pracpics { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.pracpics img { max-width: 100%; max-height: 220px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+/* Screen help shortcut shown as a key */
+.screenkey kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--card); font: inherit; font-weight: 600; color: var(--text); }

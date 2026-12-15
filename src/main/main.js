@@ -99,6 +99,7 @@ function setupLoopback() {
 }
 
 let screenKey = () => {}; // set once the Screen help handlers are ready
+let updateSign = () => {}; // the always-on-top sign that says the screen is being captured
 function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
@@ -175,12 +176,13 @@ function startCall() {
   const keyNotes = []; triggers.setCallKeys(true, keyNotes); // Next match key, during calls only
   const keyWarn = keyNotes.length ? `The Next match key could not be set (${keyNotes[0]}). Use the Next match button, or pick another key in Settings.` : '';
   sw.done({ engine });
+  updateSign();
   return { ok: true, warning: [warning, keyWarn].filter(Boolean).join(' ') };
 }
 
 async function stopCall() {
   if (!call) return;
-  const ended = call; call = null;
+  const ended = call; call = null; updateSign();
   // The call's interview, as it was at the end (she can switch it during the call). Cleared now: nothing lingers.
   const pick = interviews ? interviews.endCall() : null;
   ov?.endCall(); // call over: captions and button go away
@@ -874,7 +876,7 @@ function setupIPC() {
   ipcMain.handle('settings:save', (_e, patch) => {
     const was = settings;
     settings = store.saveSettings(patch);
-    applyShareHiding(); setupTriggers();
+    applyShareHiding(); setupTriggers(); updateSign();
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
     if ('myWords' in patch) interviews?.setWords(settings.myWords);
     if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
@@ -1076,7 +1078,7 @@ function setupIPC() {
         if (ext === '.pdf') { const r2 = await pdfParagraphText(buf, { pictures: true }); text = r2.text; pics = r2.pictures; }
         else text = (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, '');
       } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
-      if (!text.trim()) return { ok: false, error: ext === '.pdf'
+      if (!text.replace(/^@@picture-\d+@@$/gm, '').trim()) return { ok: false, error: ext === '.pdf'
         ? `${name} has no text to read, only pictures of pages (a scanned PDF). If you have the Word or Google Doc, save it as a PDF again from there, or paste the text in the box.`
         : `${name} is empty.` };
       let parsed = parseQA(text);
@@ -1115,7 +1117,11 @@ function setupIPC() {
       if (!interviews.get(ivId)) return { ok: false, error: 'Pick an interview first.' };
       let buf; let mime;
       if (image && image.data) { buf = Buffer.from(String(image.data), 'base64'); mime = image.mime; }
-      else {
+      else if (image && image.clipboard) {
+        const img = clipboard.readImage();
+        if (img.isEmpty()) return { ok: false, error: 'No picture to paste. Copy a screenshot first (Windows key + Shift + S), then click Paste a picture.' };
+        buf = img.toPNG(); mime = 'image/png';
+      } else {
         const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture for this question', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
         if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
         const file = r.filePaths[0]; mime = vision.MIME[path.extname(file).toLowerCase()];
@@ -1135,7 +1141,7 @@ function setupIPC() {
       if (!interviews.get(ivId)) { ivId = interviews.get(interviews.data.activeInterview) ? interviews.data.activeInterview : interviews.liveId(); parentId = null; }
       if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on the Interview page first, then save these to it.' };
       let file = image && image.file && vision.PICTURE_NAME.test(image.file) ? image.file : null;
-      if (!file && image && image.data) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
+      if (!file && goodImage(image)) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
       const n = interviews.addPictureQuestions(ivId, parentId || null, file, (questions || []).slice(0, 8));
       return { ok: true, added: n, state: ivState() };
     } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
@@ -1148,22 +1154,53 @@ function setupIPC() {
     .then((r) => { if (r.usage) try { claude.track(r.usage.model, r.usage.u); } catch { /* the money tracker is best effort */ } return r; });
   const goodImage = (image) => image && typeof image.data === 'string' && image.data.length > 100 && image.data.length < vision.MAX_IMAGE * 1.4 && /^image\/(png|jpeg|webp|gif)$/.test(image.mime || '');
   // One screenshot of the screen your mouse is on, made smaller so it sends quickly. Uses the normal screen-capture
-  // permission. KindPrep doesn't hide itself from it or from screen sharing. When you click the button in Kindprep,
+  // permission. This feature doesn't hide Kindprep from screen sharing. When you click the button in Kindprep,
   // Kindprep's own window fades out for a moment so the screenshot shows the call and not Kindprep.
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   async function grabScreen(maxWidth = 1440, { stepAside = false } = {}) {
     const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
-    const k = Math.min(1, maxWidth / w);
+    const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
     const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
-    if (aside) { panel.setOpacity(0); await pause(140); }
+    const signUp = signWin && !signWin.isDestroyed() && signWin.isVisible();
+    if (signUp) signWin.setOpacity(0); // the sign stays out of the screenshot; it comes back right after
+    if (aside) panel.setOpacity(0);
+    if (aside || signUp) await pause(50);
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
       const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
       if (!src || src.thumbnail.isEmpty()) throw new Error('Kindprep couldn\'t see the screen. On a Mac, allow screen recording for Kindprep in System Settings, Privacy.');
       return src.thumbnail;
-    } finally { if (aside && !panel.isDestroyed()) panel.setOpacity(1); }
+    } finally {
+      if (aside && !panel.isDestroyed()) panel.setOpacity(1);
+      if (signUp && !signWin.isDestroyed()) signWin.setOpacity(1);
+    }
   }
+  // The sign over every app: "Kindprep is capturing your screen" for a moment after each capture, and the whole
+  // time Capture by itself is running. It is a small always-on-top window at the top of the screen.
+  let signWin = null; let flashUntil = 0; let flashTimer = null;
+  function signText() {
+    if (settings.screenHelp && settings.screenAuto && call) return 'Kindprep is capturing your screen. Turn off on Live call.';
+    if (Date.now() < flashUntil) return 'Kindprep took one screenshot';
+    return '';
+  }
+  updateSign = () => {
+    const text = signText();
+    if (!text) { if (signWin && !signWin.isDestroyed()) signWin.hide(); return; }
+    try {
+      if (!signWin || signWin.isDestroyed()) {
+        signWin = new BrowserWindow({ width: 480, height: 34, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true,
+          alwaysOnTop: true, show: false, hasShadow: false, backgroundColor: '#00000000', ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
+          webPreferences: { contextIsolation: true, sandbox: true } });
+        signWin.setAlwaysOnTop(true, 'screen-saver'); signWin.setVisibleOnAllWorkspaces(true); // small, in the top-right corner, so it covers no call buttons
+      }
+      const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      signWin.setBounds({ x: d.x + d.width - 480 - 12, y: d.y + 12, width: 480, height: 34 });
+      signWin.loadFile(path.join(__dirname, '../renderer/sign.html'), { query: { t: text } }).catch(() => {});
+      signWin.showInactive();
+    } catch (e) { console.warn('Capture sign failed', e); }
+  };
+  function flashSign() { flashUntil = Date.now() + 2500; updateSign(); clearTimeout(flashTimer); flashTimer = setTimeout(updateSign, 2600); }
   ipcMain.handle('vision:pickImage', async () => {
     try {
       const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture to practice with', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
@@ -1189,56 +1226,73 @@ function setupIPC() {
   });
   // Screen help: one click captures the screen and answers (or only captures, if you picked that in Settings).
   // Words stream to Kindprep as they come; during a call they also show in the captions.
-  let heldShot = null; let screenCtl = null;
+  let heldShot = null; let heldWaiting = false; let screenCtl = null;
   async function screenGo(ivId, question, mode = 'answer', from = 'button') {
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
+    let ctl = null;
     try {
       if (mode !== 'held') {
         const img = await grabScreen(1440, { stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
         heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
-        tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: mode === 'hold' });
-        if (mode === 'hold') return { ok: true, held: true };
+        flashSign();
+        heldWaiting = mode === 'hold';
+        if (mode === 'hold') {
+          tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: true });
+          if (call) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: 'Screenshot saved' }); ov?.send('answer', { state: 'done', partial: 'Screenshot saved. Press the Screen help key again, or click Answer now, to answer.', firstMs: 0, totalMs: 0, unchecked: [] }); }
+          return { ok: true, held: true };
+        }
       }
       if (!heldShot) return { ok: false, error: 'Capture the screen first.' };
-      screenCtl?.abort(); const ctl = new AbortController(); screenCtl = ctl;
+      const shot = heldShot; heldWaiting = false;
+      screenCtl?.abort(); ctl = new AbortController(); screenCtl = ctl;
       const timer = setTimeout(() => ctl.abort(), 60000);
       const inCall = Boolean(call); const q = String(question || '').trim();
+      tell({ state: 'start', question: q });
       if (inCall) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: q || 'What is on the screen' }); }
-      tell({ state: 'start', question: q }); let first = 0;
+      let first = 0;
       try {
         const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId), max: 6000 });
-        const r = await lookAt(heldShot, vision.SCREEN_SYSTEM, vision.screenUser(context, q), 350, { fast: true, signal: ctl.signal,
+        const parts = vision.screenParts(context, q);
+        const asking = lookAt(shot, parts.system, parts.prompt, 350, { fast: true, signal: ctl.signal,
           onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall) ov?.send('answer', { state: 'body', text: t }); } });
+        if (mode !== 'held') tell({ state: 'shot', image: shot, from, ms: Date.now() - t0, held: false }); // the preview goes after the request is on its way
+        const r = await asking;
         if (screenCtl !== ctl) return { ok: false, canceled: true };
         const totalMs = Date.now() - t0; first = first || totalMs;
         if (!r.streamed) { tell({ state: 'text', text: r.text }); if (inCall) ov?.send('answer', { state: 'body', text: r.text }); }
         if (inCall) ov?.send('answer', { state: 'done', firstMs: first, totalMs, unchecked: [], partial: 'From a screenshot and your prep' });
         tell({ state: 'done', model: r.model, firstMs: first, totalMs });
+        if (from === 'auto') lastLook = null; // a fresh start for the next check, so the answer itself doesn't count as a change
         return { ok: true, answer: r.text.trim(), model: r.model, firstMs: first, totalMs };
-      } finally { clearTimeout(timer); if (screenCtl === ctl) screenCtl = null; }
+      } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; heldShot = null; } }
     } catch (e) {
-      const error = e && e.name === 'AbortError' ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
+      if (ctl && screenCtl && screenCtl !== ctl) return { ok: false, canceled: true }; // a newer capture took over: say nothing
+      const error = ctl && ctl.signal.aborted ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
       tell({ state: 'error', error }); if (call) ov?.send('answer', { state: 'error', text: error });
       return { ok: false, error };
     }
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
-  ipcMain.handle('vision:screenAuto', (_e, ivId) => screenGo(ivId, '', 'answer', 'auto'));
+  ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   screenKey = () => {
     if (!settings.screenHelp) return;
-    screenGo(interviews?.liveId?.(), '', settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
-    if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); // no captions outside a call, so the answer shows in Kindprep
+    // Capture only: the first press captures, the next press (within 3 minutes) answers.
+    const answerHeld = settings.screenMode === 'hold' && heldWaiting && heldShot && Date.now() - heldShot.at < 180000;
+    const going = screenGo(interviews?.liveId?.(), '', answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
+    // No captions outside a call, so the answer shows in Kindprep. Shown after the screenshot, so Kindprep isn't in it.
+    if (!call) setTimeout(() => { if (panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }, answerHeld ? 0 : 400);
+    return going;
   };
-  // Capture by itself: a tiny look at the screen to see whether it changed. Only while both switches are on.
+  // Capture by itself: a tiny look at the screen to see whether it changed. Only during a call, with both switches on.
   let lastLook = null;
   ipcMain.handle('vision:screenChanged', async (_e, reset) => {
-    if (!settings.screenHelp || !settings.screenAuto) { lastLook = null; return { ok: false }; }
+    if (!settings.screenHelp || !settings.screenAuto || !call) { lastLook = null; return { ok: false }; }
     if (reset) lastLook = null;
     try {
-      const img = await grabScreen(320, { stepAside: panel?.isFocused() }); const { width, height } = img.getSize();
+      const img = await grabScreen(320); const { width, height } = img.getSize();
       const sig = vision.signature(img.toBitmap(), width, height);
-      const changed = vision.difference(lastLook, sig) >= vision.CHANGED; lastLook = sig;
+      const changed = vision.difference(lastLook, sig) >= vision.CHANGED && lastLook !== null; lastLook = sig;
       return { ok: true, changed };
     } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });

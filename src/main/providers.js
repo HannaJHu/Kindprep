@@ -342,16 +342,17 @@ async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png'
     let said = '';
     try {
       const model = fast ? 'claude-haiku-5-5' : 'claude-sonnet-5-5';
-      const body = { model, max_tokens: maxTokens, ...(fast ? claudeSpeed(model) : {}), system,
+      // Fast (Screen help): the instructions and your prep sit in a cached system prompt, so a second click starts sooner.
+      const body = { model, max_tokens: maxTokens, ...(fast ? claudeSpeed(model) : {}), system: fast ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system,
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data } }, { type: 'text', text: prompt }] }] };
       if (onText) {
-        const st = claudeClient(keys.claude).messages.stream(body, { signal });
+        const st = claudeClient(keys.claude).messages.stream(body, { signal, ...(fast ? { maxRetries: 0 } : {}) });
         for await (const ev of st) if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { said += ev.delta.text; onText(ev.delta.text); }
         const m = await st.finalMessage();
         if (m.stop_reason === 'refusal') throw new Error('Claude declined this one.');
         if (said.trim()) return { text: said.trim(), model: 'Claude', streamed: true, usage: { model, u: m.usage } };
       } else {
-        const r = await claudeClient(keys.claude).messages.create(body, { signal });
+        const r = await claudeClient(keys.claude).messages.create(body, { signal, ...(fast ? { maxRetries: 0 } : {}) });
         const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
         if (text) return { text, model: 'Claude', usage: { model, u: r.usage } };
       }
@@ -385,7 +386,7 @@ async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png'
       if (text) return { text, model: 'ChatGPT' };
     } catch (e) { if (signal?.aborted) throw e; errors.push(`OpenAI: ${e.message}`); }
   }
-  if (keys.codex) {
+  if (keys.codex && !fast) { // Codex is slow to start and keeps a copy on disk, so Screen help skips it
     try {
       const fs = require('fs'); const os = require('os'); const path = require('path');
       const file = path.join(os.tmpdir(), `kindprep-pic-${Date.now()}.${(mime.split('/')[1] || 'png').replace('jpeg', 'jpg')}`);

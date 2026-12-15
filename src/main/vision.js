@@ -73,6 +73,11 @@ function screenUser(context, question) {
     context ? `My prep notes:\n${context}` : ''].filter(Boolean).join('\n\n');
 }
 
+// Screen help: instructions and prep notes go in the system prompt (cached between clicks), the question in the message.
+function screenParts(context, question) {
+  return { system: context ? `${SCREEN_SYSTEM}\n\nTheir prep notes:\n${context}` : SCREEN_SYSTEM, prompt: screenUser('', question) };
+}
+
 // For capturing by itself: a tiny grey picture of the screen, and how different two of them are (0 to 1).
 function signature(bitmap, width, height, cols = 32, rows = 18) {
   const out = new Uint8Array(cols * rows); if (!bitmap || !width || !height) return out;
@@ -102,4 +107,4 @@ function pictureName(buf, mime = 'image/png') {
 }
 const mimeOf = (name) => MIME[`.${String(name).split('.').pop().toLowerCase()}`] || 'image/png';
 
-module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, signature, difference, CHANGED, MAX_IMAGE, MIME };
+module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, screenParts, signature, difference, CHANGED, MAX_IMAGE, MIME };

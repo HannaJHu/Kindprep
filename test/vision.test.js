@@ -102,3 +102,11 @@ test('pictures on questions and questions made from a picture', () => {
   const again = new Interviews(dir);
   assert.equal(again.get(iv.id).questions.filter((x) => x.source === 'picture').length, 3);
 });
+
+test('screen help keeps the prep in the cached system part', () => {
+  const v = require('../src/main/vision.js');
+  const p = v.screenParts('My board has a 3.3 V test point.', 'What does this do?');
+  assert.ok(p.system.includes('My board has a 3.3 V test point.'));
+  assert.ok(p.prompt.includes('What does this do?'));
+  assert.ok(!p.prompt.includes('My board has'));
+});

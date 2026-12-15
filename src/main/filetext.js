@@ -91,7 +91,7 @@ async function pdfText(bytes) {
 async function pdfParagraphText(bytes, { pictures = false } = {}) {
   const { getDocumentProxy } = await import('unpdf');
   const doc = await getDocumentProxy(new Uint8Array(bytes));
-  const pages = []; const pics = [];
+  const pages = []; const pics = []; const seenPics = new Set();
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const tc = await (await doc.getPage(p)).getTextContent();
@@ -124,8 +124,10 @@ async function pdfParagraphText(bytes, { pictures = false } = {}) {
         if (text.trim()) lines.push({ text, y: r.y });
       }
       if (pictures && pics.length < MAX_PICTURES) {
-        for (const pic of await pagePictures(doc, p, MAX_PICTURES - pics.length)) {
-          const n = pics.length; pics.push({ png: pic.png, width: pic.width, height: pic.height, page: p });
+        // Pictures are extra: a page whose pictures can't be read still gives its text.
+        let found = []; try { found = await pagePictures(doc, p, MAX_PICTURES - pics.length, seenPics); } catch (e) { console.warn('Pictures skipped on page', p, e && e.message); }
+        for (const pic of found) {
+          const n = pics.length; pics.push(pic); pic.page = p;
           // Before the first line that sits lower on the page than the top of the picture.
           let at = lines.findIndex((l) => typeof l.y === 'number' && l.y < pic.top - 2);
           if (at < 0) at = lines.length;
@@ -164,8 +166,14 @@ async function pdfParagraphText(bytes, { pictures = false } = {}) {
 }
 
 const MAX_PICTURES = 40;
+// Two pictures that look the same: size plus a sample of their bytes.
+function sameLook(img) {
+  const d = img.data; const n = d.length; const step = Math.max(1, Math.floor(n / 256)); let h = 2166136261;
+  for (let i = 0; i < n; i += step) h = Math.imul(h ^ d[i], 16777619);
+  return `${img.width}x${img.height}:${img.kind}:${n}:${h >>> 0}`;
+}
 // The pictures drawn on one page, top first, as PNG. Reads the page's drawing steps to find where each sits.
-async function pagePictures(doc, p, max) {
+async function pagePictures(doc, p, max, seenAll = new Set()) {
   const { getResolvedPDFJS } = await import('unpdf');
   const { OPS } = await getResolvedPDFJS();
   const page = await doc.getPage(p);
@@ -186,16 +194,21 @@ async function pagePictures(doc, p, max) {
       const img = typeof name === 'string' ? await pdfObject(page, name) : name;
       if (!img || !img.data || !img.width || !img.height || img.width < 64 || img.height < 64) continue;
       if (typeof name === 'string') seen.add(name);
-      const png = imagePng(img); if (!png) continue;
+      if (![1, 2, 3].includes(img.kind)) continue;
+      const print = sameLook(img); if (seenAll.has(print)) continue; // a logo or letterhead repeated on every page
+      seenAll.add(print);
+      const step = Math.max(1, Math.ceil(Math.max(img.width, img.height) / MAX_SIDE));
       const top = Math.max(ctm[5], ctm[5] + ctm[3], ctm[5] + ctm[1]);
-      found.push({ png: png.png, width: png.width, height: png.height, top });
+      // The PNG is made only when a question uses the picture (it takes a moment for a big one).
+      let png;
+      found.push({ width: Math.floor(img.width / step), height: Math.floor(img.height / step), top, get png() { if (png === undefined) png = (imagePng(img) || {}).png || null; return png; } });
     }
   }
   return found.sort((a, b) => b.top - a.top);
 }
 function pdfObject(page, name) {
   return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(null), 4000);
+    const t = setTimeout(() => resolve(null), 1000);
     try { (name.startsWith('g_') ? page.commonObjs : page.objs).get(name, (d) => { clearTimeout(t); resolve(d); }); }
     catch { clearTimeout(t); resolve(null); }
   });
