@@ -215,7 +215,9 @@ class Interviews {
   // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
   importQA(ivId, parsed, { by = 'From your file', source = 'file' } = {}) {
     const iv = this.get(ivId); if (!iv) return null;
-    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0 };
+    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0, pictures: 0 };
+    // Pictures from the file (already saved, see main.js) stay with their question. The same picture is not added twice.
+    const pin = (q, list) => { for (const p of list || []) if (p && p.file && !(q.pictures || []).some((x) => x.file === p.file)) { (q.pictures || (q.pictures = [])).push({ file: p.file, from: 'file' }); r.pictures++; } };
     const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
     const sample = (full) => ({ cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: by, at: new Date().toISOString() });
     // Keeps the file's answer, or leaves it as a sample when she already kept a different one.
@@ -250,6 +252,7 @@ class Interviews {
         if (item.section && !q.section) q.section = item.section;
         if (item.for && !q.askedBy) q.askedBy = item.for;
         if (item.notes && !q.notes) q.notes = String(item.notes);
+        pin(q, item.pictures);
         give(q, item.answer, 'answers');
         for (const f of item.followUps || []) {
           const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
@@ -263,6 +266,7 @@ class Interviews {
             iv.questions.splice(at + 1, 0, fq);
           }
           if (f.who && !fq.askedBy) fq.askedBy = String(f.who).trim();
+          pin(fq, f.pictures);
           give(fq, f.answer, 'followUps');
         }
       }
@@ -293,6 +297,37 @@ class Interviews {
     }
     this.save();
     return added;
+  }
+  // Pictures on a question: a diagram, a schematic or a screenshot she adds, or one that came in with a PDF.
+  addPicture(ivId, qId, file) {
+    const q = this.get(ivId)?.questions.find((x) => x.id === qId); if (!q || !file) return this.save();
+    if (!(q.pictures || []).some((x) => x.file === file)) (q.pictures || (q.pictures = [])).push({ file, from: 'mine' });
+    return this.save();
+  }
+  removePicture(ivId, qId, file) {
+    const q = this.get(ivId)?.questions.find((x) => x.id === qId);
+    if (q && q.pictures) { q.pictures = q.pictures.filter((x) => x.file !== file); if (!q.pictures.length) delete q.pictures; }
+    return this.save();
+  }
+  // Practice questions the AI made from a picture: each comes with the picture and a sample answer to check.
+  // Under parentId when they came from a question's picture, otherwise as new questions.
+  addPictureQuestions(ivId, parentId, file, list) {
+    const iv = this.get(ivId); if (!iv) return 0;
+    const parent = parentId ? iv.questions.find((x) => x.id === parentId) : null;
+    const have = new Set(iv.questions.map((q) => `${q.parentId || ''}\n${q.text.toLowerCase().trim()}`));
+    let n = 0; let at = parent ? iv.questions.indexOf(parent) : -1;
+    if (parent) while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === parent.id) at++;
+    for (const item of list || []) {
+      const text = String(item.q || '').trim(); const full = String(item.answer || '').trim();
+      if (text.length < 6 || have.has(`${parent ? parent.id : ''}\n${text.toLowerCase()}`)) continue;
+      const q = { id: id('q'), text, type: questionType(text), source: 'picture', answer: null, attempts: [], pictures: file ? [{ file, from: 'ai' }] : undefined,
+        ...(item.where ? { notes: `Where to look: ${item.where}` } : {}),
+        ...(full ? { draft: { cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: 'From the picture', at: new Date().toISOString() } } : {}) };
+      if (!q.pictures) delete q.pictures;
+      if (parent) { q.parentId = parent.id; iv.questions.splice(++at, 0, q); } else iv.questions.push(q);
+      have.add(`${parent ? parent.id : ''}\n${text.toLowerCase()}`); n++;
+    }
+    this.save(); return n;
   }
   removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId); return this.save(); }
 

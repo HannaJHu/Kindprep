@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld('rm', {
     calendar: (ivId, kind) => ipcRenderer.invoke('iv:calendar', ivId, kind),
     addQuestions: (ivId, text) => ipcRenderer.invoke('iv:addQuestions', ivId, text),
     importFile: (ivId) => ipcRenderer.invoke('iv:importFile', ivId), // a PDF, .md or .txt of questions, answers and follow-ups
+    addPicture: (ivId, qId, image) => ipcRenderer.invoke('iv:addPicture', ivId, qId, image), // no image: pick a file
+    removePicture: (ivId, qId, file) => ipcRenderer.invoke('iv:removePicture', ivId, qId, file),
     removeQuestion: (ivId, qId) => ipcRenderer.invoke('iv:removeQuestion', ivId, qId),
     guess: (ivId) => ipcRenderer.invoke('iv:guess', ivId),
     draftStories: () => ipcRenderer.invoke('iv:draftStories'),
@@ -127,6 +129,17 @@ contextBridge.exposeInMainWorld('rm', {
   onStats: on('stats'),
   onStatus: on('status'),
   onSettings: on('settings'),
+  // Diagram practice and Screen help. Pictures go to the AI only when you click.
+  vision: {
+    pickImage: () => ipcRenderer.invoke('vision:pickImage'),
+    diagram: (ivId, image, note) => ipcRenderer.invoke('vision:diagram', ivId, image, note),
+    picture: (file) => ipcRenderer.invoke('vision:picture', file),
+    saveQuestions: (ivId, image, questions, parentId) => ipcRenderer.invoke('vision:saveQuestions', ivId, image, questions, parentId),
+    screenGo: (ivId, question, mode) => ipcRenderer.invoke('vision:screenGo', ivId, question, mode),
+    screenAuto: (ivId) => ipcRenderer.invoke('vision:screenAuto', ivId),
+    screenChanged: (reset) => ipcRenderer.invoke('vision:screenChanged', reset),
+  },
+  onScreenHelp: on('screenhelp'),
   onReport: on('report'),
   onCapture: on('capture'),
 });

@@ -57,6 +57,11 @@ const DEFAULTS = {
   triggerAccelerator: 'Ctrl+Shift+Space', // second answer key (many laptops have no Right Ctrl)
   panicAccelerator: 'Ctrl+Shift+H', // hide/show overlay
   hideFromShare: true,
+  screenHelp: true,          // Screen help (Live call). Captures only when you click or press its key. Never hides itself from screen sharing.
+  screenMode: 'answer',      // the button: 'answer' (capture and answer question) or 'hold' (capture only, answer when you click)
+  screenAccelerator: 'Ctrl+Shift+1', // capture and answer from any app; only while Screen help is on
+  screenAuto: false,         // capture by itself when the screen changes: its own switch, off until you turn it on
+  screenHelpSeen: false,     // shown the one-line reminder to check the other side is okay with AI help
   showButton: true,
   buttonStyle: 'words',      // on-screen button: 'words' (Get answer) or 'round' (AI)
   fillerWords: ['um', 'uh', 'like', 'basically', 'you know', 'kind of', 'sort of', 'literally', 'actually', 'so yeah'],

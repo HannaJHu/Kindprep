@@ -1433,3 +1433,30 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 :root[data-theme="dark"] aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: var(--aqua); }
 .fucard { margin-left: 20px; border-left: 3px solid var(--accent-soft); }
 .qnotes summary { cursor: pointer; color: var(--muted); }
+
+/* Diagram practice and Screen help */
+.capsign { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); font-size: 13px; font-weight: 600; box-shadow: var(--shadow); pointer-events: none; }
+.capsign[hidden] { display: none; }
+.capsign i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: capblink 1.6s ease-in-out infinite; }
+@keyframes capblink { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .capsign i { animation: none; } }
+.screennote { color: var(--warn); margin: -4px 0 10px 28px; }
+.screenrow input { flex: 1 1 240px; min-width: 0; }
+.screenout { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.shotthumb { width: 160px; max-width: 35%; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.screenanswer { flex: 1; font-size: 16px; line-height: 1.5; white-space: pre-wrap; }
+.diagpic { margin: 10px 0; text-align: center; }
+.diagpic img { max-width: 100%; max-height: 340px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.diagq { font-size: 17px; font-weight: 600; margin: 4px 0; }
+.diagmodel { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--accent-soft); white-space: pre-wrap; line-height: 1.5; }
+
+/* Pictures on question cards and Screen help */
+.screenhead { align-items: center; margin-bottom: 4px; }
+.screenhead h2 { margin: 0; }
+.qpics { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.qpic { margin: 0; display: flex; flex-direction: column; gap: 4px; width: 168px; }
+.qpicopen { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; overflow: hidden; }
+.qpicopen img { display: block; width: 100%; height: 110px; object-fit: contain; background: var(--bg); }
+.qpic figcaption { display: flex; gap: 10px; font-size: 12px; }
+.qpic.missing .qpicopen img { height: 40px; }
+.picsave { margin-top: 10px; }

@@ -1,0 +1,104 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vision = require('../src/main/vision');
+const { parseQA } = require('../src/main/qaimport');
+const { Interviews } = require('../src/main/interviews');
+
+test('parseDiagram reads JSON, JSON in a code block, and numbered text', () => {
+  const json = '{"questions":[{"q":"What does the TVS diode do?","where":"top left","answer":"It clamps spikes."},{"q":"What if you remove C4?","answer":"More ripple."}]}';
+  const a = vision.parseDiagram(json);
+  assert.equal(a.length, 2);
+  assert.equal(a[0].where, 'top left');
+  assert.equal(vision.parseDiagram('Here you go\n```json\n' + json + '\n```').length, 2);
+  const b = vision.parseDiagram('1. What does R1 do?\nIt limits current.\n2. Why is there a ferrite bead?\nIt filters noise.');
+  assert.ok(b.length >= 2);
+  assert.match(b[0].q, /R1/);
+  assert.deepEqual(vision.parseDiagram(''), []);
+  assert.deepEqual(vision.parseDiagram('nothing useful here'), []);
+  const many = { questions: Array.from({ length: 9 }, (_, i) => ({ q: `Question number ${i}?`, answer: 'x' })) };
+  assert.ok(vision.parseDiagram(JSON.stringify(many)).length <= 5);
+});
+
+test('picture names are content hashes and checked strictly', () => {
+  const buf = Buffer.from('a picture');
+  const n = vision.pictureName(buf, 'image/png');
+  assert.match(n, vision.PICTURE_NAME);
+  assert.equal(n, vision.pictureName(Buffer.from('a picture'), 'image/png'));
+  assert.notEqual(n, vision.pictureName(Buffer.from('another'), 'image/png'));
+  assert.ok(vision.pictureName(buf, 'image/jpeg').endsWith('.jpg'));
+  for (const bad of ['../x.png', 'abc.png', `${'a'.repeat(16)}.exe`, `${'a'.repeat(16)}.png/../../x`]) assert.ok(!vision.PICTURE_NAME.test(bad), bad);
+  assert.equal(vision.mimeOf(n), 'image/png');
+});
+
+test('screen signature sees a new slide but not a tiny change', () => {
+  const w = 64; const h = 36;
+  const img = (fill) => { const b = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) b.writeUInt32LE(fill(i % w, Math.floor(i / w)), i * 4); return b; };
+  const a = vision.signature(img(() => 0xffffffff), w, h);
+  const cursor = vision.signature(img((x, y) => (x === 3 && y === 3 ? 0 : 0xffffffff)), w, h);
+  const slide = vision.signature(img((x) => (x < w / 2 ? 0xff000000 : 0xffffffff)), w, h);
+  assert.ok(vision.difference(a, cursor) < vision.CHANGED);
+  assert.ok(vision.difference(a, slide) >= vision.CHANGED);
+  assert.ok(vision.difference(null, a) >= vision.CHANGED);
+});
+
+test('prompts carry the question and the prep', () => {
+  const c = vision.prepContext({ settings: { profile: 'I build PCBs' }, interview: { company: 'ASP', role: 'EE intern', questions: [{ text: 'Tell me about yourself', answer: { full: 'I study EE.' } }] } });
+  assert.equal(typeof c, 'string');
+  assert.ok(vision.screenUser(c, 'What does this part do?').includes('What does this part do?'));
+  assert.ok(vision.diagramUser(c, 'my board').includes('my board'));
+  assert.ok(vision.prepContext({ max: 50, settings: { profile: 'x'.repeat(500) } }).length <= 60);
+});
+
+test('PDF picture markers attach to the right question and follow-up', () => {
+  const text = [
+    '1. What does the gate driver do on this board?',
+    '@@picture-0@@',
+    'It switches the MOSFETs fast.',
+    '',
+    'Likely follow-ups',
+    '“What if you remove the bootstrap capacitor?” (John)',
+    '@@picture-1@@',
+    'The high side stops switching.',
+    '',
+    '@@picture-2@@',
+    '2. Walk me through this layout.',
+    'Ground plane first.',
+  ].join('\n');
+  const r = parseQA(text);
+  assert.equal(r.questions.length, 2);
+  assert.deepEqual(r.questions[0].pictures, [0]);
+  assert.deepEqual(r.questions[0].followUps[0].pictures, [1]);
+  assert.deepEqual(r.questions[1].pictures, [2]);
+  assert.ok(!JSON.stringify(r).includes('@@picture'));
+});
+
+test('pictures on questions and questions made from a picture', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-vision-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.addQuestions(iv.id, ['Tell me about your levitation board'], 'mine');
+  const q = ivs.get(iv.id).questions.find((x) => /levitation/.test(x.text));
+  ivs.addPicture(iv.id, q.id, 'aaaaaaaaaaaaaaaa.png');
+  ivs.addPicture(iv.id, q.id, 'aaaaaaaaaaaaaaaa.png');
+  assert.equal(ivs.get(iv.id).questions.find((x) => x.id === q.id).pictures.length, 1);
+  const list = [{ q: 'What does U3 do?', where: 'middle', answer: 'It is the motor driver. It takes PWM in.' }, { q: 'Why two ground pours?', answer: 'To keep motor noise away.' }, { q: 'no' }];
+  assert.equal(ivs.addPictureQuestions(iv.id, q.id, 'aaaaaaaaaaaaaaaa.png', list), 2);
+  assert.equal(ivs.addPictureQuestions(iv.id, q.id, 'aaaaaaaaaaaaaaaa.png', list), 0, 'no duplicates');
+  const all = ivs.get(iv.id).questions;
+  const kids = all.filter((x) => x.parentId === q.id);
+  assert.equal(kids.length, 2);
+  assert.equal(all.indexOf(kids[0]), all.indexOf(all.find((x) => x.id === q.id)) + 1);
+  assert.equal(kids[0].source, 'picture');
+  assert.equal(kids[0].notes, 'Where to look: middle');
+  assert.ok(kids[0].draft.full.includes('motor driver'));
+  assert.equal(ivs.addPictureQuestions(iv.id, null, null, [{ q: 'What is this connector for?' }]), 1);
+  assert.ok(!('pictures' in all.concat(ivs.get(iv.id).questions).find((x) => /connector/.test(x.text))));
+  ivs.removePicture(iv.id, q.id, 'aaaaaaaaaaaaaaaa.png');
+  assert.ok(!ivs.get(iv.id).questions.find((x) => x.id === q.id).pictures);
+  // Saved and loaded back the same.
+  const again = new Interviews(dir);
+  assert.equal(again.get(iv.id).questions.filter((x) => x.source === 'picture').length, 3);
+});

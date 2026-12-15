@@ -158,6 +158,7 @@ const PAGES = {
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
   tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
+  diagram: { title: 'Practice', group: 'practice', tab: 'Diagrams' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
@@ -185,7 +186,7 @@ function showTab(name) {
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   // My facts and My voice each hold a few pages, shown as small tabs at the top.
-  const ORDER = ['practice', 'tech', 'roast', 'facts', 'background', 'library', 'voice', 'learned'];
+  const ORDER = ['practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
   const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
   $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
   $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
@@ -216,8 +217,8 @@ function warn(msg, go = '') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
-const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle'];
+const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex', 'screenHelp', 'screenAuto'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle', 'screenMode'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
@@ -234,7 +235,7 @@ function fill(s) {
   $('skipSilenceRow').hidden = s.sttEngine !== 'deepgram';
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
-  $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || '';
+  $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || ''; $('screenAccelerator').value = s.screenAccelerator || '';
   const nk = s.nextMatchAccelerator ? ` (${s.nextMatchAccelerator})` : ''; $('nextMatchBtn').title = `Show the next saved answer for this question${nk}`;
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
@@ -258,6 +259,7 @@ function fill(s) {
   renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
   if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
+  if (window.Vision) window.Vision.settings(s); // Screen help and Diagrams follow the settings
 }
 
 // ---------- what I learned (style notes from practice) ----------
@@ -401,13 +403,14 @@ document.querySelectorAll('#tab-settings [data-logo="codex"] svg').forEach((svg,
 
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
-for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator']) {
+for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator', 'screenAccelerator']) {
   $(id).addEventListener('keydown', (e) => {
     e.preventDefault();
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
     if (e.key === 'Backspace' || e.key === 'Delete') { $(id).value = ''; save({ [id]: '' }); return; }
     const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
-    const key = NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    // With Shift, the number keys give ! @ # and so on: use the number itself.
+    const key = /^Digit\d$/.test(e.code || '') ? e.code.slice(5) : NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
     const acc = [...mods, key].join('+');
     $(id).value = acc; save({ [id]: acc });
   });

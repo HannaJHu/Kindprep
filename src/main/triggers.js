@@ -79,7 +79,7 @@ function setup(settings, h) {
   handlers = h; current = settings; stopped = false;
   globalShortcut.unregisterAll();
   const notes = [];
-  for (const [acc, fn, label] of [[settings.triggerAccelerator, h.onTrigger, 'answer key'], [settings.panicAccelerator, h.onPanic, 'hide key'], [settings.expandAccelerator, h.onExpand, 'expand key']]) {
+  for (const [acc, fn, label] of [[settings.triggerAccelerator, h.onTrigger, 'answer key'], [settings.panicAccelerator, h.onPanic, 'hide key'], [settings.expandAccelerator, h.onExpand, 'expand key'], [settings.screenHelp && settings.screenAccelerator, h.onScreen, 'screen help key']]) {
     if (!fn || !acc) continue;
     try { if (!globalShortcut.register(acc, fn)) notes.push(`${label} "${acc}" is used by another app`); }
     catch { notes.push(`${label} "${acc}" is not a valid key`); }

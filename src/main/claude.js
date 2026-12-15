@@ -472,5 +472,5 @@ ${transcript}` }],
 
 module.exports = { POINTS_TASK, shorterTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
-  uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
+  uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage, track,
 };

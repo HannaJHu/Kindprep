@@ -5,7 +5,7 @@
   const api = window.rm;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const TYPE_NAMES = { intro: 'Tell me about yourself', behavioral: 'Behavioral (STAR)', project: 'Project deep dive', technical: 'Technical', motivation: 'Why this company', logistics: 'Logistics', weakness: 'Weakness or failure', general: 'General' };
-  const SRC = { file: 'From your file', guide: 'From your prep guide', mine: 'Added by you', ai: 'Suggested by AI', followup: 'Follow-up', heard: 'Asked in a real call', tech: 'Tech question', roast: 'Resume roast' };
+  const SRC = { file: 'From your file', guide: 'From your prep guide', mine: 'Added by you', ai: 'Suggested by AI', followup: 'Follow-up', heard: 'Asked in a real call', tech: 'Tech question', roast: 'Resume roast', picture: 'Made from a picture' };
   const TOPIC = { resume: 'My projects', ee: 'EE fundamentals', embedded: 'Embedded and firmware', job: 'For my interview' };
   const DRILL_NAMES = { tech: 'Tech questions', roast: 'Resume roast' };
 
@@ -418,7 +418,8 @@
       const odds = oddsTags(q, set);
       return `<div class="card${q.parentId ? ' fucard' : ''}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot to this question">Add a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-picprac="${q.id}" data-file="${esc(p.file)}" title="Practice with this picture"><img data-pic="${esc(p.file)}" alt="Picture for this question"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Ask me about it</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove</button></figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>Your notes from the file (not to say out loud)</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -439,6 +440,17 @@
     box.querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.draft)));
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => render(await api.iv.removeQuestion(setId, b.dataset.del))));
+    // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
+    box.querySelectorAll('[data-picadd]').forEach((b) => b.addEventListener('click', async () => {
+      const r = await api.iv.addPicture(setId, b.dataset.picadd);
+      if (r && r.ok) render(r.state); else if (r && r.error) window.RM.warn(r.error);
+    }));
+    box.querySelectorAll('[data-picdel]').forEach((b) => b.addEventListener('click', async () => { const r = await api.iv.removePicture(setId, b.dataset.picdel, b.dataset.file); if (r && r.ok) render(r.state); }));
+    box.querySelectorAll('[data-picprac]').forEach((b) => b.addEventListener('click', () => {
+      const q = set.questions.find((x) => x.id === b.dataset.picprac);
+      if (window.Vision) window.Vision.openPicture({ file: b.dataset.file, ivId: setId, qId: q ? q.id : '', note: q ? q.text : '' });
+    }));
+    if (window.Vision) box.querySelectorAll('img[data-pic]').forEach((img) => window.Vision.showPicture(img, img.dataset.pic));
     box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.edit] = true; render(); }));
     box.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.own] = true; render(); const t = document.querySelector(`.ed[data-q="${b.dataset.own}"][data-kind="kept"] .dfull`); if (t) t.focus(); }));
     // Go back to an earlier version. The current one moves into the history, so nothing is lost.
@@ -653,11 +665,13 @@
     if (st.importedFile) $('ivImportState').textContent = importNote(st.importedFile, '');
   });
   // What a file import brought in, in one or two plain sentences.
-  function importNote(r, file, skipped) {
-    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
+  function importNote(r, file, skipped, byAI = false) {
+    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had a different answer you kept. The file's answer is next to it as a sample to compare.`;
+    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click Ask me about it under a picture to practice with it.`;
+    if (byAI) m += ' The file had no numbered questions, so an AI split it, using only the file\'s own words. Check the list.';
     if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;
     m += ` Scroll down to see them.${r.ask ? ' Questions to ask them are in the card above the list.' : ''}`;
     return m;
@@ -670,7 +684,7 @@
     if (r.canceled) { $('ivImportState').textContent = 'Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.'; return; }
     if (!r.ok) { $('ivImportState').textContent = r.error; return; } // the status line says it once (screen readers read it too)
     qFilter = 'all'; render(r.state); // so nothing new hides behind the Kept or Need an answer filter
-    $('ivImportState').textContent = importNote(r.imported, r.file, r.skipped);
+    $('ivImportState').textContent = importNote(r.imported, r.file, r.skipped, r.byAI);
   });
 
   // ---------- tech questions and resume roast ----------

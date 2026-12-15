@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body data-group="home">
+<div id="captureSign" class="capsign" role="status" aria-live="polite" hidden><i aria-hidden="true"></i><span id="captureSignText">Screen capture is on</span></div>
 <div id="backdrop" data-photo="background" aria-hidden="true"></div>
 <aside>
   <div class="brand"><svg id="brandHome" class="mark" viewBox="0 0 64 64" role="img" aria-label="Kindprep" title="Home"><rect class="kbar" x="10" y="9" width="11" height="46" rx="3.2"/><path class="kcue" d="M 43.5 9 L 52 9 Q 54.5 9 53.05 11.03 L 40.95 27.97 Q 39.5 30 37 30 L 28.5 30 Q 26 30 27.45 27.97 L 39.55 11.03 Q 41 9 43.5 9 Z"/><path class="kbar" d="M 28.5 34 L 37 34 Q 39.5 34 40.95 36.03 L 53.05 52.97 Q 54.5 55 52 55 L 43.5 55 Q 41 55 39.55 52.97 L 27.45 36.03 Q 26 34 28.5 34 Z"/></svg><b id="brandName" title="Home">Kindprep</b><button id="navToggle" class="navtoggle" title="Collapse the sidebar (Ctrl+B)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg></button></div>
@@ -300,6 +301,26 @@
     <div class="card"><h2>Your favorites so far</h2><div id="arenaBoard" class="muted">Pick a winner to start keeping score.</div></div>
   </section>
 
+  <section id="tab-diagram" class="tab">
+    <div class="card" id="picCard">
+      <h2>Practice with a picture</h2>
+      <p class="muted">Pick a schematic, a board layout, a product drawing or a screenshot. Kindprep asks what an interviewer might ask while pointing at it. Answer first, then see a model answer built from your prep.</p>
+      <div class="row"><button id="picPick" class="primary">Pick a picture</button><span class="muted small">or paste a screenshot on this page with Ctrl+V</span></div>
+      <div id="picBox" class="diagpic" hidden><img id="picImg" alt="The picture you picked"></div>
+      <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
+      <div class="row"><button id="picAsk" class="primary" disabled>Ask me about it</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
+    </div>
+    <div class="card" id="picQCard" hidden>
+      <p id="picCount" class="muted small"></p>
+      <p id="picQ" class="diagq"></p>
+      <p id="picWhere" class="muted small"></p>
+      <label>Your answer<textarea id="picMine" rows="4" placeholder="Say it out loud or type it first, then check it."></textarea></label>
+      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button></div>
+      <div id="picModel" class="diagmodel" hidden></div>
+      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span></div>
+    </div>
+  </section>
+
   <section id="tab-live" class="tab">
     <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p><p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p></div></div>
     <div class="card bankcard">
@@ -335,6 +356,19 @@
       <p class="muted small">You can still tap Right Ctrl or the Get answer button on screen any time for an answer right now.</p>
       <p class="muted small">Drag the captions by their text, and resize them from the bottom-right corner. Click the × on the captions to close them until the next answer.</p>
       <div class="row"><button id="resetCaptions" class="ghost small">Reset captions to the middle</button></div>
+    </div>
+    <div class="card screencard" id="screenCard">
+      <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" role="switch"> On</label></div>
+      <p class="muted small">They show something on screen and ask about it? Click the button. Kindprep takes one screenshot and answers from your own prep. Use it only where AI help is allowed.</p>
+      <p id="screenReminder" class="small screennote" hidden>Check that the other side is okay with AI help first. <button id="screenReminderOk" class="linkbtn small">Got it</button></p>
+      <div id="screenTools">
+        <div class="row screenrow"><input id="screenQ" placeholder="Their question (optional), like What does this part do?" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer now</button></div>
+        <p class="muted small" id="screenKeyNote"></p>
+        <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
+        <div id="screenOut" class="screenout" hidden><img id="screenShot" class="shotthumb" alt="The screenshot Kindprep used"><div id="screenAnswer" class="screenanswer"></div></div>
+      </div>
+      <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
+      <p class="small"><button id="screenMore" class="linkbtn small">More screen help settings</button></p>
     </div>
     <div class="card" id="livePrepCard" hidden>
       <h2>Prepare answers before the call</h2>
@@ -645,6 +679,25 @@
           </details>
           <div id="trigNotes" class="muted small setnote"></div>
         </div>
+        <h3 class="setgtitle">Screen help</h3>
+        <div class="setgroup" id="screenSettings">
+          <label class="setrow">
+            <span class="setinfo"><b>Screen help</b><span>A button on Live call that takes one screenshot and answers from your prep. Use it only where AI help is allowed.</span></span>
+            <input type="checkbox" id="screenHelp" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>What the button does</b><span>Capture only keeps the screenshot. Then click Answer now when you're ready.</span></span>
+            <span class="setctl wide"><select id="screenMode"><option value="answer">Capture and answer question</option><option value="hold">Capture only, answer when I click</option></select></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Screen help key</b><span>Works from any app, like Zoom or Teams, while Screen help is on. During a call the answer shows in the captions.</span></span>
+            <span class="setctl wide"><input id="screenAccelerator" placeholder="Click, then press keys"></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>Off unless you turn it on. Looks every 10 seconds and answers when the screen changes. A sign at the top of Kindprep shows the whole time.</span></span>
+            <input type="checkbox" id="screenAuto" class="switch" role="switch">
+          </label>
+        </div>
       </section>
 
       <section class="setsec" data-sec="captions" aria-label="Captions">
@@ -858,5 +911,6 @@
 <script src="links.js"></script>
 <script src="guide.js"></script>
 <script src="interview.js"></script>
+<script src="vision.js"></script>
 </body>
 </html>

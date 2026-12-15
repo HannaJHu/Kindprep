@@ -333,4 +333,69 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
   throw new Error(errors.length ? `Couldn't read the screenshot. ${errors[0].slice(0, 200)}` : 'Reading a screenshot needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
 }
 
-module.exports = { priceOf, readImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
+// Ask any AI you have a key for about one picture (Diagram practice, Screen help). Same order as readImage:
+// Claude, Gemini, ChatGPT, then Codex. Only runs when you click.
+// fast: Claude Haiku with no thinking (Screen help, where every second counts). onText streams Claude's words as they come.
+async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png', system, prompt, maxTokens = 1200, signal, fast = false, onText = null }) {
+  const data = Buffer.from(bytes).toString('base64'); const errors = [];
+  if (keys.claude) {
+    let said = '';
+    try {
+      const model = fast ? 'claude-haiku-5-5' : 'claude-sonnet-5-5';
+      const body = { model, max_tokens: maxTokens, ...(fast ? claudeSpeed(model) : {}), system,
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data } }, { type: 'text', text: prompt }] }] };
+      if (onText) {
+        const st = claudeClient(keys.claude).messages.stream(body, { signal });
+        for await (const ev of st) if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { said += ev.delta.text; onText(ev.delta.text); }
+        const m = await st.finalMessage();
+        if (m.stop_reason === 'refusal') throw new Error('Claude declined this one.');
+        if (said.trim()) return { text: said.trim(), model: 'Claude', streamed: true, usage: { model, u: m.usage } };
+      } else {
+        const r = await claudeClient(keys.claude).messages.create(body, { signal });
+        const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+        if (text) return { text, model: 'Claude', usage: { model, u: r.usage } };
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      // Half an answer already showed: say it stopped, rather than glue a second AI's answer onto it.
+      if (said) { const err = new Error(`The answer stopped partway. ${e.message}`.slice(0, 240)); err.first = err.message; throw err; }
+      errors.push(`Claude: ${e.message}`);
+    }
+  }
+  if (keys.gemini) {
+    try {
+      const url = geminiUrl(CATALOG.gemini.models[0], geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
+      const res = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }], generationConfig: { maxOutputTokens: maxTokens } }) });
+      await checkOk(res, 'Gemini');
+      const j = await res.json();
+      const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+      if (text) return { text, model: 'Gemini' };
+    } catch (e) { if (signal?.aborted) throw e; errors.push(`Gemini: ${e.message}`); }
+  }
+  if (keys.openai) {
+    try {
+      const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST', signal,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
+        body: JSON.stringify({ model: CATALOG.openai.models[0], instructions: system, max_output_tokens: maxTokens,
+          input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: prompt }] }] }) });
+      await checkOk(res, 'OpenAI');
+      const j = await res.json();
+      const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
+      if (text) return { text, model: 'ChatGPT' };
+    } catch (e) { if (signal?.aborted) throw e; errors.push(`OpenAI: ${e.message}`); }
+  }
+  if (keys.codex) {
+    try {
+      const fs = require('fs'); const os = require('os'); const path = require('path');
+      const file = path.join(os.tmpdir(), `kindprep-pic-${Date.now()}.${(mime.split('/')[1] || 'png').replace('jpeg', 'jpg')}`);
+      fs.writeFileSync(file, Buffer.from(bytes));
+      try { const r = await codex.run({ found: keys.codex, system, user: `${prompt}\n\nThe picture is attached.`, images: [file], signal }); if (r.text.trim()) return { text: r.text.trim(), model: 'Codex' }; }
+      finally { try { fs.unlinkSync(file); } catch { /* gone */ } }
+    } catch (e) { if (signal?.aborted) throw e; errors.push(`Codex: ${e.message}`); }
+  }
+  const err = new Error(errors.length ? `The AI couldn't look at the picture. ${errors[0].slice(0, 200)}` : 'Looking at a picture needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
+  err.noKey = !errors.length; err.first = errors[0] || ''; throw err;
+}
+
+module.exports = { priceOf, readImage, askImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };

@@ -1,0 +1,105 @@
+// Pictures and the screen: Diagram practice (questions about a picture you pick) and Screen help (one screenshot,
+// answered from your own prep). Nothing here runs until you click; screen help is off until you turn it on.
+// Pure helpers are at the top so they can be tested without Electron.
+
+const MAX_CONTEXT = 12000;
+
+// Your own prep, short enough to send with a picture: facts, background, resume and the answers you kept.
+function prepContext({ settings = {}, interview = null, max = MAX_CONTEXT } = {}) {
+  const parts = [];
+  const add = (title, text) => { text = String(text || '').trim(); if (text) parts.push(`## ${title}\n${text}`); };
+  if (interview) add('The interview', [interview.company, interview.role].filter(Boolean).join(', '));
+  add('My facts', settings.factSheet);
+  add('My resume', settings.resumeText);
+  add('Background', settings.background);
+  if (interview) {
+    const kept = (interview.questions || []).filter((q) => q.answer && q.answer.approved && (q.answer.full || (q.answer.cues || []).length))
+      .map((q) => `Q: ${q.text}\nA: ${q.answer.full || q.answer.cues.join('; ')}`);
+    add('Answers I kept', kept.join('\n\n'));
+    add('My notes', interview.notes);
+  }
+  let out = parts.join('\n\n');
+  if (out.length > max) out = `${out.slice(0, max)}\n[cut for length]`;
+  return out;
+}
+
+const DIAGRAM_SYSTEM = [
+  'You are a friendly engineer helping a student practice for a technical interview.',
+  'You get a picture (a schematic, PCB layout, block diagram, product drawing or a screenshot) and her own prep notes.',
+  'Write 3 questions an interviewer might ask while pointing at this picture, such as what a part does, why it is there,',
+  'or what happens if it is removed or changed. Point at real things you can see, and say where they are in the picture',
+  '(for example "the capacitor next to the regulator, top left").',
+  'For each, write a model answer she could say out loud in 3 to 5 short sentences. Use her notes where they fit.',
+  'Never make up her experience: only mention her projects if her notes say so. If you are not sure what a part is, say so in the answer.',
+  'Reply with JSON only: {"questions":[{"q":"...","where":"...","answer":"..."}]}',
+].join(' ');
+
+function diagramUser(context, note) {
+  return [note ? `What the picture is, in her words: ${String(note).slice(0, 400)}` : '',
+    context ? `Her prep notes:\n${context}` : 'She has no prep notes yet.'].filter(Boolean).join('\n\n');
+}
+
+// The model's reply as a list of { q, where, answer }. Takes JSON, JSON inside a code block, or plain numbered text.
+function parseDiagram(text) {
+  const raw = String(text || '').trim();
+  const tryJson = (s) => { try { return JSON.parse(s); } catch { return null; } };
+  let j = tryJson(raw);
+  if (!j) { const m = raw.match(/\{[\s\S]*\}/); if (m) j = tryJson(m[0]); }
+  let list = j && Array.isArray(j.questions) ? j.questions : Array.isArray(j) ? j : null;
+  if (!list) {
+    // Plain text: "1. question" then the answer under it.
+    list = []; let cur = null;
+    for (const line of raw.split(/\n/)) {
+      const m = line.trim().match(/^(?:q(?:uestion)?\s*)?\d{1,2}\s*[.):]\s*(.+)$/i);
+      if (m) { cur = { q: m[1], answer: '' }; list.push(cur); } else if (cur && line.trim()) cur.answer += `${cur.answer ? ' ' : ''}${line.trim().replace(/^(?:a(?:nswer)?\s*[:.]\s*)/i, '')}`;
+    }
+  }
+  return list.map((x) => ({ q: String(x.q || x.question || '').trim(), where: String(x.where || '').trim(), answer: String(x.answer || x.a || '').trim() }))
+    .filter((x) => x.q.length >= 6 && x.answer).slice(0, 5);
+}
+
+const SCREEN_SYSTEM = [
+  'You help someone answer a question about what is on their screen during a call (a sales call, or an interview where AI help is allowed).',
+  'You get one screenshot, maybe their question, and their own prep notes.',
+  'Answer in 2 to 4 short, plain sentences they can say out loud. Lead with the answer.',
+  'Use what you can see in the screenshot and their notes. If the question points at something ("this part"), name what you think it is and where it is.',
+  'If you can\'t tell from the screenshot, say so in one sentence and give your best guess as a guess.',
+  'Never make up their experience or numbers that are not on screen or in their notes. No lists, no headings.',
+].join(' ');
+
+function screenUser(context, question) {
+  const q = String(question || '').trim();
+  return [q ? `The question: ${q.slice(0, 600)}` : 'No question typed. Say in 2 or 3 sentences what the screen shows and the one thing most worth knowing about it.',
+    context ? `My prep notes:\n${context}` : ''].filter(Boolean).join('\n\n');
+}
+
+// For capturing by itself: a tiny grey picture of the screen, and how different two of them are (0 to 1).
+function signature(bitmap, width, height, cols = 32, rows = 18) {
+  const out = new Uint8Array(cols * rows); if (!bitmap || !width || !height) return out;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = Math.min(width - 1, Math.floor((c + 0.5) * width / cols)); const y = Math.min(height - 1, Math.floor((r + 0.5) * height / rows));
+      const i = (y * width + x) * 4; out[r * cols + c] = (bitmap[i] + bitmap[i + 1] + bitmap[i + 2]) / 3; // BGRA or RGBA: the mean is the same
+    }
+  }
+  return out;
+}
+function difference(a, b) {
+  if (!a || !b || a.length !== b.length || !a.length) return 1;
+  let changed = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 24) changed++;
+  return changed / a.length;
+}
+const CHANGED = 0.08; // about one cell in twelve: a new slide or a new picture, not a moving cursor or a clock
+
+const MAX_IMAGE = 10 * 1024 * 1024;
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+
+// Pictures kept on questions are saved under a name made from their bytes, so the same picture saved twice is one file.
+const PICTURE_NAME = /^[a-f0-9]{16}\.(png|jpg|jpeg|webp|gif)$/;
+function pictureName(buf, mime = 'image/png') {
+  const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[mime] || 'png';
+  return `${require('crypto').createHash('sha1').update(buf).digest('hex').slice(0, 16)}.${ext}`;
+}
+const mimeOf = (name) => MIME[`.${String(name).split('.').pop().toLowerCase()}`] || 'image/png';
+
+module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, signature, difference, CHANGED, MAX_IMAGE, MIME };

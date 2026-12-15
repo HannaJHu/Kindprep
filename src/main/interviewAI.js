@@ -268,4 +268,24 @@ Return JSON: {"followUp":"..."}` });
   return { followUp: f.length >= 6 ? f.slice(0, 240) : drillFallback(n), model: r.model };
 }
 
-module.exports = { drillFollowUp, drillFallback, drillTip, DRILL_FOCUS, askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+// A prep file Kindprep's own reader found no questions in: the AI splits it. It must copy the file's words, so
+// anything it returns that isn't in the file is dropped (no made-up questions or answers).
+const SPLIT_SYSTEM = `You split an interview prep document into its questions. Reply with JSON only:
+{"questions":[{"text":"the question","answer":"its answer","pictures":[0],"followUps":[{"text":"a follow-up question","answer":"its answer"}]}]}
+Copy the document's own words exactly. Never write new questions or answers, and never change the words.
+Leave "answer" empty when the document gives none. A line like @@picture-3@@ is a picture: put its number in "pictures" of the question it sits under.`;
+async function splitQA({ keys, models, geminiKind, text }) {
+  const src = String(text || '').slice(0, 60000);
+  const r = await ask({ keys, models, geminiKind, system: SPLIT_SYSTEM, user: src, maxTokens: 8000 });
+  const flat = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+  const all = flat(src);
+  const inFile = (t) => { const f = flat(t); return f.length >= 4 && all.includes(f.slice(0, 60)) && all.includes(f.slice(-40)); };
+  const pics = (p) => (Array.isArray(p) ? p.map(Number).filter((n) => Number.isInteger(n) && src.includes(`@@picture-${n}@@`)) : []);
+  const questions = (Array.isArray(r.json?.questions) ? r.json.questions : []).filter((q) => inFile(q.text)).map((q) => ({
+    text: String(q.text).trim(), answer: inFile(q.answer) ? String(q.answer).trim() : '', pictures: pics(q.pictures),
+    followUps: (Array.isArray(q.followUps) ? q.followUps : []).filter((f) => inFile(f.text)).map((f) => ({ text: String(f.text).trim(), who: '', answer: inFile(f.answer) ? String(f.answer).trim() : '' })),
+  }));
+  return { questions, askThem: [], skipped: [], byAI: true, model: r.model };
+}
+
+module.exports = { splitQA, drillFollowUp, drillFallback, drillTip, DRILL_FOCUS, askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

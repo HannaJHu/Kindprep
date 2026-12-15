@@ -98,12 +98,14 @@ function setupLoopback() {
   });
 }
 
+let screenKey = () => {}; // set once the Screen help handlers are ready
 function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
     onNextMatch: () => nextMatch(),
     onPanic: () => ov?.panic(),
+    onScreen: () => screenKey(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
 }
@@ -1069,15 +1071,176 @@ function setupIPC() {
       if (fs.statSync(file).size > 40 * 1024 * 1024) return { ok: false, error: 'That file is too big (over 40 MB). Save the questions part as its own PDF.' };
       const buf = fs.readFileSync(file);
       let text = '';
-      try { text = ext === '.pdf' ? await pdfParagraphText(buf) : (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, ''); } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
+      let pics = [];
+      try {
+        if (ext === '.pdf') { const r2 = await pdfParagraphText(buf, { pictures: true }); text = r2.text; pics = r2.pictures; }
+        else text = (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, '');
+      } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
       if (!text.trim()) return { ok: false, error: ext === '.pdf'
         ? `${name} has no text to read, only pictures of pages (a scanned PDF). If you have the Word or Google Doc, save it as a PDF again from there, or paste the text in the box.`
         : `${name} is empty.` };
-      const parsed = parseQA(text);
+      let parsed = parseQA(text);
+      // Kindprep's own reader found nothing: let the AI split it (it may only copy the file's words).
+      if (!parsed.questions.length) {
+        let models = null; try { models = prepModels(); } catch { /* no AI key */ }
+        if (models && models.models.length) { try { parsed = await interviewAI.splitQA({ ...models, text }); } catch (e) { console.warn('AI split failed', e); } }
+      }
       if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why SpaceX?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
+      // Save only the pictures that sit with a question, then point each question at its picture files.
+      const saved = new Map();
+      const files = (nums) => (nums || []).map((n) => {
+        if (!saved.has(n) && pics[n]) { try { saved.set(n, savePicture(pics[n].png, 'image/png')); } catch (e) { console.warn('Picture not saved', e); saved.set(n, null); } }
+        return saved.get(n) ? { file: saved.get(n) } : null;
+      }).filter(Boolean);
+      for (const q of parsed.questions) { q.pictures = files(q.pictures); for (const f of q.followUps || []) f.pictures = files(f.pictures); }
       const imported = interviews.importQA(ivId, parsed);
-      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped };
+      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI) };
     } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
+  });
+  // ---------- Diagram practice and Screen help (see vision.js) ----------
+  const picturesDir = () => path.join(app.getPath('userData'), 'pictures');
+  function savePicture(buf, mime) {
+    const name = vision.pictureName(buf, mime); const dir = picturesDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, name); if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+    return name;
+  }
+  ipcMain.handle('vision:picture', (_e, name) => {
+    if (!vision.PICTURE_NAME.test(String(name || ''))) return { ok: false };
+    try { return { ok: true, mime: vision.mimeOf(name), data: fs.readFileSync(path.join(picturesDir(), name)).toString('base64') }; } catch { return { ok: false, error: 'This picture is missing.' }; }
+  });
+  // Add a picture to a question: one you pick, or the one open in Diagram practice.
+  ipcMain.handle('iv:addPicture', async (_e, ivId, qId, image) => {
+    try {
+      if (!interviews.get(ivId)) return { ok: false, error: 'Pick an interview first.' };
+      let buf; let mime;
+      if (image && image.data) { buf = Buffer.from(String(image.data), 'base64'); mime = image.mime; }
+      else {
+        const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture for this question', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+        if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+        const file = r.filePaths[0]; mime = vision.MIME[path.extname(file).toLowerCase()];
+        if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
+        if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Take a smaller screenshot of the part you want.' };
+        buf = fs.readFileSync(file);
+      }
+      if (!buf || buf.length < 50 || buf.length > vision.MAX_IMAGE || !/^image\/(png|jpeg|webp|gif)$/.test(mime || '')) return { ok: false, error: 'That picture can\'t be used. Try a PNG or JPG.' };
+      interviews.addPicture(ivId, qId, savePicture(buf, mime));
+      return { ok: true, state: ivState() };
+    } catch (e) { console.warn('Add picture failed', e); return { ok: false, error: 'Kindprep couldn\'t add that picture. Try another one.' }; }
+  });
+  ipcMain.handle('iv:removePicture', (_e, ivId, qId, file) => { interviews.removePicture(ivId, qId, file); return { ok: true, state: ivState() }; });
+  // Questions from Diagram practice, saved to the interview with their picture and sample answers.
+  ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId) => {
+    try {
+      if (!interviews.get(ivId)) { ivId = interviews.get(interviews.data.activeInterview) ? interviews.data.activeInterview : interviews.liveId(); parentId = null; }
+      if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on the Interview page first, then save these to it.' };
+      let file = image && image.file && vision.PICTURE_NAME.test(image.file) ? image.file : null;
+      if (!file && image && image.data) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
+      const n = interviews.addPictureQuestions(ivId, parentId || null, file, (questions || []).slice(0, 8));
+      return { ok: true, added: n, state: ivState() };
+    } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
+  });
+  const visionError = (e) => (e && e.noKey ? e.message : `The AI couldn't look at the picture. ${claude.friendlyError(new Error((e && (e.first || e.message)) || ''))}`);
+  const visionIv = (ivId) => interviews?.get(ivId) || interviews?.get(interviews?.liveId?.()) || interviews?.get(interviews?.data?.activeInterview) || null;
+  const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind,
+    bytes: Buffer.from(String(image && image.data || ''), 'base64'), mime: image && image.mime || 'image/png', system, prompt, maxTokens,
+    signal: more.signal || AbortSignal.timeout(90000), fast: Boolean(more.fast), onText: more.onText || null })
+    .then((r) => { if (r.usage) try { claude.track(r.usage.model, r.usage.u); } catch { /* the money tracker is best effort */ } return r; });
+  const goodImage = (image) => image && typeof image.data === 'string' && image.data.length > 100 && image.data.length < vision.MAX_IMAGE * 1.4 && /^image\/(png|jpeg|webp|gif)$/.test(image.mime || '');
+  // One screenshot of the screen your mouse is on, made smaller so it sends quickly. Uses the normal screen-capture
+  // permission. KindPrep doesn't hide itself from it or from screen sharing. When you click the button in Kindprep,
+  // Kindprep's own window fades out for a moment so the screenshot shows the call and not Kindprep.
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function grabScreen(maxWidth = 1440, { stepAside = false } = {}) {
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
+    const k = Math.min(1, maxWidth / w);
+    const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
+    if (aside) { panel.setOpacity(0); await pause(140); }
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
+      const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+      if (!src || src.thumbnail.isEmpty()) throw new Error('Kindprep couldn\'t see the screen. On a Mac, allow screen recording for Kindprep in System Settings, Privacy.');
+      return src.thumbnail;
+    } finally { if (aside && !panel.isDestroyed()) panel.setOpacity(1); }
+  }
+  ipcMain.handle('vision:pickImage', async () => {
+    try {
+      const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture to practice with', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+      if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+      const file = r.filePaths[0]; const mime = vision.MIME[path.extname(file).toLowerCase()];
+      if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
+      if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Take a smaller screenshot of the part you want.' };
+      return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
+    } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
+  });
+  ipcMain.handle('vision:diagram', async (_e, ivId, image, note) => {
+    if (image && image.file && vision.PICTURE_NAME.test(image.file) && !image.data) {
+      try { image = { mime: vision.mimeOf(image.file), data: fs.readFileSync(path.join(picturesDir(), image.file)).toString('base64') }; } catch { return { ok: false, error: 'This picture is missing.' }; }
+    }
+    if (!goodImage(image)) return { ok: false, error: 'Pick a picture first (PNG, JPG, WEBP or GIF, up to 10 MB).' };
+    try {
+      const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId) });
+      const r = await lookAt(image, vision.DIAGRAM_SYSTEM, vision.diagramUser(context, note), 1600);
+      const questions = vision.parseDiagram(r.text);
+      if (!questions.length) return { ok: false, error: 'The AI didn\'t give questions this time. Try again, or add a few words about what the picture is.' };
+      return { ok: true, questions, model: r.model };
+    } catch (e) { return { ok: false, error: visionError(e) }; }
+  });
+  // Screen help: one click captures the screen and answers (or only captures, if you picked that in Settings).
+  // Words stream to Kindprep as they come; during a call they also show in the captions.
+  let heldShot = null; let screenCtl = null;
+  async function screenGo(ivId, question, mode = 'answer', from = 'button') {
+    if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
+    const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
+    try {
+      if (mode !== 'held') {
+        const img = await grabScreen(1440, { stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
+        heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
+        tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: mode === 'hold' });
+        if (mode === 'hold') return { ok: true, held: true };
+      }
+      if (!heldShot) return { ok: false, error: 'Capture the screen first.' };
+      screenCtl?.abort(); const ctl = new AbortController(); screenCtl = ctl;
+      const timer = setTimeout(() => ctl.abort(), 60000);
+      const inCall = Boolean(call); const q = String(question || '').trim();
+      if (inCall) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: q || 'What is on the screen' }); }
+      tell({ state: 'start', question: q }); let first = 0;
+      try {
+        const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId), max: 6000 });
+        const r = await lookAt(heldShot, vision.SCREEN_SYSTEM, vision.screenUser(context, q), 350, { fast: true, signal: ctl.signal,
+          onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall) ov?.send('answer', { state: 'body', text: t }); } });
+        if (screenCtl !== ctl) return { ok: false, canceled: true };
+        const totalMs = Date.now() - t0; first = first || totalMs;
+        if (!r.streamed) { tell({ state: 'text', text: r.text }); if (inCall) ov?.send('answer', { state: 'body', text: r.text }); }
+        if (inCall) ov?.send('answer', { state: 'done', firstMs: first, totalMs, unchecked: [], partial: 'From a screenshot and your prep' });
+        tell({ state: 'done', model: r.model, firstMs: first, totalMs });
+        return { ok: true, answer: r.text.trim(), model: r.model, firstMs: first, totalMs };
+      } finally { clearTimeout(timer); if (screenCtl === ctl) screenCtl = null; }
+    } catch (e) {
+      const error = e && e.name === 'AbortError' ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
+      tell({ state: 'error', error }); if (call) ov?.send('answer', { state: 'error', text: error });
+      return { ok: false, error };
+    }
+  }
+  ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
+  ipcMain.handle('vision:screenAuto', (_e, ivId) => screenGo(ivId, '', 'answer', 'auto'));
+  screenKey = () => {
+    if (!settings.screenHelp) return;
+    screenGo(interviews?.liveId?.(), '', settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
+    if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); // no captions outside a call, so the answer shows in Kindprep
+  };
+  // Capture by itself: a tiny look at the screen to see whether it changed. Only while both switches are on.
+  let lastLook = null;
+  ipcMain.handle('vision:screenChanged', async (_e, reset) => {
+    if (!settings.screenHelp || !settings.screenAuto) { lastLook = null; return { ok: false }; }
+    if (reset) lastLook = null;
+    try {
+      const img = await grabScreen(320, { stepAside: panel?.isFocused() }); const { width, height } = img.getSize();
+      const sig = vision.signature(img.toBitmap(), width, height);
+      const changed = vision.difference(lastLook, sig) >= vision.CHANGED; lastLook = sig;
+      return { ok: true, changed };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
   ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { if (outcome === 'undo') interviews.undoOutcome(ivId); else interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
   ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {
