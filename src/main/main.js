@@ -16,7 +16,8 @@ const { helperScript } = require('./helperpath');
 const providers = require('./providers');
 const codex = require('./codex');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
-const { fileText } = require('./filetext');
+const { fileText, pdfParagraphText } = require('./filetext');
+const { parseQA, pasteLooksLikeQA } = require('./qaimport');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
@@ -1044,7 +1045,39 @@ function setupIPC() {
   ipcMain.handle('iv:addQuestions', (_e, ivId, text) => {
     // A pasted prep guide ("### Q:" blocks) brings its answers and questions-to-ask along. Anything else is one question per line.
     if (/^###\s*(Q|Ask):/m.test(String(text))) { const r = interviews.importGuide(ivId, text); return { ...ivState(), imported: r }; }
+    // Pasted questions with their answers (the text of a prep file): each question keeps its answer and follow-ups.
+    // A plain list ("1. Why SpaceX?" then "2. My biggest weakness") stays one question per line.
+    // A list where every line is numbered (or a bullet) is only questions.
+    const onlyList = String(text).split(/\n/).filter((x) => x.trim()).every((x) => /^\s*(?:\d{1,4}\s*[.)]|[-*•])\s+/.test(x));
+    try {
+      const qa = onlyList ? null : parseQA(text);
+      if (qa && pasteLooksLikeQA(text, qa)) return { ...ivState(), importedFile: interviews.importQA(ivId, qa, { by: 'From your pasted text', source: 'mine' }) };
+    } catch (e) { console.warn('Pasted text could not be read as questions and answers', e); } // nothing was changed, so add it line by line
     interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState();
+  });
+  // Bring in a file of questions and answers (PDF, Markdown or text). Read on this laptop, no AI: every question with its
+  // answer, every likely follow-up with its answer, and the questions to ask them. See qaimport.js.
+  ipcMain.handle('iv:importFile', async (_e, ivId) => {
+    try {
+      if (!interviews.get(ivId)) return { ok: false, error: 'Pick an interview first.' };
+      const r = await dialog.showOpenDialog(panel, { title: 'Pick a file of questions and answers', properties: ['openFile'],
+        filters: [{ name: 'PDF, Markdown or text', extensions: ['pdf', 'md', 'txt'] }] });
+      if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+      const file = r.filePaths[0]; const name = path.basename(file);
+      const ext = path.extname(file).toLowerCase();
+      if (!['.pdf', '.md', '.txt'].includes(ext)) return { ok: false, error: 'Pick a PDF, a .md or a .txt file.' };
+      if (fs.statSync(file).size > 40 * 1024 * 1024) return { ok: false, error: 'That file is too big (over 40 MB). Save the questions part as its own PDF.' };
+      const buf = fs.readFileSync(file);
+      let text = '';
+      try { text = ext === '.pdf' ? await pdfParagraphText(buf) : (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, ''); } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
+      if (!text.trim()) return { ok: false, error: ext === '.pdf'
+        ? `${name} has no text to read, only pictures of pages (a scanned PDF). If you have the Word or Google Doc, save it as a PDF again from there, or paste the text in the box.`
+        : `${name} is empty.` };
+      const parsed = parseQA(text);
+      if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why SpaceX?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
+      const imported = interviews.importQA(ivId, parsed);
+      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped };
+    } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
   });
   ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { if (outcome === 'undo') interviews.undoOutcome(ivId); else interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
   ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {

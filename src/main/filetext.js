@@ -82,6 +82,73 @@ async function pdfText(bytes) {
   return String(text || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// PDF text with a blank line between paragraphs, for reading a document's layout (Interview questions, Bring in a file).
+// A paragraph break is a bigger gap between two lines than the usual line spacing. A page break is not one,
+// because a paragraph can go on to the next page.
+async function pdfParagraphText(bytes) {
+  const { getDocumentProxy } = await import('unpdf');
+  const doc = await getDocumentProxy(new Uint8Array(bytes));
+  const pages = [];
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const tc = await (await doc.getPage(p)).getTextContent();
+      // Pieces that sit on the same line are put back left to right. Some PDFs store a symbol font's pieces
+      // (Greek letters, math signs) at the end of the line, which would move "cos φ" to "cos ... φ".
+      const rows = [];
+      let row = []; let rowY = null;
+      const flush = () => { if (row.length) rows.push({ y: rowY, items: row }); row = []; rowY = null; };
+      for (const it of tc.items || []) {
+        if (!it || typeof it.str !== 'string') continue;
+        const t = Array.isArray(it.transform) ? it.transform : null;
+        const x = t ? t[4] : null; const iy = t ? t[5] : null;
+        if (rowY === null && it.str.trim() && iy !== null) rowY = iy;
+        row.push({ str: it.str, x, y: iy, w: it.width || 0, h: Math.abs(it.height || (t ? t[3] : 0) || 0) });
+        if (it.hasEOL) flush();
+      }
+      flush();
+      const lines = [];
+      for (const r of rows) {
+        const same = (it) => it.x !== null && it.y !== null && r.y !== null && Math.abs(it.y - r.y) <= Math.max(2, (it.h || 0) * 0.5);
+        const sortable = r.items.every((it) => !it.str.trim() || same(it));
+        const items = sortable ? r.items.filter((it) => it.str.trim()).map((it, i) => ({ ...it, i })).sort((a, b) => (a.x - b.x) || a.i - b.i) : r.items;
+        let text = ''; let end = null;
+        for (const it of items) {
+          // Spaces come from the gaps between pieces: the PDF's own space pieces can sit where a symbol goes.
+          if (sortable && end !== null && it.x !== null && it.x - end > Math.max(1.5, (it.h || 10) * 0.2) && !/\s$/.test(text) && !/^\s/.test(it.str)) text += ' ';
+          text += it.str;
+          if (it.x !== null) end = Math.max(end ?? -Infinity, it.x + it.w);
+        }
+        if (text.trim()) lines.push({ text, y: r.y });
+      }
+      pages.push(lines);
+    }
+  } finally { try { await doc.destroy(); } catch { /* ignore */ } }
+  const count = new Map(); // how often each line gap is seen; the most common one is the normal spacing
+  for (const lines of pages) {
+    for (let i = 1; i < lines.length; i++) {
+      const a = lines[i - 1].y; const b = lines[i].y;
+      if (typeof a !== 'number' || typeof b !== 'number') continue;
+      const g = Math.round((a - b) * 2) / 2; if (g > 0) count.set(g, (count.get(g) || 0) + 1);
+    }
+  }
+  const normal = [...count].sort((x, z) => z[1] - x[1])[0]?.[0] || 0;
+  // At a page break there is no gap to measure: a short last line that ends a sentence ends its paragraph.
+  const lens = pages.flat().map((l) => l.text.trim().length).sort((a, b) => a - b);
+  const full = lens[Math.floor(lens.length * 0.9)] || 0;
+  const out = []; let last = null;
+  for (const lines of pages) {
+    lines.forEach((l, i) => {
+      const prev = lines[i - 1];
+      const gap = prev && typeof prev.y === 'number' && typeof l.y === 'number' ? prev.y - l.y : 0;
+      const pageEnd = i === 0 && last && full && last.trim().length < full * 0.8 && /[.!?"”')\]]$/.test(last.trim());
+      if ((normal && gap > normal * 1.35) || pageEnd) out.push('');
+      last = l.text;
+      out.push(l.text.trimEnd());
+    });
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Any supported file -> text. Returns null for types it can't read.
 async function fileText(name, buf) {
   const ext = path.extname(name).toLowerCase();
@@ -91,4 +158,4 @@ async function fileText(name, buf) {
   return null;
 }
 
-module.exports = { parseSexpr, kicadText, pdfText, fileText, TEXT_EXT, KICAD_EXT };
+module.exports = { parseSexpr, kicadText, pdfText, pdfParagraphText, fileText, TEXT_EXT, KICAD_EXT };

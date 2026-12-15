@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { normalize, questionKind, companyNames, vocabFrom, FAMILY, COMPANY_QUESTIONS } = require('./qmatch');
 const { matchVocab } = require('./mywords');
+const { cuesFrom } = require('./qaimport');
 
 const STAGES = {
   recruiter: 'Recruiter or HR screen',
@@ -131,6 +132,7 @@ class Interviews {
     }
   }
   save() {
+    if (this.holdSave) return this.data; // a big import saves once at the end
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data, null, 1));
     fs.renameSync(`${this.file}.tmp`, this.file);
@@ -207,6 +209,76 @@ class Interviews {
     this.save(); return { questions: nq, ask: na };
   }
 
+  // A file of questions and answers (a PDF, .md or .txt, read by qaimport.js): every question with its answer, and every
+  // likely follow-up with its own answer, kept as a follow-up of that question (so a live call shows it when they ask it).
+  // Her own answers are kept. If a question already has a different kept answer, nothing is replaced: the file's answer
+  // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
+  importQA(ivId, parsed, { by = 'From your file', source = 'file' } = {}) {
+    const iv = this.get(ivId); if (!iv) return null;
+    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0 };
+    const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+    const sample = (full) => ({ cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: by, at: new Date().toISOString() });
+    // Keeps the file's answer, or leaves it as a sample when she already kept a different one.
+    const give = (q, full, counted) => {
+      full = String(full || '').trim(); if (!full) return;
+      if (q.answer?.approved) {
+        if (low(q.answer.full) === low(full)) { r.same++; return; }
+        // Only into an empty sample spot, or over an earlier sample from a file. A sample she is editing, or her
+        // words from a call, are never replaced.
+        if (q.draft && (q.draft.model !== by || q.draft.edited)) return;
+        if (!q.draft || low(q.draft.full) !== low(full)) { q.draft = sample(full); r.samples++; }
+        return;
+      }
+      this.keepAnswer(ivId, q.id, { cues: cuesFrom(full), number: '', full, by, keepDraft: true });
+      if (counted) r[counted]++;
+    };
+    // If anything fails partway, the interview goes back to how it was, so nothing half done is saved later.
+    const before = JSON.stringify(iv.questions); const beforeAsk = JSON.stringify(iv.askThem || null);
+    this.holdSave = true;
+    // Looked up once, so a big file into a big interview stays quick.
+    const tops = new Map(); const fus = new Map();
+    for (const x of iv.questions) { if (x.parentId) { const k = `${x.parentId}\n${low(x.text)}`; if (!fus.has(k)) fus.set(k, x); } else if (!tops.has(low(x.text))) tops.set(low(x.text), x); }
+    try {
+      for (const item of (parsed && parsed.questions) || []) {
+        const text = String(item.text || '').trim(); if (text.length < 6) continue;
+        // The same question already here (curly or straight apostrophes, any case) is used, not added again.
+        let q = tops.get(low(text)); let added = null;
+        if (!q) { [added] = this.addQuestions(ivId, [{ text }], source, { own: true }); q = added; if (q) tops.set(low(q.text), q); } // a follow-up with the same words doesn't block it
+        if (!q) continue;
+        if (added) r.questions++;
+        if (item.ref && !q.ref) q.ref = item.ref;
+        if (item.section && !q.section) q.section = item.section;
+        if (item.for && !q.askedBy) q.askedBy = item.for;
+        if (item.notes && !q.notes) q.notes = String(item.notes);
+        give(q, item.answer, 'answers');
+        for (const f of item.followUps || []) {
+          const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
+          let fq = fus.get(`${q.id}\n${low(ft)}`);
+          if (!fq) {
+            fq = { id: id('q'), text: ft, type: questionType(ft), source, parentId: q.id, answer: null, attempts: [] };
+            fus.set(`${q.id}\n${low(ft)}`, fq);
+            // Right after its question and that question's other follow-ups, so the list reads in order.
+            let at = iv.questions.indexOf(q);
+            while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === q.id) at++;
+            iv.questions.splice(at + 1, 0, fq);
+          }
+          if (f.who && !fq.askedBy) fq.askedBy = String(f.who).trim();
+          give(fq, f.answer, 'followUps');
+        }
+      }
+      const list = iv.askThem || (iv.askThem = []);
+      for (const t of (parsed && parsed.askThem) || []) {
+        const text = String(t || '').trim();
+        if (text.length >= 8 && !list.some((x) => low(x.text) === low(text))) { list.push({ id: id('a'), text }); r.ask++; }
+      }
+    } catch (e) {
+      iv.questions = JSON.parse(before); const a = JSON.parse(beforeAsk); if (a) iv.askThem = a; else delete iv.askThem;
+      throw e;
+    } finally { this.holdSave = false; }
+    this.save();
+    return r;
+  }
+
   // own: practicing a follow-up on its own (Practice, Answer their follow-up). A kept follow-up of one question
   // ("What was the result?") is not that same question, so it does not stop it from being added.
   addQuestions(ivId, list, source, { own = false } = {}) {
@@ -239,6 +311,7 @@ class Interviews {
   editDraft(ivId, qId, fields) {
     const q = this.question(ivId, qId); if (!q || !q.draft) return null;
     for (const k of ['cues', 'number', 'full']) if (fields[k] !== undefined) q.draft[k] = k === 'cues' ? [].concat(fields.cues).map(String).filter(Boolean) : String(fields[k]);
+    q.draft.edited = true; // her words now: bringing the same file in again never replaces them
     this.save(); return q;
   }
   dropDraft(ivId, qId) { const q = this.question(ivId, qId); if (q && q.draft) { delete q.draft; this.save(); } return q; }
