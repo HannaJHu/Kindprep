@@ -5,6 +5,8 @@
   const api = window.rm;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const warn = (m) => window.RM && window.RM.warn(m);
+  // Screen help's state (used by the key check below too).
+  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let held = false; let heldT = 0;
 
   // Pictures are shown from Blob URLs (the page only allows self and blob: images). One read per file.
   const files = new Map(); // file -> Promise of { url, data, mime } or null
@@ -35,22 +37,33 @@
     if (!zoomBox) {
       zoomBox = document.createElement('div'); zoomBox.className = 'piczoom'; zoomBox.hidden = true;
       zoomBox.setAttribute('role', 'dialog'); zoomBox.setAttribute('aria-modal', 'true'); zoomBox.setAttribute('aria-label', 'Full picture. Click or press Escape to close.');
-      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<img alt="The full picture"><p class="small">Click anywhere or press Escape to go back</p>';
-      zoomBox.addEventListener('click', closeZoom);
+      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<div class="piczoomwrap"><img alt="The full picture"></div><p class="small">Click the picture to make it bigger. Click outside it or press Escape to go back.</p>';
+      // Click the picture: twice as big, and you can scroll around it. Click again: back to fit. Click outside: close.
+      zoomBox.addEventListener('click', (e) => {
+        const img = zoomBox.querySelector('img');
+        if (e.target !== img) { closeZoom(); return; }
+        if (zoomBox.classList.contains('big')) { zoomBox.classList.remove('big'); img.style.width = ''; return; }
+        const w = img.clientWidth; zoomBox.classList.add('big'); img.style.width = `${Math.round(w * 2)}px`;
+      });
       // Escape closes it; Tab stays on it, so focus doesn't wander behind the dark cover.
       document.addEventListener('keydown', (e) => { if (!zoomBox || zoomBox.hidden) return; if (e.key === 'Escape') closeZoom(); else if (e.key === 'Tab') { e.preventDefault(); zoomBox.focus(); } });
       document.body.appendChild(zoomBox);
     }
-    zoomFrom = document.activeElement; zoomBox.querySelector('img').src = src; zoomBox.hidden = false; zoomBox.focus();
+    zoomFrom = document.activeElement; zoomBox.classList.remove('big'); const img = zoomBox.querySelector('img'); img.style.width = ''; img.src = src; zoomBox.hidden = false; zoomBox.focus();
   }
   function closeZoom() { zoomBox.hidden = true; if (zoomFrom && zoomFrom.focus) zoomFrom.focus(); zoomFrom = null; }
   async function zoomFile(file) { const x = await loadFile(file); if (x) zoom(x.url); else warn('This picture is missing.'); }
+
+  // Pictures need a Claude, Gemini or ChatGPT key. Say so before anything is clicked, not after a wait.
+  function hasKey() { const R = window.RM || {}; const k = R.KEYS || {}; if (!Object.keys(k).length) return true; return Boolean(k.anthropic || k.gemini || k.openai); }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-keysgo]')) { window.RM.showTab('settings'); if (window.setSection) window.setSection('keys'); } });
+  function keyCheck() { const ok = hasKey(); $('picKeyNote').hidden = ok; $('screenKeyMissing').hidden = ok || !S.screenHelp; if (!ok) { $('picAsk').disabled = true; $('screenGo').disabled = true; } else { $('picAsk').disabled = !D.image || D.busy; $('screenGo').disabled = busy; } return ok; }
 
   // The interview picked on the Live call page (the one Screen help uses).
   const liveNow = () => (($('liveIv') && $('liveIv').value) || '').split('|')[0] || '';
 
   // ---------- Diagram practice ----------
-  const D = { image: null, file: '', qId: '', list: [], i: 0, url: '', saved: false, ask: 0 };
+  const D = { image: null, file: '', qId: '', list: [], i: 0, url: '', saved: false, ask: 0, busy: false, from: null };
   let ownUrl = ''; // Blob URL made for a picked or pasted picture. Saved pictures keep theirs in the cache.
 
   // Which interview's prep to use, and where Save puts the questions.
@@ -63,7 +76,7 @@
       ? list.map((x) => `<option value="${esc(x.id)}">${esc(x.company)}${stage(x) ? ` · ${esc(stage(x))}` : ''}</option>`).join('')
       : '<option value="">No interview yet (uses your fact sheet)</option>';
     if (list.some((x) => x.id === want)) $('picIv').value = want;
-    saveLabel(); factsNote();
+    saveLabel(); factsNote(); savedPics(list.find((x) => x.id === $('picIv').value)); keyCheck();
   }
   const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent : ''; };
   function saveLabel() {
@@ -75,18 +88,33 @@
     $('picSaveState').textContent = n ? '' : 'Add an interview on My interviews to save these.';
   }
   function factsNote() { const S0 = (window.RM && window.RM.S) || {}; $('picFactsNote').hidden = Boolean(String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
-  $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); });
+  $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); fillIv(); });
+  $('picFactsGo').addEventListener('click', () => window.RM.showTab('facts'));
+  // The pictures already in this interview's questions (from a PDF or added by hand), to practice with in one click.
+  function savedPics(iv) {
+    const seen = new Set(); const pics = [];
+    for (const q of (iv && iv.questions) || []) for (const p of q.pictures || []) if (!seen.has(p.file)) { seen.add(p.file); pics.push({ file: p.file, qId: q.id, text: q.text }); }
+    const box = $('picSaved');
+    if (!pics.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<p class="small"><b>Or pick one from ${esc(ivName())}</b> <span class="muted">(${pics.length} ${pics.length === 1 ? 'picture' : 'pictures'})</span></p><div class="pracpicrow">${pics.slice(0, 60).map((p) => `<button class="qpicopen pracpick" data-savedpic="${esc(p.file)}" data-q="${esc(p.qId)}" title="${esc(p.text.slice(0, 120))}" aria-label="Practice with the picture for: ${esc(p.text.slice(0, 120))}"><img data-pic="${esc(p.file)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>`;
+    box.querySelectorAll('img[data-pic]').forEach((img) => showPicture(img, img.dataset.pic));
+    box.querySelectorAll('[data-savedpic]').forEach((b) => b.addEventListener('click', () => {
+      const p = pics.find((x) => x.file === b.dataset.savedpic && x.qId === b.dataset.q);
+      openPicture({ file: b.dataset.savedpic, ivId: $('picIv').value, qId: b.dataset.q, note: p ? p.text : '', from: null });
+    }));
+  }
 
   function setPicture(image, url) {
     if (ownUrl && ownUrl !== url) { URL.revokeObjectURL(ownUrl); ownUrl = ''; }
     D.ask++; // an answer still on its way belongs to the old picture
     D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false;
-    $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = false;
+    $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = !hasKey(); $('picAsk').textContent = 'Ask me about it';
     $('picQCard').hidden = true; $('picSaveState').textContent = '';
     $('picState').textContent = 'Now click Ask me about it.';
   }
   function useData(data, mime) {
-    D.file = ''; D.qId = '';
+    D.file = ''; D.qId = ''; D.from = null; $('picBack').hidden = true;
     const u = blobUrl(data, mime); setPicture({ data, mime }, u); ownUrl = u;
     fillIv();
   }
@@ -111,18 +139,26 @@
   });
 
   $('picAsk').addEventListener('click', async () => {
-    if (!D.image) return;
+    if (!D.image || !keyCheck()) return;
     const mine = ++D.ask;
-    $('picAsk').disabled = true; $('picState').textContent = 'Looking at the picture. This takes a few seconds.';
+    D.busy = true; $('picAsk').disabled = true; $('picStop').hidden = false; $('picState').textContent = 'Looking at the picture. This takes a few seconds.';
+    const slow = setTimeout(() => { if (mine === D.ask) $('picState').textContent = 'Still working. The AI is slow right now. Click Stop to cancel.'; }, 12000);
     try {
       const r = await api.vision.diagram($('picIv').value, D.image, $('picNote').value.trim());
-      if (mine !== D.ask) return; // a new picture was picked meanwhile
+      if (mine !== D.ask) return; // a new picture was picked, or Stop was clicked
       if (!r.ok) { $('picState').textContent = r.error; return; }
       D.list = r.questions; D.i = 0; D.saved = false;
       $('picState').textContent = `${r.questions.length} questions ready below.`;
+      $('picAsk').textContent = 'Ask new questions (replaces these)';
       showQ(); saveLabel();
       $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } finally { if (mine === D.ask) $('picAsk').disabled = !D.image; }
+    } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !hasKey(); } }
+  });
+  $('picStop').addEventListener('click', () => { D.ask++; D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image; $('picState').textContent = 'Stopped. Click Ask me about it to try again.'; });
+  $('picBackBtn').addEventListener('click', () => {
+    const f = D.from; if (!f) return;
+    window.RM.showTab('interview'); if (window.IV && window.IV.sub) window.IV.sub('questions');
+    setTimeout(() => { const c = document.querySelector(`[data-qcard="${CSS.escape(f.qId)}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flashcard'); setTimeout(() => c.classList.remove('flashcard'), 1600); } }, 80);
   });
   function showQ() {
     const q = D.list[D.i]; if (!q) return;
@@ -131,7 +167,7 @@
     $('picWhere').textContent = q.where ? `Look at ${q.where}` : '';
     $('picWhere').hidden = !q.where;
     $('picMine').value = ''; $('picModel').hidden = true; $('picModel').textContent = ''; $('picHint').hidden = true;
-    $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Start over';
+    $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Back to question 1';
     $('picSave').hidden = false;
   }
   $('picQThumbBtn').addEventListener('click', () => zoom(D.url));
@@ -158,57 +194,65 @@
   });
 
   // Opened from a question's picture on the Interview questions page: new questions about that picture.
-  async function openPicture({ file, ivId, qId, note }) {
+  // from: the question it was opened from, so Back to my questions can find it again.
+  async function openPicture({ file, ivId, qId, note, from = undefined }) {
     const x = await loadFile(file);
     if (!x) { warn('This picture is missing.'); return; }
     setPicture({ data: x.data, mime: x.mime }, x.url);
     D.file = file; D.qId = qId || '';
+    if (from !== null) { D.from = { ivId, qId: qId || '' }; }
+    $('picBack').hidden = !D.from;
     $('picNote').value = note ? String(note).slice(0, 300) : '';
     await fillIv(ivId);
     window.RM.showTab('diagram');
-    $('picAsk').click();
+    if (hasKey()) $('picAsk').click(); else keyCheck();
   }
   fillIv();
   // Fresh list each time the Diagrams page opens, so a new interview shows up.
   new MutationObserver(() => { if ($('tab-diagram').classList.contains('on')) fillIv(); }).observe($('tab-diagram'), { attributes: true, attributeFilter: ['class'] });
 
   // ---------- Screen help ----------
-  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let held = false; let heldT = 0;
   function settings(s) {
     S = s || {};
     const on = Boolean(S.screenHelp);
     $('screenHelpOn').checked = on;
-    $('screenHelpOnText').textContent = on ? 'Screen help is on' : 'Screen help is off';
     $('screenTools').hidden = !on; $('screenOffNote').hidden = on;
     $('screenReminder').hidden = !on || Boolean(S.screenHelpSeen);
+    $('screenRule').hidden = !on || !S.screenHelpSeen; // the reminder stays as one short line
     const hold = S.screenMode === 'hold';
     $('screenGo').textContent = hold ? 'Capture screen' : 'Capture and answer question';
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
-    $('screenKeyNote').innerHTML = (key ? `Shortcut <kbd>${esc(key)}</kbd> works in Zoom and Teams too.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
+    $('screenKeyNote').innerHTML = (key ? `During a Live call, press <kbd>${esc(key)}</kbd> from Zoom or Teams. It sends the question typed above too.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
       + 'During a call the answer also shows in the captions.';
     $('screenWhen').textContent = S.screenAuto
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
       : `Not capturing now. Kindprep captures only when you click${key ? ` or press ${key}` : ''}.`;
-    $('screenAuto').disabled = !on;
+    $('screenAuto').disabled = !on; $('screenAutoNote').hidden = on;
+    keyCheck();
     autoLoop();
   }
   $('screenHelpOn').addEventListener('change', () => {
-    window.RM.save($('screenHelpOn').checked ? { screenHelp: true } : { screenHelp: false, screenAuto: false });
+    // Turning it on shows the reminder again, so it's there before each interview.
+    window.RM.save($('screenHelpOn').checked ? { screenHelp: true, screenHelpSeen: false } : { screenHelp: false, screenAuto: false });
   });
   $('screenReminderOk').addEventListener('click', () => window.RM.save({ screenHelpSeen: true }));
   $('screenReminderOff').addEventListener('click', () => window.RM.save({ screenHelp: false, screenAuto: false }));
   $('screenMore').addEventListener('click', () => { window.RM.showTab('settings'); if (window.setSection) window.setSection('trigger'); setTimeout(() => $('screenSettings')?.scrollIntoView({ block: 'start' }), 60); });
+  let qT = 0;
+  $('screenQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => api.vision.setQuestion($('screenQ').value.trim()), 150); });
   $('screenQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(held && S.screenMode === 'hold' ? 'screenNow' : 'screenGo').click(); } });
 
   async function go(mode) {
-    if (busy && mode !== 'hold') return;
+    if ((busy && mode !== 'hold') || !keyCheck()) return;
     const r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
     if (r && !r.ok && !r.canceled && r.error) { busy = false; $('screenGo').disabled = false; $('screenState').textContent = r.error; }
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
   $('screenNow').addEventListener('click', () => go('held'));
   $('screenShotZoom').addEventListener('click', () => zoom(shotUrl));
+  $('screenStop').addEventListener('click', () => api.vision.screenStop());
+  let slowT = 0;
 
   // A short sign inside Kindprep after each capture (the sign over every app comes from the main process).
   let flashT = 0;
@@ -237,15 +281,18 @@
       busy = true; answer = ''; held = false; $('screenNow').hidden = true;
       $('screenAnswer').textContent = ''; $('screenOut').hidden = false;
       $('screenState').textContent = 'Answering from your prep...'; $('screenAnswer').setAttribute('aria-busy', 'true');
-      $('screenGo').disabled = true;
+      $('screenGo').disabled = true; $('screenStop').hidden = false;
+      clearTimeout(slowT); slowT = setTimeout(() => { if (busy && !answer) $('screenState').textContent = 'Still working. The AI is slow right now. Click Stop to cancel.'; }, 10000);
     } else if (m.state === 'text') {
       answer += m.text; $('screenAnswer').textContent = answer; // each piece adds to the answer
+      if (/^Still working/.test($('screenState').textContent)) $('screenState').textContent = 'Answering from your prep...';
     } else if (m.state === 'done') {
-      busy = false; $('screenGo').disabled = false;
+      busy = false; $('screenGo').disabled = false; $('screenStop').hidden = true; clearTimeout(slowT);
       $('screenAnswer').setAttribute('aria-busy', 'false');
       $('screenState').textContent = `Answer ready below. Done in ${(m.totalMs / 1000).toFixed(1)} seconds.`;
+      $('screenQ').value = ''; api.vision.setQuestion(''); // the next screenshot starts with an empty question
     } else if (m.state === 'error') {
-      busy = false; $('screenGo').disabled = false; $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
+      busy = false; $('screenGo').disabled = false; $('screenStop').hidden = true; clearTimeout(slowT); $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
     }
   });
 
@@ -260,6 +307,9 @@
       if (r && r.ok && r.changed && !busy) api.vision.screenAuto(liveNow());
     }, 10000);
   }
+
+  // Keys can change in Settings: check again each time Live call or the Diagrams page opens.
+  for (const id of ['tab-live', 'tab-diagram']) { const t = $(id); if (t) new MutationObserver(() => { if (t.classList.contains('on')) keyCheck(); }).observe(t, { attributes: true, attributeFilter: ['class'] }); }
 
   window.Vision = { settings, openPicture, showPicture, zoomFile };
   api.getSettings().then((s) => { if (s && !Object.keys(S).length) settings(s); }).catch(() => {});

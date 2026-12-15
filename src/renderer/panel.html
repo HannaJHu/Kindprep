@@ -119,6 +119,7 @@
     <div class="card" id="ivNew">
       <h2>Practice for my interview</h2>
       <p class="muted">Two things to start. Everything else is optional.</p>
+      <p class="muted small">Have a PDF of questions and answers? Create the interview first, then click Bring in a PDF of questions and answers.</p>
       <div class="ivrow">
         <label>Company<input id="ivCompany" placeholder="SpaceX"></label>
         <label>Which interview<select id="ivStage"></select></label>
@@ -306,12 +307,15 @@
     <div class="card" id="picCard">
       <h2>Diagram practice</h2>
       <p class="muted">Pick a schematic, a board layout, a product drawing or a screenshot. Kindprep asks what an interviewer might ask while pointing at it. Answer first, then see a model answer built from your prep.</p>
-      <label>Use prep from<select id="picIv" aria-label="Which interview's prep to use"></select></label>
-      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. Fill it in on My facts.</p>
-      <div class="row"><button id="picPick" class="primary">Pick a picture</button><span class="muted small">or paste a screenshot on this page with Ctrl+V</span></div>
+      <p id="picKeyNote" class="screennote small" hidden>Pictures need a Claude, Gemini or ChatGPT key. <button class="linkbtn small" data-keysgo>Add a key in Settings</button></p>
+      <p id="picBack" hidden><button id="picBackBtn" class="linkbtn small">Back to my questions</button></p>
+      <label>Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
+      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. <button id="picFactsGo" class="linkbtn small">Fill in My facts</button></p>
+      <div id="picSaved" class="pracpics" hidden></div>
+      <div class="row"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or paste a screenshot here with Ctrl+V. PDFs go in on Interview questions.</span></div>
       <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
       <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
-      <div class="row"><button id="picAsk" class="primary" disabled>Ask me about it</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
+      <div class="row"><button id="picAsk" class="primary" disabled>Ask me about it</button><button id="picStop" class="ghost" hidden>Stop</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
     </div>
     <div class="card" id="picQCard" hidden>
       <div class="picqrow">
@@ -323,6 +327,7 @@
         </div>
       </div>
       <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
+      <p class="muted small">Your typed answer isn't saved. Save keeps the questions and model answers.</p>
       <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button></div>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
       <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
@@ -340,11 +345,18 @@
       <p id="packNote" class="muted small"></p>
     </div>
     <div class="card screencard" id="screenCard">
-      <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" role="switch"> <span id="screenHelpOnText">Screen help is on</span></label></div>
-      <p class="muted small">They show something on screen and ask about it? Click the button. Kindprep takes one screenshot of your whole screen and answers from your own prep. It doesn't listen. For spoken questions, use Get answer. The screenshot goes to the AI to make the answer. Kindprep doesn't save it.</p>
-      <div id="screenReminder" class="screennote" hidden><p class="small">Only use Screen help when AI help is allowed. Ask the interviewer or customer first.</p><div class="row"><button id="screenReminderOk" class="ghost small">They said it's okay</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
+      <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" class="switch" role="switch"> <span id="screenHelpOnText">Use Screen help</span></label></div>
+      <p class="muted small">They show something on screen and ask about it? Click the button. Kindprep takes one screenshot and answers from your own prep. It doesn't listen. For spoken questions, use Get answer.</p>
+      <details class="small"><summary>What gets sent, and which screen</summary>
+        <p class="muted small">The screenshot, their question and your prep (fact sheet, resume, kept answers and notes) go to your AI to make the answer. Kindprep doesn't save the screenshot.</p>
+        <p class="muted small">With two screens, the button takes the screen Kindprep isn't on. The key takes the screen your mouse is on.</p>
+        <p class="muted small">A small red sign shows in the top-right corner for 2 seconds. If you share that screen, people on the call can see it.</p>
+      </details>
+      <div id="screenReminder" class="screennote" hidden><p class="small">Only use Screen help when AI help is allowed. Ask the interviewer or customer first.</p><div class="row"><button id="screenReminderOk" class="ghost small">Got it, I'll ask first</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
+      <p id="screenRule" class="muted small" hidden>Use it only if they said AI help is okay.</p>
+      <p id="screenKeyMissing" class="screennote small" hidden>Screen help needs a Claude, Gemini or ChatGPT key. <button class="linkbtn small" data-keysgo>Add a key in Settings</button></p>
       <div id="screenTools">
-        <div class="row screenrow"><input id="screenQ" placeholder="Type their question here (helps the answer)" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer from this screenshot</button></div>
+        <div class="row screenrow"><input id="screenQ" placeholder="Their question about this screen (optional)" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer from this screenshot</button><button id="screenStop" class="ghost" hidden>Stop</button></div>
         <p class="small screenkey" id="screenKeyNote"></p>
         <p class="muted small" id="screenWhen"></p>
         <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
@@ -700,11 +712,11 @@
             <span class="setctl wide"><select id="screenMode"><option value="answer">Capture and answer question</option><option value="hold">Capture only, answer when I click</option></select></span>
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Screen help key</b><span>Works from any app, like Zoom or Teams, while Screen help is on. During a call the answer shows in the captions.</span></span>
+            <span class="setinfo"><b>Screen help key</b><span>Works during a Live call, from any app like Zoom or Teams. The answer shows in the captions. It doesn't take the key from other apps outside a call.</span></span>
             <span class="setctl wide"><input id="screenAccelerator" placeholder="Click, then press keys"></span>
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>Off unless you turn it on. Only during a call. Looks every 10 seconds and answers when the screen changes. A red sign shows in the top-right corner, over every app, the whole time.</span></span>
+            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>Off unless you turn it on. Only during a call. Looks every 10 seconds and answers when the screen changes. A red sign shows in the top-right corner, over every app, the whole time. The Hide overlay key turns it off.</span><span id="screenAutoNote" hidden>Turn on Screen help first.</span></span>
             <input type="checkbox" id="screenAuto" class="switch" role="switch">
           </label>
         </div>

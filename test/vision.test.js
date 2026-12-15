@@ -115,3 +115,24 @@ test('the main process loads the picture helpers it uses', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
   assert.match(src, /const vision = require\('\.\/vision'\)/);
 });
+
+test('the Screen help key works only during a call, so it never takes Ctrl+Alt+1 from Word the rest of the time', () => {
+  const Module = require('module');
+  const registered = new Set();
+  const fake = { globalShortcut: { register: (a) => { registered.add(a); return true; }, unregister: (a) => registered.delete(a), unregisterAll: () => registered.clear() } };
+  const load = Module._load;
+  Module._load = function (req, ...rest) { return req === 'electron' ? fake : load.call(this, req, ...rest); };
+  process.env.KINDPREP_NO_HOOK = '1';
+  let triggers;
+  try { delete require.cache[require.resolve('../src/main/triggers')]; triggers = require('../src/main/triggers'); } finally { Module._load = load; }
+  const h = { onTrigger() {}, onPanic() {}, onExpand() {}, onScreen() {}, onNextMatch() {}, onStatus() {} };
+  const settings = { triggerAccelerator: 'F9', panicAccelerator: 'Ctrl+Shift+H', screenHelp: true, screenAccelerator: 'Ctrl+Alt+1', nextMatchAccelerator: 'Ctrl+Shift+N' };
+  triggers.setup(settings, h);
+  assert.ok(!registered.has('Ctrl+Alt+1'), 'not outside a call');
+  triggers.setCallKeys(true);
+  assert.ok(registered.has('Ctrl+Alt+1'), 'on during a call');
+  triggers.setup({ ...settings, screenHelp: false }, h); // turned off during the call
+  assert.ok(!registered.has('Ctrl+Alt+1'), 'off when Screen help is off');
+  triggers.setCallKeys(false);
+  triggers.stop();
+});

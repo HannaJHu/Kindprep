@@ -106,7 +106,8 @@ function setupTriggers() {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
     onNextMatch: () => nextMatch(),
-    onPanic: () => ov?.panic(),
+    // The Hide overlay key also stops Capture by itself, so one key ends all screen capture fast.
+    onPanic: () => { ov?.panic(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
     onScreen: () => screenKey(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -174,8 +175,8 @@ function startCall() {
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
   ov?.startCall(); // the captions and the button appear for the call
-  const keyNotes = []; triggers.setCallKeys(true, keyNotes); // Next match key, during calls only
-  const keyWarn = keyNotes.length ? `The Next match key could not be set (${keyNotes[0]}). Use the Next match button, or pick another key in Settings.` : '';
+  const keyNotes = []; triggers.setCallKeys(true, keyNotes); // Next match and Screen help keys, during calls only
+  const keyWarn = keyNotes.length ? `A call key could not be set (${keyNotes[0]}). Use the buttons in Kindprep, or pick another key in Settings.` : '';
   sw.done({ engine });
   updateSign();
   return { ok: true, warning: [warning, keyWarn].filter(Boolean).join(' ') };
@@ -1158,8 +1159,19 @@ function setupIPC() {
   // permission. This feature doesn't hide Kindprep from screen sharing. When you click the button in Kindprep,
   // Kindprep's own window fades out for a moment so the screenshot shows the call and not Kindprep.
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function grabScreen(maxWidth = 1440, { stepAside = false } = {}) {
-    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  // Which screen: the key and Capture by itself take the screen your mouse is on. The button, with two or more
+  // screens, takes a screen Kindprep isn't on (your mouse is on Kindprep when you click, and the call is elsewhere).
+  function pickDisplay(from) {
+    const mouse = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
+    const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
+    const mine = screen.getDisplayMatching(panel.getBounds());
+    if (mouse.id !== mine.id) return mouse;
+    return all.find((x) => x.id !== mine.id && x.id === screen.getPrimaryDisplay().id) || all.find((x) => x.id !== mine.id) || mouse;
+  }
+  let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
+  async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key' } = {}) {
+    const d = pickDisplay(from); shotDisplay = d;
     const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
     const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
     const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
@@ -1181,7 +1193,7 @@ function setupIPC() {
   // time Capture by itself is running. It is a small always-on-top window at the top of the screen.
   let signWin = null; let flashUntil = 0; let flashTimer = null;
   function signText() {
-    if (settings.screenHelp && settings.screenAuto && call) return 'Kindprep is capturing your screen. Turn off on Live call.';
+    if (settings.screenHelp && settings.screenAuto && call) return settings.panicAccelerator ? `Kindprep is checking your screen. Press ${settings.panicAccelerator} to stop.` : 'Kindprep is checking your screen. Turn off on Live call.';
     if (Date.now() < flashUntil) return 'Kindprep took one screenshot';
     return '';
   }
@@ -1195,7 +1207,7 @@ function setupIPC() {
           webPreferences: { contextIsolation: true, sandbox: true } });
         signWin.setAlwaysOnTop(true, 'screen-saver'); signWin.setVisibleOnAllWorkspaces(true); // small, in the top-right corner, so it covers no call buttons
       }
-      const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      const d = (shotDisplay && screen.getAllDisplays().find((x) => x.id === shotDisplay.id) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
       signWin.setBounds({ x: d.x + d.width - 480 - 12, y: d.y + 12, width: 480, height: 34 });
       signWin.loadFile(path.join(__dirname, '../renderer/sign.html'), { query: { t: text } }).catch(() => {});
       signWin.showInactive();
@@ -1228,13 +1240,15 @@ function setupIPC() {
   // Screen help: one click captures the screen and answers (or only captures, if you picked that in Settings).
   // Words stream to Kindprep as they come; during a call they also show in the captions.
   let heldShot = null; let heldWaiting = false; let screenCtl = null;
+  let typedQuestion = ''; // what's in the question box on Live call, so the key sends it too
+  ipcMain.on('vision:setQuestion', (_e, q) => { typedQuestion = String(q || '').slice(0, 600); });
   async function screenGo(ivId, question, mode = 'answer', from = 'button') {
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
     let ctl = null;
     try {
       if (mode !== 'held') {
-        const img = await grabScreen(1440, { stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
+        const img = await grabScreen(1440, { from, stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
         heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
         flashSign();
         if (from === 'key') showPanelQuietly(); // after the screenshot, so Kindprep isn't in it
@@ -1270,12 +1284,14 @@ function setupIPC() {
       } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; if (heldShot === shot) heldShot = null; } } // a newer Capture only screenshot stays
     } catch (e) {
       if (ctl && screenCtl && screenCtl !== ctl) return { ok: false, canceled: true }; // a newer capture took over: say nothing
+      if (ctl && ctl.stopped) { tell({ state: 'error', error: 'Stopped.' }); if (call) ov?.send('answer', { state: 'error', text: 'Stopped.' }); return { ok: false, canceled: true }; }
       const error = ctl && ctl.signal.aborted ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
       tell({ state: 'error', error }); if (call) ov?.send('answer', { state: 'error', text: error });
       return { ok: false, error };
     }
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
+  ipcMain.handle('vision:screenStop', () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } return { ok: true }; });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.
   function showPanelQuietly() { if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }
@@ -1283,7 +1299,7 @@ function setupIPC() {
     if (!settings.screenHelp) return;
     // Capture only: the first press captures, the next press (within 3 minutes) answers.
     const answerHeld = settings.screenMode === 'hold' && heldWaiting && heldShot && Date.now() - heldShot.at < 180000;
-    const going = screenGo(interviews?.liveId?.(), '', answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
+    const going = screenGo(interviews?.liveId?.(), typedQuestion, answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
     if (answerHeld) showPanelQuietly(); // no new screenshot, so Kindprep can show right away
     return going;
   };

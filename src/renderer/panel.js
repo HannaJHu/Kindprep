@@ -288,7 +288,7 @@ document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener
 const save = (patch) => api.saveSettings(patch).then(fill);
 
 // Turning Screen help off also turns off Capture by itself, so it never comes back on by surprise.
-CHECKS.forEach((k) => $(k).addEventListener('change', () => save(k === 'screenHelp' && !$(k).checked ? { screenHelp: false, screenAuto: false } : { [k]: $(k).checked })));
+CHECKS.forEach((k) => $(k).addEventListener('change', () => save(k === 'screenHelp' ? ($(k).checked ? { screenHelp: true, screenHelpSeen: false } : { screenHelp: false, screenAuto: false }) : { [k]: $(k).checked })));
 SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value, ...(/Model$/.test(k) ? { aiPlan: '' } : {}) }).then(() => { if (k === 'sttEngine') { refreshKeys(); modelState(); } if (/Model$/.test(k)) showPlans(); })));
 // ---------- money-saving switch ----------
 const PLAN_TEXT = { cheapest: 'Free AIs first (Groq, then Gemini).', balanced: 'Claude Haiku: fast, careful, very cheap.', best: 'Claude Sonnet: the most natural answers.' };

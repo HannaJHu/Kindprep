@@ -138,6 +138,8 @@ contextBridge.exposeInMainWorld('rm', {
     screenGo: (ivId, question, mode) => ipcRenderer.invoke('vision:screenGo', ivId, question, mode),
     screenAuto: (ivId) => ipcRenderer.invoke('vision:screenAuto', ivId),
     screenChanged: (reset) => ipcRenderer.invoke('vision:screenChanged', reset),
+    screenStop: () => ipcRenderer.invoke('vision:screenStop'),
+    setQuestion: (q) => ipcRenderer.send('vision:setQuestion', String(q || '')),
   },
   onScreenHelp: on('screenhelp'),
   onReport: on('report'),
