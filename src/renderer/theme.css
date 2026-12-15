@@ -1431,3 +1431,4 @@ aside nav [data-tab="learned"], aside nav [data-tab="arena"] { --tile: var(--acc
 /* 1.0.3: every sidebar icon sits on the same soft teal tile (the one Practice, Interview questions and My stories already used). */
 aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 :root[data-theme="dark"] aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: var(--aqua); }
+.fucard { margin-left: 28px; border-left: 3px solid var(--line); }

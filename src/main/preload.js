@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('rm', {
     askThem: (ivId) => ipcRenderer.invoke('iv:askThem', ivId),
     calendar: (ivId, kind) => ipcRenderer.invoke('iv:calendar', ivId, kind),
     addQuestions: (ivId, text) => ipcRenderer.invoke('iv:addQuestions', ivId, text),
+    importFile: (ivId) => ipcRenderer.invoke('iv:importFile', ivId), // a PDF, .md or .txt of questions, answers and follow-ups
     removeQuestion: (ivId, qId) => ipcRenderer.invoke('iv:removeQuestion', ivId, qId),
     guess: (ivId) => ipcRenderer.invoke('iv:guess', ivId),
     draftStories: () => ipcRenderer.invoke('iv:draftStories'),

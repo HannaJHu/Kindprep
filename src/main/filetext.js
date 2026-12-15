@@ -82,6 +82,51 @@ async function pdfText(bytes) {
   return String(text || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// PDF text with a blank line between paragraphs, for reading a document's layout (Interview questions, Bring in a file).
+// A paragraph break is a bigger gap between two lines than the usual line spacing. A page break is not one,
+// because a paragraph can go on to the next page.
+async function pdfParagraphText(bytes) {
+  const { getDocumentProxy } = await import('unpdf');
+  const doc = await getDocumentProxy(new Uint8Array(bytes));
+  const pages = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    const lines = []; let text = ''; let y = null;
+    for (const it of tc.items || []) {
+      if (!it || typeof it.str !== 'string') continue;
+      if (y === null && it.str.trim() && Array.isArray(it.transform)) y = it.transform[5];
+      text += it.str;
+      if (it.hasEOL) { lines.push({ text, y }); text = ''; y = null; }
+    }
+    if (text.trim()) lines.push({ text, y });
+    pages.push(lines.filter((l) => l.text.trim()));
+  }
+  const count = new Map(); // how often each line gap is seen; the most common one is the normal spacing
+  for (const lines of pages) {
+    for (let i = 1; i < lines.length; i++) {
+      const a = lines[i - 1].y; const b = lines[i].y;
+      if (typeof a !== 'number' || typeof b !== 'number') continue;
+      const g = Math.round((a - b) * 2) / 2; if (g > 0) count.set(g, (count.get(g) || 0) + 1);
+    }
+  }
+  const normal = [...count].sort((x, z) => z[1] - x[1])[0]?.[0] || 0;
+  // At a page break there is no gap to measure: a short last line that ends a sentence ends its paragraph.
+  const lens = pages.flat().map((l) => l.text.trim().length).sort((a, b) => a - b);
+  const full = lens[Math.floor(lens.length * 0.9)] || 0;
+  const out = []; let last = null;
+  for (const lines of pages) {
+    lines.forEach((l, i) => {
+      const prev = lines[i - 1];
+      const gap = prev && typeof prev.y === 'number' && typeof l.y === 'number' ? prev.y - l.y : 0;
+      const pageEnd = i === 0 && last && full && last.trim().length < full * 0.8 && /[.!?"”')\]]$/.test(last.trim());
+      if ((normal && gap > normal * 1.35) || pageEnd) out.push('');
+      last = l.text;
+      out.push(l.text.replace(/[ \t]+$/, ''));
+    });
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Any supported file -> text. Returns null for types it can't read.
 async function fileText(name, buf) {
   const ext = path.extname(name).toLowerCase();
@@ -91,4 +136,4 @@ async function fileText(name, buf) {
   return null;
 }
 
-module.exports = { parseSexpr, kicadText, pdfText, fileText, TEXT_EXT, KICAD_EXT };
+module.exports = { parseSexpr, kicadText, pdfText, pdfParagraphText, fileText, TEXT_EXT, KICAD_EXT };

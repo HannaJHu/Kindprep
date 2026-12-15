@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { normalize, questionKind, companyNames, vocabFrom, FAMILY, COMPANY_QUESTIONS } = require('./qmatch');
 const { matchVocab } = require('./mywords');
+const { cuesFrom } = require('./qaimport');
 
 const STAGES = {
   recruiter: 'Recruiter or HR screen',
@@ -131,6 +132,7 @@ class Interviews {
     }
   }
   save() {
+    if (this.holdSave) return this.data; // a big import saves once at the end
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data, null, 1));
     fs.renameSync(`${this.file}.tmp`, this.file);
@@ -205,6 +207,62 @@ class Interviews {
       if (added) nq++;
     }
     this.save(); return { questions: nq, ask: na };
+  }
+
+  // A file of questions and answers (a PDF, .md or .txt, read by qaimport.js): every question with its answer, and every
+  // likely follow-up with its own answer, kept as a follow-up of that question (so a live call shows it when they ask it).
+  // Her own answers are kept. If a question already has a different kept answer, nothing is replaced: the file's answer
+  // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
+  importQA(ivId, parsed, { by = 'From your file' } = {}) {
+    const iv = this.get(ivId); if (!iv) return null;
+    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0 };
+    const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+    const sample = (full) => ({ cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: by, at: new Date().toISOString() });
+    // Keeps the file's answer, or leaves it as a sample when she already kept a different one.
+    const give = (q, full, counted) => {
+      full = String(full || '').trim(); if (!full) return;
+      if (q.answer?.approved) {
+        if (low(q.answer.full) === low(full)) { r.same++; return; }
+        if (!q.draft || low(q.draft.full) !== low(full)) { q.draft = sample(full); r.samples++; }
+        return;
+      }
+      this.keepAnswer(ivId, q.id, { cues: cuesFrom(full), number: '', full, by, keepDraft: true });
+      if (counted) r[counted]++;
+    };
+    this.holdSave = true;
+    try {
+      for (const item of (parsed && parsed.questions) || []) {
+        const text = String(item.text || '').trim(); if (text.length < 6) continue;
+        const [added] = this.addQuestions(ivId, [{ text }], 'file', { own: true }); // a follow-up with the same words doesn't block it
+        const q = added || iv.questions.find((x) => !x.parentId && low(x.text) === low(text));
+        if (!q) continue;
+        if (added) r.questions++;
+        if (item.ref && !q.ref) q.ref = item.ref;
+        if (item.section && !q.section) q.section = item.section;
+        if (item.for && !q.askedBy) q.askedBy = item.for;
+        give(q, item.answer, 'answers');
+        for (const f of item.followUps || []) {
+          const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
+          let fq = iv.questions.find((x) => x.parentId === q.id && low(x.text) === low(ft));
+          if (!fq) {
+            fq = { id: id('q'), text: ft, type: questionType(ft), source: 'file', parentId: q.id, answer: null, attempts: [] };
+            // Right after its question and that question's other follow-ups, so the list reads in order.
+            let at = iv.questions.indexOf(q);
+            while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === q.id) at++;
+            iv.questions.splice(at + 1, 0, fq);
+          }
+          if (f.who && !fq.askedBy) fq.askedBy = String(f.who).trim();
+          give(fq, f.answer, 'followUps');
+        }
+      }
+      const list = iv.askThem || (iv.askThem = []);
+      for (const t of (parsed && parsed.askThem) || []) {
+        const text = String(t || '').trim();
+        if (text.length >= 8 && !list.some((x) => low(x.text) === low(text))) { list.push({ id: id('a'), text }); r.ask++; }
+      }
+    } finally { this.holdSave = false; }
+    this.save();
+    return r;
   }
 
   // own: practicing a follow-up on its own (Practice, Answer their follow-up). A kept follow-up of one question

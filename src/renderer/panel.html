@@ -214,7 +214,8 @@
           <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep guide (### Q: blocks) to bring in its answers too."></textarea></label>
-          <button id="ivAddQs" class="ghost">Add these questions</button>
+          <div class="row"><button id="ivAddQs" class="ghost">Add these questions</button><button id="ivImportFile" class="ghost" title="A PDF, .md or .txt with numbered questions, their answers and likely follow-ups">Bring in a PDF of questions and answers</button></div>
+          <p id="ivImportState" class="muted small" role="status" aria-live="polite">Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.</p>
         </div>
         <div class="card" id="ivAskCard">
           <h2>Questions I'll ask them</h2>
