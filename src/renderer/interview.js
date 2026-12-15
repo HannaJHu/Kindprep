@@ -685,7 +685,7 @@
   }
   $('ivImportFile').addEventListener('click', async () => {
     const cur = iv(); if (!cur) { warn('Pick an interview first.'); return; }
-    const b = $('ivImportFile'); b.disabled = true; $('ivImportState').textContent = 'Pick your file. Reading it takes a few seconds.';
+    const b = $('ivImportFile'); b.disabled = true; $('ivImportState').textContent = 'Pick your file. Reading it takes a few seconds, up to about 10 for a long PDF with pictures.';
     let r = null; try { r = await api.iv.importFile(cur.id); } catch { r = { ok: false, error: 'That file could not be brought in. Try again.' }; }
     b.disabled = false;
     if (r.canceled) { $('ivImportState').textContent = 'Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.'; return; }

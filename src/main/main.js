@@ -1140,7 +1140,7 @@ function setupIPC() {
   ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId) => {
     try {
       if (!interviews.get(ivId)) { ivId = interviews.get(interviews.data.activeInterview) ? interviews.data.activeInterview : interviews.liveId(); parentId = null; }
-      if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on the Interview page first, then save these to it.' };
+      if (!interviews.get(ivId)) return { ok: false, error: 'Add an interview on My interviews first, then save these to it.' };
       let file = image && image.file && vision.PICTURE_NAME.test(image.file) ? image.file : null;
       if (!file && goodImage(image)) file = savePicture(Buffer.from(String(image.data), 'base64'), image.mime);
       const n = interviews.addPictureQuestions(ivId, parentId || null, file, (questions || []).slice(0, 8));
@@ -1170,7 +1170,7 @@ function setupIPC() {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
       const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
-      if (!src || src.thumbnail.isEmpty()) throw new Error('Kindprep couldn\'t see the screen. On a Mac, allow screen recording for Kindprep in System Settings, Privacy.');
+      if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Kindprep couldn\'t see the screen. Allow screen recording for Kindprep in System Settings, Privacy.' : 'Kindprep couldn\'t see the screen. Try again. If it keeps happening, restart Kindprep.');
       return src.thumbnail;
     } finally {
       if (aside && !panel.isDestroyed()) panel.setOpacity(1);
