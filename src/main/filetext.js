@@ -89,18 +89,40 @@ async function pdfParagraphText(bytes) {
   const { getDocumentProxy } = await import('unpdf');
   const doc = await getDocumentProxy(new Uint8Array(bytes));
   const pages = [];
-  for (let p = 1; p <= doc.numPages; p++) {
-    const tc = await (await doc.getPage(p)).getTextContent();
-    const lines = []; let text = ''; let y = null;
-    for (const it of tc.items || []) {
-      if (!it || typeof it.str !== 'string') continue;
-      if (y === null && it.str.trim() && Array.isArray(it.transform)) y = it.transform[5];
-      text += it.str;
-      if (it.hasEOL) { lines.push({ text, y }); text = ''; y = null; }
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const tc = await (await doc.getPage(p)).getTextContent();
+      // Pieces that sit on the same line are put back left to right. Some PDFs store a symbol font's pieces
+      // (Greek letters, math signs) at the end of the line, which would move "cos φ" to "cos ... φ".
+      const rows = [];
+      let row = []; let rowY = null;
+      const flush = () => { if (row.length) rows.push({ y: rowY, items: row }); row = []; rowY = null; };
+      for (const it of tc.items || []) {
+        if (!it || typeof it.str !== 'string') continue;
+        const t = Array.isArray(it.transform) ? it.transform : null;
+        const x = t ? t[4] : null; const iy = t ? t[5] : null;
+        if (rowY === null && it.str.trim() && iy !== null) rowY = iy;
+        row.push({ str: it.str, x, y: iy, w: it.width || 0, h: Math.abs(it.height || (t ? t[3] : 0) || 0) });
+        if (it.hasEOL) flush();
+      }
+      flush();
+      const lines = [];
+      for (const r of rows) {
+        const same = (it) => it.x !== null && it.y !== null && r.y !== null && Math.abs(it.y - r.y) <= Math.max(2, (it.h || 0) * 0.5);
+        const sortable = r.items.every((it) => !it.str.trim() || same(it));
+        const items = sortable ? r.items.filter((it) => it.str.trim()).map((it, i) => ({ ...it, i })).sort((a, b) => (a.x - b.x) || a.i - b.i) : r.items;
+        let text = ''; let end = null;
+        for (const it of items) {
+          // Spaces come from the gaps between pieces: the PDF's own space pieces can sit where a symbol goes.
+          if (sortable && end !== null && it.x !== null && it.x - end > Math.max(1.5, (it.h || 10) * 0.2) && !/\s$/.test(text) && !/^\s/.test(it.str)) text += ' ';
+          text += it.str;
+          if (it.x !== null) end = Math.max(end ?? -Infinity, it.x + it.w);
+        }
+        if (text.trim()) lines.push({ text, y: r.y });
+      }
+      pages.push(lines);
     }
-    if (text.trim()) lines.push({ text, y });
-    pages.push(lines.filter((l) => l.text.trim()));
-  }
+  } finally { try { await doc.destroy(); } catch { /* ignore */ } }
   const count = new Map(); // how often each line gap is seen; the most common one is the normal spacing
   for (const lines of pages) {
     for (let i = 1; i < lines.length; i++) {

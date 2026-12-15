@@ -223,23 +223,30 @@ class Interviews {
       full = String(full || '').trim(); if (!full) return;
       if (q.answer?.approved) {
         if (low(q.answer.full) === low(full)) { r.same++; return; }
+        // Only into an empty sample spot, or over an earlier sample from a file. A sample she is editing, or her
+        // words from a call, are never replaced.
+        if (q.draft && q.draft.model !== by) return;
         if (!q.draft || low(q.draft.full) !== low(full)) { q.draft = sample(full); r.samples++; }
         return;
       }
       this.keepAnswer(ivId, q.id, { cues: cuesFrom(full), number: '', full, by, keepDraft: true });
       if (counted) r[counted]++;
     };
+    // If anything fails partway, the interview goes back to how it was, so nothing half done is saved later.
+    const before = JSON.stringify(iv.questions); const beforeAsk = JSON.stringify(iv.askThem || null);
     this.holdSave = true;
     try {
       for (const item of (parsed && parsed.questions) || []) {
         const text = String(item.text || '').trim(); if (text.length < 6) continue;
-        const [added] = this.addQuestions(ivId, [{ text }], 'file', { own: true }); // a follow-up with the same words doesn't block it
-        const q = added || iv.questions.find((x) => !x.parentId && low(x.text) === low(text));
+        // The same question already here (curly or straight apostrophes, any case) is used, not added again.
+        let q = iv.questions.find((x) => !x.parentId && low(x.text) === low(text)); let added = null;
+        if (!q) { [added] = this.addQuestions(ivId, [{ text }], 'file', { own: true }); q = added; } // a follow-up with the same words doesn't block it
         if (!q) continue;
         if (added) r.questions++;
         if (item.ref && !q.ref) q.ref = item.ref;
         if (item.section && !q.section) q.section = item.section;
         if (item.for && !q.askedBy) q.askedBy = item.for;
+        if (item.notes && !q.notes) q.notes = String(item.notes);
         give(q, item.answer, 'answers');
         for (const f of item.followUps || []) {
           const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
@@ -260,6 +267,9 @@ class Interviews {
         const text = String(t || '').trim();
         if (text.length >= 8 && !list.some((x) => low(x.text) === low(text))) { list.push({ id: id('a'), text }); r.ask++; }
       }
+    } catch (e) {
+      iv.questions = JSON.parse(before); const a = JSON.parse(beforeAsk); if (a) iv.askThem = a; else delete iv.askThem;
+      throw e;
     } finally { this.holdSave = false; }
     this.save();
     return r;

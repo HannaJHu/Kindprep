@@ -137,6 +137,9 @@ function plainFollowUp(lines, i, W) {
   return { text: clean(m[1]), who: clean(m[2] || ''), used: 1 };
 }
 
+// Notes for her eyes only, inside a question: "Options list, for you to read, not to say", or a #### heading.
+const NOTES_MARK = /\b(?:for you to read|not to say|not for saying|notes? (?:for|to) (?:you|yourself|me)|reminders? for (?:you|me)|don'?t say (?:this|these))\b/i;
+
 function parseQA(text) {
   const lines = readLines(text);
   const W = wrapWidth(lines);
@@ -146,8 +149,9 @@ function parseQA(text) {
   let cur = null; let fu = null; let inFollow = false; let ask = null;
   let answerOpen = false; // a "Q:" question waits for its "A:" or its first answer line
 
+  let inNotes = false; // lines under a notes heading go to the question's notes, not to an answer
   const closeFollow = () => { if (fu && cur) { cur.followUps.push(fu); } fu = null; };
-  const closeQuestion = () => { closeFollow(); if (cur) questions.push(cur); cur = null; inFollow = false; answerOpen = false; };
+  const closeQuestion = () => { closeFollow(); if (cur) questions.push(cur); cur = null; inFollow = false; inNotes = false; answerOpen = false; };
   const closeAsk = () => { if (ask) { const t = clean(ask.replace(/^\d{1,3}\s*[.)]\s*/, '').replace(BULLET, '')); if (t.length >= 8) askThem.push(t); } ask = null; };
   const startSection = (title) => {
     closeQuestion(); closeAsk();
@@ -158,7 +162,7 @@ function parseQA(text) {
   const startQuestion = (num, title, ref = '') => {
     closeQuestion();
     const tag = title.match(TAG);
-    cur = { num, text: clean(title.replace(TAG, '')), ref: clean(ref || (tag ? tag[1] : '')).replace(/\s+/g, ''), section, for: sectionFor(section), lines: [], followUps: [] };
+    cur = { num, text: clean(title.replace(TAG, '')), ref: clean(ref || (tag ? tag[1] : '')).replace(/\s+/g, ''), section, for: sectionFor(section), lines: [], notes: [], followUps: [] };
     if (num) lastNum = num; sectionFresh = false;
   };
 
@@ -179,6 +183,12 @@ function parseQA(text) {
     }
 
     if (mode === 'skip') continue;
+
+    // A ### heading that isn't a question ("### Behavioral"): a new part inside this section, so numbering can restart.
+    if (l.level === 3 && !NUMBERED.test(t) && !isQuestionLike(t) && !FOLLOW_MARK.test(t) && !/^for\s+/i.test(t)) {
+      if (mode === 'q') { closeQuestion(); sectionFresh = true; }
+      continue;
+    }
 
     if (mode === 'ask') {
       const item = t.match(/^\d{1,3}\s*[.)]\s+/) || BULLET.test(l.raw.replace(/^>\s?/, '')) || BULLET.test(t);
@@ -201,7 +211,11 @@ function parseQA(text) {
         title += ` ${nx}`; width = lines[i + used + 1].raw.length; used++;
       }
       if (lines[i + used + 1] && TAG_ONLY.test(lines[i + used + 1].text)) { title += ` ${lines[i + used + 1].text}`; used++; }
-      const okNumber = sectionFresh || n > lastNum; // "5." inside the answer to question 60 is a list, not a question
+      // "5." inside the answer to question 60 is a list, not a question. So is a numbered line right under another
+      // numbered line inside an answer, when the file marks its paragraphs with blank lines.
+      const prev = lines[i - 1];
+      const inList = gaps && cur && !l.blankBefore && (cur.lines.length || fu || inNotes) && prev && /^\d{1,3}\s*[.)]\s/.test(prev.text);
+      const okNumber = (sectionFresh || n > lastNum) && !inList && (!inNotes || n === lastNum + 1);
       if (okNumber && isQuestionLike(title) && title.length >= 6) {
         startQuestion(n, title); i += used; continue;
       }
@@ -216,7 +230,10 @@ function parseQA(text) {
 
     if (!cur) continue; // text before the first question of a section (an introduction): not an answer
 
-    if (FOLLOW_MARK.test(t)) { closeFollow(); inFollow = true; continue; }
+    if (FOLLOW_MARK.test(t)) { closeFollow(); inFollow = true; inNotes = false; continue; }
+    const notesHead = (l.level >= 4 && !isQuestionLike(t)) || (NOTES_MARK.test(t) && t.length <= 90 && !/[.?!]$/.test(t) && startsParagraph(lines, i, W));
+    if (notesHead) { closeFollow(); inFollow = false; inNotes = true; cur.notes.push({ ...l, text: t, blankBefore: true }); continue; }
+    if (inNotes) { cur.notes.push(l); continue; }
     if (l.level >= 3 && /^for\s+/i.test(t)) continue;
 
     let f = null;
@@ -244,7 +261,8 @@ function parseQA(text) {
   const out = questions.map((q) => {
     const answer = paragraphs(q.lines, W, gaps).join('\n\n');
     const followUps = q.followUps.map((x) => ({ text: x.text, who: x.who, answer: paragraphs(x.lines, W, gaps).join('\n\n') }));
-    return { num: q.num, text: q.text, ref: q.ref, section: q.section, for: q.for, answer, followUps };
+    const notes = paragraphs(q.notes, W, gaps).join('\n\n');
+    return { num: q.num, text: q.text, ref: q.ref, section: q.section, for: q.for, answer, followUps, ...(notes ? { notes } : {}) };
   }).filter((q) => q.text.length >= 6);
   return { questions: out, askThem, skipped };
 }

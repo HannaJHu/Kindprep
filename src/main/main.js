@@ -1046,9 +1046,12 @@ function setupIPC() {
     // A pasted prep guide ("### Q:" blocks) brings its answers and questions-to-ask along. Anything else is one question per line.
     if (/^###\s*(Q|Ask):/m.test(String(text))) { const r = interviews.importGuide(ivId, text); return { ...ivState(), imported: r }; }
     // Pasted questions with their answers (the text of a prep file): each question keeps its answer and follow-ups.
-    const qa = parseQA(text);
+    // Only when it is laid out like one: answers in their own paragraphs (blank lines), "A:" lines or a follow-ups
+    // heading. A plain list ("1. Why SpaceX?" then "2. My biggest weakness") stays one question per line.
+    const laidOut = /\n[ \t]*\n/.test(String(text)) || /^\s*A\s*[:.]/im.test(String(text)) || /likely follow[- ]?ups?/i.test(String(text));
+    const qa = laidOut ? parseQA(text) : { questions: [] };
     if (qa.questions.length >= 1 && qa.questions.filter((q) => q.answer).length >= Math.max(1, qa.questions.length / 2)) {
-      return { ...ivState(), importedFile: interviews.importQA(ivId, qa) };
+      return { ...ivState(), importedFile: interviews.importQA(ivId, qa, { by: 'From your pasted text' }) };
     }
     interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState();
   });
@@ -1066,7 +1069,7 @@ function setupIPC() {
       if (fs.statSync(file).size > 40 * 1024 * 1024) return { ok: false, error: 'That file is too big (over 40 MB). Save the questions part as its own PDF.' };
       const buf = fs.readFileSync(file);
       let text = '';
-      try { text = ext === '.pdf' ? await pdfParagraphText(buf) : buf.toString('utf8'); } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
+      try { text = ext === '.pdf' ? await pdfParagraphText(buf) : (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8')).replace(/^\ufeff/, ''); } catch { return { ok: false, error: `Kindprep couldn't open ${name}. If it has a password, save a copy without one.` }; }
       if (!text.trim()) return { ok: false, error: `${name} has no text to read. A scanned PDF is only pictures of pages. Save it as a PDF with text, or paste the text in the box.` };
       const parsed = parseQA(text);
       if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why ASP?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };

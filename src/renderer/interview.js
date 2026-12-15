@@ -421,6 +421,7 @@
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
+        ${q.notes ? `<details class="qnotes"><summary>Notes from your file, for you to read</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : set.questions.length ? `<p class="muted qnone">${qFilter === 'kept' ? 'No kept answers yet.' : 'Every question has an answer you kept.'}</p>` : '';

@@ -134,3 +134,46 @@ test('import keeps her own answers and is safe to run twice', () => {
   assert.equal(ivs.data.interviews.find((x) => x.id === iv.id).questions.length, before);
   assert.equal(r2.questions + r2.followUps + r2.ask, 0);
 });
+
+test('a numbered list inside an answer is not a question, and numbering can restart under a heading', () => {
+  const r = parseQA('1. Tell me about a failure.\n\nIt broke.\n1. What I checked first\n2. How I fixed it\n3. Why it worked\n\n2. Why ASP?\n\nGreat team.');
+  assert.deepEqual(r.questions.map((q) => q.text), ['Tell me about a failure.', 'Why ASP?']);
+  assert.match(r.questions[0].answer, /How I fixed it/);
+  const md = parseQA('### Behavioral\n\n1. Tell me about a failure.\n\nIt broke.\n\n### Technical\n\n1. What is Ohm law?\n\nV equals IR.');
+  assert.deepEqual(md.questions.map((q) => [q.text, q.answer]), [['Tell me about a failure.', 'It broke.'], ['What is Ohm law?', 'V equals IR.']]);
+});
+
+test('notes for her eyes only stay out of the answers', () => {
+  const r = parseQA('1. What would you work on?\n\nThe reader.\n\nLikely follow-ups\n\n“Why that one?” (John)\n\nIt fits my lab work.\n\nOptions list, for you to read, not to say\n\n1. Reader front end.\n2. Dose monitoring.\n\n2. Any questions for us?\n\nYes, a few.');
+  assert.equal(r.questions.length, 2);
+  assert.equal(r.questions[0].followUps[0].answer, 'It fits my lab work.');
+  assert.match(r.questions[0].notes, /^Options list/);
+  assert.match(r.questions[0].notes, /Dose monitoring/);
+  assert.equal(r.questions[1].text, 'Any questions for us?');
+});
+
+test('import never replaces a sample she is working on, and keeps notes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-qa-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  const [q] = ivs.addQuestions(iv.id, ['What’s your goal this summer?'], 'mine');
+  ivs.keepAnswer(iv.id, q.id, { cues: ['Mine'], full: 'Mine.' });
+  ivs.saveDraft(iv.id, q.id, { full: 'call words', model: 'What you said in the call' });
+  const before = JSON.stringify(ivs.question(iv.id, q.id).draft);
+  const r = ivs.importQA(iv.id, { questions: [{ text: "What's your goal this summer?", answer: 'File answer.', notes: 'For you.', followUps: [] }], askThem: [] });
+  const all = ivs.data.interviews.find((x) => x.id === iv.id).questions;
+  assert.equal(all.length, 1); // curly and straight apostrophes are the same question
+  assert.equal(JSON.stringify(ivs.question(iv.id, q.id).draft), before);
+  assert.equal(r.samples, 0);
+  assert.equal(ivs.question(iv.id, q.id).notes, 'For you.');
+});
+
+test('a failed import leaves the interview as it was', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-qa-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  const bad = { questions: [{ text: 'Why ASP and this team?', answer: 'Good.', followUps: [] }, { text: 'Tell me about yourself.', answer: 'Me.', followUps: [null] }], askThem: [] };
+  assert.throws(() => ivs.importQA(iv.id, bad));
+  assert.equal(ivs.data.interviews.find((x) => x.id === iv.id).questions.length, 0);
+  assert.equal(ivs.holdSave, false);
+});
