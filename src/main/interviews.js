@@ -336,19 +336,37 @@ class Interviews {
     return out;
   }
   removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) { const gone = this.family(ivId, qId); iv.questions = iv.questions.filter((q) => !gone.has(q.id)); } return this.save(); }
-  // Undo for Remove question: puts the removed questions back where they were.
+  // Undo: puts questions back as they were. A question still in the list is replaced by its old copy (Undo for
+  // Remove picture); a missing one goes back right after the question it followed (after), or at its old place.
   restoreQuestions(ivId, items) {
     const iv = this.get(ivId); if (!iv || !Array.isArray(items)) return this.save();
-    const have = new Set(iv.questions.map((q) => q.id));
-    for (const { q, at } of items) if (q && q.id && !have.has(q.id)) { iv.questions.splice(Math.min(Math.max(0, Number(at) || 0), iv.questions.length), 0, q); have.add(q.id); }
+    for (const { q, at, after } of items) {
+      if (!q || !q.id) continue;
+      const i = iv.questions.findIndex((x) => x.id === q.id);
+      if (i >= 0) { iv.questions[i] = q; continue; }
+      const j = after ? iv.questions.findIndex((x) => x.id === after) : -1;
+      const pos = after === null ? 0 : j >= 0 ? j + 1 : Math.min(Math.max(0, Number(at) || 0), iv.questions.length);
+      iv.questions.splice(pos, 0, q);
+    }
     return this.save();
   }
-  // The questions Diagram practice made from one picture, all at once. Ones with a kept answer stay.
+  // Each question with where it was, so Undo can put it back: { q, at, after }.
+  snapshot(ivId, ids) {
+    const iv = this.get(ivId); if (!iv) return [];
+    return iv.questions.map((q, at) => ({ q: JSON.parse(JSON.stringify(q)), at, after: at ? iv.questions[at - 1].id : null })).filter((x) => ids.has(x.q.id));
+  }
+  // The questions Diagram practice made from one picture, and their follow-ups, all at once. Ones she kept an
+  // answer for or practiced stay (with the questions above them). Returns what went, so it can be undone.
   removePictureQuestions(ivId, file) {
-    const iv = this.get(ivId); if (!iv || !file) return 0;
-    const before = iv.questions.length;
-    iv.questions = iv.questions.filter((q) => !(q.source === 'picture' && !q.answer?.approved && (q.pictures || []).some((p) => p.file === file)));
-    this.save(); return before - iv.questions.length;
+    const iv = this.get(ivId); if (!iv || !file) return [];
+    const kept = (q) => q.answer?.approved || (q.attempts || []).length;
+    const gone = new Set();
+    for (const q of iv.questions) if (q.source === 'picture' && (q.pictures || []).some((p) => p.file === file)) for (const id of this.family(ivId, q.id)) gone.add(id);
+    const byId = new Map(iv.questions.map((q) => [q.id, q]));
+    for (const q of iv.questions) if (gone.has(q.id) && kept(q)) for (let x = q; x; x = x.parentId ? byId.get(x.parentId) : null) gone.delete(x.id);
+    const items = this.snapshot(ivId, gone);
+    iv.questions = iv.questions.filter((q) => !gone.has(q.id));
+    this.save(); return items;
   }
 
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.

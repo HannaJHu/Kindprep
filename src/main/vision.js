@@ -105,6 +105,10 @@ function pictureName(buf, mime = 'image/png') {
   const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[mime] || 'png';
   return `${require('crypto').createHash('sha1').update(buf).digest('hex').slice(0, 16)}.${ext}`;
 }
+// What to say when the file isn't a picture Kindprep can use. iPhone photos get the way to make a JPG.
+const notPicture = (file) => (/\.(heic|heif)$/i.test(String(file || ''))
+  ? 'Kindprep can\'t read iPhone photos (HEIC) yet. Open the photo in the Windows Photos app, click Save as, and pick JPG. Then pick the JPG here.'
+  : 'Pick a PNG, JPG, WEBP or GIF picture.');
 const mimeOf = (name) => MIME[`.${String(name).split('.').pop().toLowerCase()}`] || 'image/png';
 
-module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, screenParts, signature, difference, CHANGED, MAX_IMAGE, MIME };
+module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, screenParts, signature, difference, CHANGED, MAX_IMAGE, MIME, notPicture };

@@ -1128,10 +1128,10 @@ function setupIPC() {
         if (img.isEmpty()) return { ok: false, error: 'No picture to paste. Copy a screenshot first (Windows key + Shift + S), then click Paste a picture.' };
         buf = img.toPNG(); mime = 'image/png';
       } else {
-        const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture for this question', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+        const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture for this question', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'heif'] }] });
         if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
         const file = r.filePaths[0]; mime = vision.MIME[path.extname(file).toLowerCase()];
-        if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
+        if (!mime) return { ok: false, error: vision.notPicture(file) };
         if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
         buf = fs.readFileSync(file);
       }
@@ -1149,7 +1149,7 @@ function setupIPC() {
     if (iv && drop.size) { iv.questions = iv.questions.filter((q) => { if (!drop.has(q.id) || q.source !== 'picture') return true; if (kept(q)) { stayed++; return true; } removed++; return false; }); interviews.save(); }
     return { ok: true, removed, stayed, state: ivState() };
   });
-  ipcMain.handle('iv:removePictureQuestions', (_e, ivId, file) => { const n = interviews.removePictureQuestions(ivId, file); return { ok: true, removed: n, state: ivState() }; });
+  ipcMain.handle('iv:removePictureQuestions', (_e, ivId, file) => { const items = interviews.removePictureQuestions(ivId, file); return { ok: true, removed: items.length, items, state: ivState() }; });
   ipcMain.handle('iv:restoreQuestions', (_e, ivId, items) => { interviews.restoreQuestions(ivId, items); return ivState(); });
   // Can the AI look at pictures? any: for Diagram practice (Codex counts). fast: for Screen help (Codex is too slow).
   ipcMain.handle('vision:canSee', () => { const k = aiKeys(); const fast = Boolean(k.claude || k.gemini || k.openai); return { fast, any: fast || Boolean(k.codex) }; });
@@ -1187,6 +1187,8 @@ function setupIPC() {
     const mouse = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     // Capture by itself keeps watching the screen of the last capture, so moving the mouse to Kindprep doesn't change it.
     if (from === 'auto' && shotDisplay) { const same = screen.getAllDisplays().find((x) => x.id === shotDisplay.id); if (same) return same; }
+    // The first look by itself follows the button's rule, so it never starts by watching Kindprep's own screen.
+    if (from === 'auto') from = 'button';
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1197,7 +1199,14 @@ function setupIPC() {
   let shotScreenNo = ''; // "screen 2 of 2", shown after a capture when there are two or more screens
   async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key' } = {}) {
     const d = pickDisplay(from); shotDisplay = d;
-    const all = screen.getAllDisplays(); shotScreenNo = all.length > 1 ? `screen ${all.findIndex((x) => x.id === d.id) + 1} of ${all.length}` : '';
+    const all = screen.getAllDisplays();
+    if (all.length < 2) shotScreenNo = '';
+    else {
+      const xs = [...all].sort((a, b) => a.bounds.x - b.bounds.x); const n = xs.findIndex((x) => x.id === d.id);
+      const side = all.length === 2 ? (n === 0 ? 'your left screen' : 'your right screen') : `screen ${n + 1} of ${all.length}, counting from the left`;
+      const onMine = panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
+      shotScreenNo = `${side}, ${onMine ? 'the one Kindprep is on' : 'not the one Kindprep is on'}${from === 'key' ? ' (the key takes the screen your mouse is on)' : ''}`;
+    }
     const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
     const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
     const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
@@ -1242,10 +1251,10 @@ function setupIPC() {
   function flashSign() { flashUntil = Date.now() + 2500; updateSign(); clearTimeout(flashTimer); flashTimer = setTimeout(updateSign, 2600); }
   ipcMain.handle('vision:pickImage', async () => {
     try {
-      const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture to practice with', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+      const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture to practice with', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'heif'] }] });
       if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
       const file = r.filePaths[0]; const mime = vision.MIME[path.extname(file).toLowerCase()];
-      if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
+      if (!mime) return { ok: false, error: vision.notPicture(file) };
       if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
       return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
     } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
@@ -1324,7 +1333,7 @@ function setupIPC() {
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
   // Also drops a Capture only screenshot that is waiting, so the next key press takes a fresh one.
-  screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } heldShot = null; heldWaiting = false; };
+  screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } const had = heldShot || heldWaiting; heldShot = null; heldWaiting = false; if (had) send(panel, 'screenhelp', { state: 'cleared' }); };
   ipcMain.handle('vision:screenStop', () => { screenStop(); return { ok: true }; });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.

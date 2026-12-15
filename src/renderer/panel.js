@@ -158,7 +158,7 @@ const PAGES = {
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
   tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
-  diagram: { title: 'Practice', group: 'practice', tab: 'Diagram practice' },
+  diagram: { title: 'Diagram practice', group: 'practice', tab: 'Diagram practice' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
@@ -1217,12 +1217,23 @@ async function runPreflight() {
     perf.system = 'ok'; perf.sysLevel = Math.round(peak * 1000) / 1000;
     shown.system = { id: 'system', state: 'ok', title: 'Their audio', text: peak >= 0.003 ? 'Works. Sound is playing and the app hears it.' : 'Ready. Nothing is playing now, so there is no level to show.' }; paint();
   })();
+  // Screen help, when it's on: can the AI see a screenshot, and which key works during the call.
+  let scr = Promise.resolve();
+  if (S && S.screenHelp) {
+    shown.screen = waiting('screen', 'Screen help');
+    scr = api.vision.canSee().then((c) => {
+      const key = S.screenAccelerator ? ` The key ${S.screenAccelerator} works after you click Start call.` : '';
+      shown.screen = c && c.fast ? { id: 'screen', state: 'ok', title: 'Screen help', text: `Ready. Your AI can read screenshots.${key}` }
+        : { id: 'screen', state: 'warn', title: 'Screen help', text: c && c.any ? 'Codex is too slow for Screen help.' : 'No AI key can read screenshots.', fix: 'Add a Claude, Gemini or ChatGPT (OpenAI) API key in Settings, Keys.' };
+      paint();
+    }, () => { shown.screen = { id: 'screen', state: 'warn', title: 'Screen help', text: 'Could not check this.' }; paint(); });
+  }
   const main = api.preflight().then((r) => {
     if (r && r.ok) for (const x of r.items) shown[x.id] = x;
     else for (const id of ['speech', 'ai', 'key', 'captions']) shown[id] = { ...shown[id], state: 'warn', text: (r && r.error) || 'Could not check this.' };
     paint();
   }, () => {});
-  try { await Promise.all([mic, system, main]); } finally {
+  try { await Promise.all([mic, system, main, scr]); } finally {
     for (const st of opened) st.getTracks().forEach((t) => t.stop()); // never leave the mic or the screen capture on
     pfRunning = false; $('pfRun').disabled = false; $('pfRun').textContent = 'Check again';
   }

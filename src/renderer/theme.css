@@ -1509,3 +1509,9 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 :root[data-theme="dark"] #screenCard input.switch::before { background: #F6F1EA; }
 @media (prefers-reduced-motion: reduce) { #screenCard input.switch, #screenCard input.switch::before { transition: none; } }
 :root[data-theme="dark"] .diagmodel { border-left-color: var(--accent); }
+
+/* Undo after removing a question or picture: fixed at the bottom, so it shows wherever you are in the list. */
+.undotoast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: min(640px, calc(100vw - 40px)); padding: 10px 14px; background: var(--card); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow); }
+.undotoast[hidden] { display: none; }
+.undotoast .grow { flex: 1; min-width: 0; }
+.picsave #picSaveState { flex-basis: 100%; order: 5; }

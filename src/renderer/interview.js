@@ -414,15 +414,36 @@
     return out;
   }
   let qFilter = 'all'; // All / Need an answer / Kept / With pictures, above the question list
-  let delAsk = ''; let delT = 0; // a Remove was clicked once: the next click within 4 seconds removes it
-  const armDel = (key, b, label = 'Click again to remove') => { delAsk = key; b.textContent = label; clearTimeout(delT); delT = setTimeout(() => { delAsk = ''; document.querySelectorAll('[data-label]').forEach((x) => { if (/^Click again/.test(x.textContent)) x.textContent = x.dataset.label; }); }, 4000); };
-  let undoDel = null; let undoT = 0; // the last Remove question, which Undo can put back for 10 seconds
+  // Undo for removing: a bar fixed at the bottom of the window, so it shows wherever she is in a long list.
+  // Removes within 20 seconds add up, and Undo puts them all back (newest first, so each lands where it was).
+  let undoDel = null; let undoT = 0; let lastDel = 0;
+  const toast = document.createElement('div'); toast.className = 'undotoast'; toast.setAttribute('role', 'status'); toast.hidden = true; document.body.appendChild(toast);
+  function hideUndo() { undoDel = null; clearTimeout(undoT); toast.hidden = true; }
+  function offerUndo(setId, items, text) {
+    if (!items || !items.length) return;
+    if (!undoDel || undoDel.setId !== setId) undoDel = { setId, groups: [], n: 0 };
+    undoDel.groups.push(items); undoDel.n += 1; undoDel.first = items[0].q.id;
+    toast.innerHTML = `<span class="grow">${esc(undoDel.n > 1 ? `${text} (${undoDel.n} removes)` : text)}</span><button class="primary small" data-undodel="1">Undo</button><button class="linkbtn small" data-undoclose="1" aria-label="Close">Close</button>`;
+    toast.hidden = false;
+    clearTimeout(undoT); undoT = setTimeout(hideUndo, 20000);
+  }
+  toast.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-undoclose]')) { hideUndo(); return; }
+    if (!e.target.closest('[data-undodel]')) return;
+    const u = undoDel; hideUndo(); if (!u) return;
+    render(await api.iv.restoreQuestions(u.setId, [...u.groups].reverse().flat()));
+    if (window.IV && window.IV.showQuestion) window.IV.showQuestion(u.setId, u.first);
+  });
+  // The questions with where each was, for Undo.
+  const snap = (set, ids) => set.questions.map((q, at) => ({ q: JSON.parse(JSON.stringify(q)), at, after: at ? set.questions[at - 1].id : null })).filter((x) => ids.has(x.q.id));
   function renderQuestions(set, box, setId) {
     const isKept = (q) => Boolean(q.answer?.approved);
     const hasPic = (q) => Boolean((q.pictures || []).length);
     if (qFilter === 'pics' && !set.questions.some(hasPic)) qFilter = 'all'; // no pictures in this list: show them all
     // Questions Diagram practice made from a picture (without a kept answer), so they can all go in one step.
-    const madeFrom = (file) => set.questions.filter((x) => x.source === 'picture' && !x.answer?.approved && (x.pictures || []).some((p) => p.file === file)).length;
+    // The button to remove them shows once, on the first question with that picture.
+    const firstWith = (file) => (set.questions.find((x) => (x.pictures || []).some((p) => p.file === file)) || {}).id;
+    const madeFrom = (file) => set.questions.filter((x) => x.source === 'picture' && !x.answer?.approved && !(x.attempts || []).length && (x.pictures || []).some((p) => p.file === file)).length;
     const shown = set.questions.filter((q) => qFilter === 'all' || (qFilter === 'pics' ? hasPic(q) : qFilter === 'kept' ? isKept(q) : !isKept(q)));
     box.innerHTML = shown.length ? shown.map((q) => {
       const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
@@ -432,7 +453,7 @@
       return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 10 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}" data-label="Remove picture">${delAsk === `${q.id}|${p.file}` ? 'Click again to remove' : 'Remove picture'}</button>${madeFrom(p.file) ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}" data-label="Remove the ${plural(madeFrom(p.file), 'question')} made from it">${delAsk === `pq|${p.file}` ? 'Click again to remove' : `Remove the ${plural(madeFrom(p.file), 'question')} made from it`}</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">Type an answer with the picture</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">${q.source === 'picture' ? 'Remove picture only' : 'Remove picture'}</button>${madeFrom(p.file) && firstWith(p.file) === q.id ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">Remove the ${plural(madeFrom(p.file), 'question')} made from it</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -442,7 +463,6 @@
     if (set.questions.length) {
       const n = { all: set.questions.length, need: set.questions.filter((q) => !isKept(q)).length, kept: set.questions.filter(isKept).length, pics: set.questions.filter(hasPic).length };
       const seg = [['all', 'All'], ['need', 'Need an answer'], ['kept', 'Kept'], ...(n.pics ? [['pics', 'With pictures']] : [])].map(([k, t]) => `<button data-qf="${k}" class="${qFilter === k ? 'on' : ''}">${t} ${n[k]}</button>`).join('');
-      if (undoDel && undoDel.setId === setId) box.insertAdjacentHTML('afterbegin', `<div class="card qundo" role="status"><span class="grow">${esc(undoDel.text)}</span><button class="ghost" data-undodel="1">Undo</button></div>`);
       box.insertAdjacentHTML('afterbegin', `<div class="card qtools"><div class="seg qfilter" role="group" aria-label="Show questions">${seg}</div><span class="grow"></span><div class="row writerrow"><span class="muted small">Sample answers written by</span>${writerSelect()}</div></div>`);
       box.querySelectorAll('[data-qf]').forEach((b) => b.addEventListener('click', () => { qFilter = b.dataset.qf; renderQuestions(set, box, setId); }));
     }
@@ -455,23 +475,21 @@
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     // Remove question: gone at once, with its follow-ups, and Undo puts them all back for 10 seconds.
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (Date.now() - lastDel < 700) return; // a double-click doesn't also remove the next question
+      lastDel = Date.now();
       const id = b.dataset.del; const gone = new Set([id]);
       for (let grew = true; grew;) { grew = false; for (const x of set.questions) if (x.parentId && gone.has(x.parentId) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }
-      const items = set.questions.map((q, at) => ({ q, at })).filter((x) => gone.has(x.q.id));
+      const items = snap(set, gone);
       const q0 = set.questions.find((x) => x.id === id);
-      undoDel = { setId, items, text: `Removed "${(q0 ? q0.text : '').slice(0, 60)}"${gone.size > 1 ? ` and ${plural(gone.size - 1, 'follow-up')}` : ''}.` };
-      clearTimeout(undoT); undoT = setTimeout(() => { undoDel = null; document.querySelectorAll('.qundo').forEach((x) => x.remove()); }, 10000);
       render(await api.iv.removeQuestion(setId, id));
-    }));
-    box.querySelectorAll('[data-undodel]').forEach((b) => b.addEventListener('click', async () => {
-      const u = undoDel; undoDel = null; clearTimeout(undoT); if (!u) return;
-      render(await api.iv.restoreQuestions(u.setId, u.items));
+      offerUndo(setId, items, `Removed "${(q0 ? q0.text : '').slice(0, 60)}"${gone.size > 1 ? ` and ${plural(gone.size - 1, 'follow-up')}` : ''}.`);
     }));
     box.querySelectorAll('[data-picqdel]').forEach((b) => b.addEventListener('click', async () => {
-      const key = `pq|${b.dataset.picqdel}`;
-      if (delAsk !== key) { armDel(key, b); return; }
-      delAsk = ''; clearTimeout(delT);
-      const r = await api.iv.removePictureQuestions(setId, b.dataset.picqdel); if (r && r.ok) render(r.state);
+      if (Date.now() - lastDel < 700) return; lastDel = Date.now();
+      const r = await api.iv.removePictureQuestions(setId, b.dataset.picqdel);
+      if (!r || !r.ok) return;
+      render(r.state);
+      offerUndo(setId, r.items, r.removed ? `Removed ${plural(r.removed, 'question')} made from that picture.` : 'Nothing to remove. You practiced or kept answers for those questions, so they stay.');
     }));
     // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
     box.querySelectorAll('[data-picadd],[data-picpaste]').forEach((b) => b.addEventListener('click', async () => {
@@ -480,10 +498,10 @@
       if (r && r.error) { const m = box.querySelector(`[data-picmsg="${CSS.escape(b.dataset.picadd || b.dataset.picpaste)}"]`); if (m) m.textContent = r.error; else window.RM.warn(r.error); } // the message shows next to this question's buttons
     }));
     box.querySelectorAll('[data-picdel]').forEach((b) => b.addEventListener('click', async () => {
-      const key = `${b.dataset.picdel}|${b.dataset.file}`;
-      if (delAsk !== key) { armDel(key, b); return; } // asks once, like Remove question
-      delAsk = ''; clearTimeout(delT);
-      const r = await api.iv.removePicture(setId, b.dataset.picdel, b.dataset.file); if (r && r.ok) render(r.state);
+      if (Date.now() - lastDel < 700) return; lastDel = Date.now();
+      const items = snap(set, new Set([b.dataset.picdel])); // the question as it was, picture and all
+      const r = await api.iv.removePicture(setId, b.dataset.picdel, b.dataset.file);
+      if (r && r.ok) { render(r.state); offerUndo(setId, items, 'Removed the picture. The question stays.'); }
     }));
     box.querySelectorAll('[data-piczoom]').forEach((b) => b.addEventListener('click', () => window.Vision && window.Vision.zoomFile(b.dataset.piczoom)));
     box.querySelectorAll('[data-picprac]').forEach((b) => b.addEventListener('click', () => {
@@ -711,10 +729,10 @@
     if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
-    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with their questions. Click With pictures above the list to see them.`;
+    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click With pictures above the list to see them.`;
     else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
     else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Paste a picture on its question.';
-    if (leftOut) m += ` ${plural(leftOut, 'picture')} weren't next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
+    if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had your own answer, so the file's answer is next to it to compare.`;
     if (byAI && !aiDropped) m += ' The questions weren\'t numbered, so an AI split the file using only its own words. Check the list.';
     if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;

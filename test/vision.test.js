@@ -124,9 +124,21 @@ test('Undo for Remove question puts it and its follow-ups back in place; picture
   assert.deepEqual(ivs.get(iv.id).questions.map((x) => x.id), before, 'back in the same order');
   ivs.restoreQuestions(iv.id, items);
   assert.equal(ivs.get(iv.id).questions.length, before.length, 'no doubles');
-  assert.equal(ivs.removePictureQuestions(iv.id, 'bbbbbbbbbbbbbbbb.png'), 2);
+  // A practiced picture question stays; the rest go, and Undo puts them back where they were.
+  const kids = ivs.get(iv.id).questions.filter((x) => x.parentId === q.id);
+  kids[1].attempts = [{ at: 'x' }]; ivs.save();
+  const gone = ivs.removePictureQuestions(iv.id, 'bbbbbbbbbbbbbbbb.png');
+  assert.equal(gone.length, 1, 'the practiced one stays');
   assert.ok(ivs.get(iv.id).questions.some((x) => x.id === q.id), 'the question from the file stays');
-  assert.equal(new Interviews(dir).get(iv.id).questions.length, before.length - 2, 'saved');
+  assert.equal(new Interviews(dir).get(iv.id).questions.length, before.length - 1, 'saved');
+  ivs.restoreQuestions(iv.id, gone);
+  assert.deepEqual(ivs.get(iv.id).questions.map((x) => x.id), before, 'Undo puts it back in place');
+  // Undo for Remove picture: the question's old copy (with its picture) replaces the new one.
+  const old = ivs.snapshot(iv.id, new Set([q.id]));
+  ivs.removePicture(iv.id, q.id, 'bbbbbbbbbbbbbbbb.png');
+  ivs.restoreQuestions(iv.id, old);
+  assert.equal(ivs.get(iv.id).questions.find((x) => x.id === q.id).pictures.length, 1);
+  assert.equal(ivs.get(iv.id).questions.length, before.length);
 });
 
 test('screen help keeps the prep in the cached system part', () => {
