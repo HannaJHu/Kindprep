@@ -307,7 +307,7 @@
       <h2>Diagram practice</h2>
       <p class="muted">Pick a schematic, a board layout, a product drawing or a screenshot. Kindprep asks what an interviewer might ask while pointing at it. Answer first, then see a model answer built from your prep.</p>
       <label>Use prep from<select id="picIv" aria-label="Which interview's prep to use"></select></label>
-      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. Fill it in on My fact sheet.</p>
+      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. Fill it in on My facts.</p>
       <div class="row"><button id="picPick" class="primary">Pick a picture</button><span class="muted small">or paste a screenshot on this page with Ctrl+V</span></div>
       <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
       <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
@@ -348,7 +348,7 @@
         <p class="small screenkey" id="screenKeyNote"></p>
         <p class="muted small" id="screenWhen"></p>
         <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
-        <div id="screenOut" class="screenout" hidden><img id="screenShot" class="shotthumb" alt="The screenshot Kindprep used"><div id="screenAnswer" class="screenanswer" aria-live="polite"></div></div>
+        <div id="screenOut" class="screenout" hidden><button id="screenShotZoom" class="qpicopen shotzoom" title="Show the full screenshot" aria-label="Show the full screenshot"><img id="screenShot" class="shotthumb" alt=""></button><div id="screenAnswer" class="screenanswer"></div></div>
       </div>
       <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
       <p class="small"><button id="screenMore" class="linkbtn small">More screen help settings</button></p>
@@ -696,7 +696,7 @@
             <input type="checkbox" id="screenHelp" class="switch" role="switch">
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>What the button does</b><span>Capture only keeps the screenshot. Then click Answer now, or press the Screen help key again, when you're ready.</span></span>
+            <span class="setinfo"><b>What the button does</b><span>Capture only takes the screenshot and waits. Then click Answer from this screenshot, or press the Screen help key again.</span></span>
             <span class="setctl wide"><select id="screenMode"><option value="answer">Capture and answer question</option><option value="hold">Capture only, answer when I click</option></select></span>
           </label>
           <label class="setrow">

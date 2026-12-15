@@ -1241,7 +1241,7 @@ function setupIPC() {
         heldWaiting = mode === 'hold';
         if (mode === 'hold') {
           tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: true });
-          if (call) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: 'Screenshot saved' }); ov?.send('answer', { state: 'done', partial: 'Screenshot saved. Press the Screen help key again, or click Answer now, to answer.', firstMs: 0, totalMs: 0, unchecked: [] }); }
+          if (call) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: 'Screenshot taken' }); ov?.send('answer', { state: 'done', partial: 'Screenshot taken. Press the Screen help key again, or click Answer from this screenshot in Kindprep.', firstMs: 0, totalMs: 0, unchecked: [] }); }
           return { ok: true, held: true };
         }
       }

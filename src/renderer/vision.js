@@ -29,19 +29,21 @@
   }
 
   // A picture at full size, over the page. Click anywhere or press Escape to close.
-  let zoomBox = null;
+  let zoomBox = null; let zoomFrom = null;
   function zoom(src) {
     if (!src) return;
     if (!zoomBox) {
       zoomBox = document.createElement('div'); zoomBox.className = 'piczoom'; zoomBox.hidden = true;
-      zoomBox.setAttribute('role', 'dialog'); zoomBox.setAttribute('aria-label', 'Full picture. Click or press Escape to close.');
-      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<img alt="The full picture"><p class="small">Click anywhere or press Escape to close</p>';
-      zoomBox.addEventListener('click', () => { zoomBox.hidden = true; });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && zoomBox && !zoomBox.hidden) zoomBox.hidden = true; });
+      zoomBox.setAttribute('role', 'dialog'); zoomBox.setAttribute('aria-modal', 'true'); zoomBox.setAttribute('aria-label', 'Full picture. Click or press Escape to close.');
+      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<img alt="The full picture"><p class="small">Click anywhere or press Escape to go back</p>';
+      zoomBox.addEventListener('click', closeZoom);
+      // Escape closes it; Tab stays on it, so focus doesn't wander behind the dark cover.
+      document.addEventListener('keydown', (e) => { if (!zoomBox || zoomBox.hidden) return; if (e.key === 'Escape') closeZoom(); else if (e.key === 'Tab') { e.preventDefault(); zoomBox.focus(); } });
       document.body.appendChild(zoomBox);
     }
-    zoomBox.querySelector('img').src = src; zoomBox.hidden = false; zoomBox.focus();
+    zoomFrom = document.activeElement; zoomBox.querySelector('img').src = src; zoomBox.hidden = false; zoomBox.focus();
   }
+  function closeZoom() { zoomBox.hidden = true; if (zoomFrom && zoomFrom.focus) zoomFrom.focus(); zoomFrom = null; }
   async function zoomFile(file) { const x = await loadFile(file); if (x) zoom(x.url); else warn('This picture is missing.'); }
 
   // The interview picked on the Live call page (the one Screen help uses).
@@ -206,6 +208,7 @@
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
   $('screenNow').addEventListener('click', () => go('held'));
+  $('screenShotZoom').addEventListener('click', () => zoom(shotUrl));
 
   // A short sign inside Kindprep after each capture (the sign over every app comes from the main process).
   let flashT = 0;
@@ -225,7 +228,7 @@
       if (m.held) {
         held = true;
         $('screenAnswer').textContent = '';
-        $('screenState').textContent = 'Screenshot saved. Type their question if you like, then click Answer from this screenshot.';
+        $('screenState').textContent = 'Screenshot taken. Type their question if you like, then click Answer from this screenshot.';
         $('screenNow').hidden = false;
         clearTimeout(heldT); // the saved screenshot is kept 3 minutes, like the key
         heldT = setTimeout(() => { if (held) { held = false; $('screenNow').hidden = true; $('screenState').textContent = 'That screenshot is too old. Capture again.'; } }, 180000);
@@ -240,7 +243,7 @@
     } else if (m.state === 'done') {
       busy = false; $('screenGo').disabled = false;
       $('screenAnswer').setAttribute('aria-busy', 'false');
-      $('screenState').textContent = `Done in ${(m.totalMs / 1000).toFixed(1)} seconds.`;
+      $('screenState').textContent = `Answer ready below. Done in ${(m.totalMs / 1000).toFixed(1)} seconds.`;
     } else if (m.state === 'error') {
       busy = false; $('screenGo').disabled = false; $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
     }

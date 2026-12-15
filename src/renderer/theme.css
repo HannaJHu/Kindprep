@@ -1480,3 +1480,5 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 .pracpics .qpicopen { padding: 0; border: 0; background: none; cursor: zoom-in; }
 .qpicopen { cursor: zoom-in; }
 #picZoom img, .pracpics .qpicopen img { width: auto; height: auto; }
+.shotzoom { flex: none; max-width: 35%; border: 0; background: none; }
+.shotzoom img.shotthumb { width: 160px; max-width: 100%; height: auto; }
