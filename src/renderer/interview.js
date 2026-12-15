@@ -144,7 +144,8 @@
     // The question's diagram, so you answer while looking at it.
     const pics = (q && q.pictures) || [];
     $('ivQPics').hidden = !pics.length || !window.Vision;
-    $('ivQPics').innerHTML = pics.map((p) => `<img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async">`).join('');
+    $('ivQPics').innerHTML = pics.map((p) => `<button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button>`).join('');
+    $('ivQPics').querySelectorAll('[data-piczoom]').forEach((b) => b.addEventListener('click', () => window.Vision && window.Vision.zoomFile(b.dataset.piczoom)));
     if (window.Vision) $('ivQPics').querySelectorAll('img[data-pic]').forEach((img) => window.Vision.showPicture(img, img.dataset.pic));
     $('ivQMeta').textContent = q ? `${TYPE_NAMES[q.type] || q.type} · aim for ${fmt(target(q)[0])} to ${fmt(target(q)[1])}${q.answer?.approved ? ' · you kept an answer for this' : q.draft?.fromCall ? ' · has what you said in a call (not checked yet)' : q.draft ? ' · has a sample answer' : ''}` : '';
     $('ivRec').disabled = !q; $('ivPoints').disabled = !q;
@@ -424,7 +425,7 @@
       return `<div class="card${q.parentId ? ' fucard' : ''}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-picprac="${q.id}" data-file="${esc(p.file)}" title="Get new practice questions about this picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">New questions about it</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove</button></figcaption></figure>`).join('')}</div>` : ''}
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="linkbtn small" data-picprac="${q.id}" data-file="${esc(p.file)}">New questions about it</button><button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove</button></figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>Your notes from the file (not to say out loud)</summary>${String(q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -451,6 +452,7 @@
       if (r && r.ok) render(r.state); else if (r && r.error) window.RM.warn(r.error);
     }));
     box.querySelectorAll('[data-picdel]').forEach((b) => b.addEventListener('click', async () => { const r = await api.iv.removePicture(setId, b.dataset.picdel, b.dataset.file); if (r && r.ok) render(r.state); }));
+    box.querySelectorAll('[data-piczoom]').forEach((b) => b.addEventListener('click', () => window.Vision && window.Vision.zoomFile(b.dataset.piczoom)));
     box.querySelectorAll('[data-picprac]').forEach((b) => b.addEventListener('click', () => {
       const q = set.questions.find((x) => x.id === b.dataset.picprac);
       if (window.Vision) window.Vision.openPicture({ file: b.dataset.file, ivId: setId, qId: q ? q.id : '', note: q ? q.text : '' });
@@ -675,7 +677,7 @@
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), plural(r.followUps, 'follow-up')];
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had a different answer you kept. The file's answer is next to it as a sample to compare.`;
-    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click Ask me about it under a picture to practice with it.`;
+    if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}. Click New questions about it under a picture to practice with it.`;
     if (byAI) m += ' The file had no numbered questions, so an AI split it, using only the file\'s own words. Check the list.';
     if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;
     m += ` Scroll down to see them.${r.ask ? ' Questions to ask them are in the card above the list.' : ''}`;

@@ -28,6 +28,22 @@
     if (x) img.src = x.url; else { img.alt = 'This picture is missing'; img.closest('figure')?.classList.add('missing'); }
   }
 
+  // A picture at full size, over the page. Click anywhere or press Escape to close.
+  let zoomBox = null;
+  function zoom(src) {
+    if (!src) return;
+    if (!zoomBox) {
+      zoomBox = document.createElement('div'); zoomBox.className = 'piczoom'; zoomBox.hidden = true;
+      zoomBox.setAttribute('role', 'dialog'); zoomBox.setAttribute('aria-label', 'Full picture. Click or press Escape to close.');
+      zoomBox.tabIndex = -1; zoomBox.innerHTML = '<img alt="The full picture"><p class="small">Click anywhere or press Escape to close</p>';
+      zoomBox.addEventListener('click', () => { zoomBox.hidden = true; });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && zoomBox && !zoomBox.hidden) zoomBox.hidden = true; });
+      document.body.appendChild(zoomBox);
+    }
+    zoomBox.querySelector('img').src = src; zoomBox.hidden = false; zoomBox.focus();
+  }
+  async function zoomFile(file) { const x = await loadFile(file); if (x) zoom(x.url); else warn('This picture is missing.'); }
+
   // The interview picked on the Live call page (the one Screen help uses).
   const liveNow = () => (($('liveIv') && $('liveIv').value) || '').split('|')[0] || '';
 
@@ -45,16 +61,18 @@
       ? list.map((x) => `<option value="${esc(x.id)}">${esc(x.company)}${stage(x) ? ` · ${esc(stage(x))}` : ''}</option>`).join('')
       : '<option value="">No interview yet (uses your fact sheet)</option>';
     if (list.some((x) => x.id === want)) $('picIv').value = want;
-    saveLabel();
+    saveLabel(); factsNote();
   }
-  const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent.split(' · ')[0] : ''; };
+  const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent : ''; };
   function saveLabel() {
     if (D.saved) return;
     const n = ivName();
     $('picSave').textContent = n ? `Save these questions to ${n}` : 'Save these questions to my interview';
     $('picSave').disabled = !n;
-    $('picSave').title = n ? '' : 'Add an interview on My interviews first.';
+    if (!n && !D.list.length) return;
+    $('picSaveState').textContent = n ? '' : 'Add an interview on My interviews to save these.';
   }
+  function factsNote() { const S0 = (window.RM && window.RM.S) || {}; $('picFactsNote').hidden = Boolean(String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
   $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); });
 
   function setPicture(image, url) {
@@ -100,7 +118,7 @@
       if (!r.ok) { $('picState').textContent = r.error; return; }
       D.list = r.questions; D.i = 0; D.saved = false;
       $('picState').textContent = `${r.questions.length} questions ready below.`;
-      saveLabel(); showQ();
+      showQ(); saveLabel();
       $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } finally { if (mine === D.ask) $('picAsk').disabled = !D.image; }
   });
@@ -114,7 +132,8 @@
     $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Start over';
     $('picSave').hidden = false;
   }
-  $('picQThumbBtn').addEventListener('click', () => $('picBox').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  $('picQThumbBtn').addEventListener('click', () => zoom(D.url));
+  $('picZoom').addEventListener('click', () => zoom(D.url));
   $('picShow').addEventListener('click', () => {
     const q = D.list[D.i]; if (!q) return;
     // First click with nothing typed: a nudge. Second click shows it anyway.
@@ -127,7 +146,7 @@
   $('picSave').addEventListener('click', async () => {
     const ivId = $('picIv').value;
     if (!D.list.length || D.saved || !ivId) return;
-    $('picSave').disabled = true; $('picSaveState').textContent = 'Saving';
+    $('picSave').disabled = true; $('picSaveState').textContent = 'Saving...';
     const image = D.file ? { file: D.file } : D.image;
     const r = await api.vision.saveQuestions(ivId, image, D.list, D.qId || null);
     if (!r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = r.error; return; }
@@ -148,9 +167,11 @@
     $('picAsk').click();
   }
   fillIv();
+  // Fresh list each time the Diagrams page opens, so a new interview shows up.
+  new MutationObserver(() => { if ($('tab-diagram').classList.contains('on')) fillIv(); }).observe($('tab-diagram'), { attributes: true, attributeFilter: ['class'] });
 
   // ---------- Screen help ----------
-  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let held = false;
+  let S = {}; let busy = false; let answer = ''; let shotUrl = ''; let autoTimer = 0; let held = false; let heldT = 0;
   function settings(s) {
     S = s || {};
     const on = Boolean(S.screenHelp);
@@ -204,22 +225,24 @@
       if (m.held) {
         held = true;
         $('screenAnswer').textContent = '';
-        $('screenState').textContent = 'Screenshot saved. Type their question if you like, then click Answer now.';
+        $('screenState').textContent = 'Screenshot saved. Type their question if you like, then click Answer from this screenshot.';
         $('screenNow').hidden = false;
+        clearTimeout(heldT); // the saved screenshot is kept 3 minutes, like the key
+        heldT = setTimeout(() => { if (held) { held = false; $('screenNow').hidden = true; $('screenState').textContent = 'That screenshot is too old. Capture again.'; } }, 180000);
       }
     } else if (m.state === 'start') {
       busy = true; answer = ''; held = false; $('screenNow').hidden = true;
       $('screenAnswer').textContent = ''; $('screenOut').hidden = false;
-      $('screenState').textContent = 'Answering';
+      $('screenState').textContent = 'Answering from your prep...'; $('screenAnswer').setAttribute('aria-busy', 'true');
       $('screenGo').disabled = true;
     } else if (m.state === 'text') {
       answer += m.text; $('screenAnswer').textContent = answer; // each piece adds to the answer
     } else if (m.state === 'done') {
       busy = false; $('screenGo').disabled = false;
-      const first = m.firstMs && m.firstMs < m.totalMs ? ` First words in ${(m.firstMs / 1000).toFixed(1)} s.` : '';
-      $('screenState').textContent = `Answered in ${(m.totalMs / 1000).toFixed(1)} s.${first}`;
+      $('screenAnswer').setAttribute('aria-busy', 'false');
+      $('screenState').textContent = `Done in ${(m.totalMs / 1000).toFixed(1)} seconds.`;
     } else if (m.state === 'error') {
-      busy = false; $('screenGo').disabled = false; $('screenState').textContent = m.error;
+      busy = false; $('screenGo').disabled = false; $('screenAnswer').setAttribute('aria-busy', 'false'); $('screenState').textContent = m.error;
     }
   });
 
@@ -235,6 +258,6 @@
     }, 10000);
   }
 
-  window.Vision = { settings, openPicture, showPicture };
+  window.Vision = { settings, openPicture, showPicture, zoomFile };
   api.getSettings().then((s) => { if (s && !Object.keys(S).length) settings(s); }).catch(() => {});
 })();

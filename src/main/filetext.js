@@ -185,6 +185,8 @@ async function pagePictures(doc, p, max, seenAll = new Set()) {
     if (fn === OPS.save) stack.push(ctm);
     else if (fn === OPS.restore) ctm = stack.pop() || ctm;
     else if (fn === OPS.transform) ctm = mul(ctm, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (Array.isArray(args[0]) && args[0].length === 6) ctm = mul(ctm, args[0]); } // a picture inside a form
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
     else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) {
       // Its size on the page, in points (72 to an inch). Small ones are icons, bullets and logos.
       const w = Math.hypot(ctm[0], ctm[1]); const h = Math.hypot(ctm[2], ctm[3]);

@@ -1471,3 +1471,12 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 .pracpics img { max-width: 100%; max-height: 220px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 /* Screen help shortcut shown as a key */
 .screenkey kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--card); font: inherit; font-weight: 600; color: var(--text); }
+/* A picture at full size, over the page */
+.piczoom { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; background: rgba(0, 0, 0, .78); cursor: zoom-out; }
+.piczoom[hidden] { display: none; }
+.piczoom img { max-width: 100%; max-height: calc(100% - 32px); object-fit: contain; background: #fff; border-radius: var(--radius-sm); }
+.piczoom p { color: #fff; margin: 0; }
+#picZoom { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pracpics .qpicopen { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.qpicopen { cursor: zoom-in; }
+#picZoom img, .pracpics .qpicopen img { width: auto; height: auto; }

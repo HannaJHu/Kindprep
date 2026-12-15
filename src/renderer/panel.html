@@ -307,14 +307,15 @@
       <h2>Diagram practice</h2>
       <p class="muted">Pick a schematic, a board layout, a product drawing or a screenshot. Kindprep asks what an interviewer might ask while pointing at it. Answer first, then see a model answer built from your prep.</p>
       <label>Use prep from<select id="picIv" aria-label="Which interview's prep to use"></select></label>
+      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. Fill it in on My fact sheet.</p>
       <div class="row"><button id="picPick" class="primary">Pick a picture</button><span class="muted small">or paste a screenshot on this page with Ctrl+V</span></div>
-      <div id="picBox" class="diagpic" hidden><img id="picImg" alt="The picture you picked"></div>
+      <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
       <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
       <div class="row"><button id="picAsk" class="primary" disabled>Ask me about it</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
     </div>
     <div class="card" id="picQCard" hidden>
       <div class="picqrow">
-        <button id="picQThumbBtn" class="qpicopen picqthumb" title="Scroll up to the full picture"><img id="picQThumb" alt="The picture for this question"></button>
+        <button id="picQThumbBtn" class="qpicopen picqthumb" title="Show the full picture" aria-label="Show the full picture"><img id="picQThumb" alt=""></button>
         <div class="grow">
           <p id="picCount" class="muted small"></p>
           <p id="picQ" class="diagq"></p>
@@ -324,7 +325,7 @@
       <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
       <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button></div>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
-      <div id="picModel" class="diagmodel" hidden></div>
+      <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
       <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span></div>
     </div>
   </section>
@@ -340,14 +341,14 @@
     </div>
     <div class="card screencard" id="screenCard">
       <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" role="switch"> <span id="screenHelpOnText">Screen help is on</span></label></div>
-      <p class="muted small">They show something on screen and ask about it? Click the button. Kindprep takes one screenshot of your whole screen and answers from your own prep. It doesn't listen. For spoken questions, use Get answer.</p>
-      <div id="screenReminder" class="screennote" hidden><p class="small">Use this only where AI help is allowed. Check with the other side first.</p><div class="row"><button id="screenReminderOk" class="ghost small">They said AI help is okay</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
+      <p class="muted small">They show something on screen and ask about it? Click the button. Kindprep takes one screenshot of your whole screen and answers from your own prep. It doesn't listen. For spoken questions, use Get answer. The screenshot goes to the AI to make the answer. Kindprep doesn't save it.</p>
+      <div id="screenReminder" class="screennote" hidden><p class="small">Only use Screen help when AI help is allowed. Ask the interviewer or customer first.</p><div class="row"><button id="screenReminderOk" class="ghost small">They said it's okay</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
       <div id="screenTools">
-        <div class="row screenrow"><input id="screenQ" placeholder="Type their question here (helps the answer)" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer now</button></div>
+        <div class="row screenrow"><input id="screenQ" placeholder="Type their question here (helps the answer)" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer from this screenshot</button></div>
         <p class="small screenkey" id="screenKeyNote"></p>
         <p class="muted small" id="screenWhen"></p>
         <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
-        <div id="screenOut" class="screenout" hidden><img id="screenShot" class="shotthumb" alt="The screenshot Kindprep used"><div id="screenAnswer" class="screenanswer"></div></div>
+        <div id="screenOut" class="screenout" hidden><img id="screenShot" class="shotthumb" alt="The screenshot Kindprep used"><div id="screenAnswer" class="screenanswer" aria-live="polite"></div></div>
       </div>
       <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
       <p class="small"><button id="screenMore" class="linkbtn small">More screen help settings</button></p>

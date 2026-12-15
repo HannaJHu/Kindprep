@@ -34,6 +34,7 @@ const { findPrepared, looksLikeQuestion, herRestated } = require('./prepared');
 const { followUpKind, followUpKindOfHers, herLastLines, pickFollowUp } = require('./followup');
 const { tagFor, CODES: QTYPE_CODES } = require('./qtype');
 const myWords = require('./mywords');
+const vision = require('./vision');
 // A follow-up only gets a saved answer when a saved question clearly matches (not just shares a few words).
 const FOLLOWUP_MATCH = 0.9;
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
@@ -1236,6 +1237,7 @@ function setupIPC() {
         const img = await grabScreen(1440, { stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
         heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
         flashSign();
+        if (from === 'key') showPanelQuietly(); // after the screenshot, so Kindprep isn't in it
         heldWaiting = mode === 'hold';
         if (mode === 'hold') {
           tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: true });
@@ -1265,7 +1267,7 @@ function setupIPC() {
         tell({ state: 'done', model: r.model, firstMs: first, totalMs });
         if (from === 'auto') lastLook = null; // a fresh start for the next check, so the answer itself doesn't count as a change
         return { ok: true, answer: r.text.trim(), model: r.model, firstMs: first, totalMs };
-      } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; heldShot = null; } }
+      } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; if (heldShot === shot) heldShot = null; } } // a newer Capture only screenshot stays
     } catch (e) {
       if (ctl && screenCtl && screenCtl !== ctl) return { ok: false, canceled: true }; // a newer capture took over: say nothing
       const error = ctl && ctl.signal.aborted ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
@@ -1275,13 +1277,14 @@ function setupIPC() {
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
+  // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.
+  function showPanelQuietly() { if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }
   screenKey = () => {
     if (!settings.screenHelp) return;
     // Capture only: the first press captures, the next press (within 3 minutes) answers.
     const answerHeld = settings.screenMode === 'hold' && heldWaiting && heldShot && Date.now() - heldShot.at < 180000;
     const going = screenGo(interviews?.liveId?.(), '', answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
-    // No captions outside a call, so the answer shows in Kindprep. Shown after the screenshot, so Kindprep isn't in it.
-    if (!call) setTimeout(() => { if (panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }, answerHeld ? 0 : 400);
+    if (answerHeld) showPanelQuietly(); // no new screenshot, so Kindprep can show right away
     return going;
   };
   // Capture by itself: a tiny look at the screen to see whether it changed. Only during a call, with both switches on.

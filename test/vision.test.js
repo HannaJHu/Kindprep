@@ -110,3 +110,8 @@ test('screen help keeps the prep in the cached system part', () => {
   assert.ok(p.prompt.includes('What does this do?'));
   assert.ok(!p.prompt.includes('My board has'));
 });
+
+test('the main process loads the picture helpers it uses', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
+  assert.match(src, /const vision = require\('\.\/vision'\)/);
+});
