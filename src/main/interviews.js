@@ -329,8 +329,27 @@ class Interviews {
     }
     this.save(); return n;
   }
-  // A question goes with its follow-ups, so none are left behind with no question to practice them under.
-  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId && q.parentId !== qId); return this.save(); }
+  // A question goes with its follow-ups (and theirs), so none are left behind with no question to practice them under.
+  family(ivId, qId) {
+    const iv = this.get(ivId); const out = new Set([qId]); if (!iv) return out;
+    for (let grew = true; grew;) { grew = false; for (const q of iv.questions) if (q.parentId && out.has(q.parentId) && !out.has(q.id)) { out.add(q.id); grew = true; } }
+    return out;
+  }
+  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) { const gone = this.family(ivId, qId); iv.questions = iv.questions.filter((q) => !gone.has(q.id)); } return this.save(); }
+  // Undo for Remove question: puts the removed questions back where they were.
+  restoreQuestions(ivId, items) {
+    const iv = this.get(ivId); if (!iv || !Array.isArray(items)) return this.save();
+    const have = new Set(iv.questions.map((q) => q.id));
+    for (const { q, at } of items) if (q && q.id && !have.has(q.id)) { iv.questions.splice(Math.min(Math.max(0, Number(at) || 0), iv.questions.length), 0, q); have.add(q.id); }
+    return this.save();
+  }
+  // The questions Diagram practice made from one picture, all at once. Ones with a kept answer stay.
+  removePictureQuestions(ivId, file) {
+    const iv = this.get(ivId); if (!iv || !file) return 0;
+    const before = iv.questions.length;
+    iv.questions = iv.questions.filter((q) => !(q.source === 'picture' && !q.answer?.approved && (q.pictures || []).some((p) => p.file === file)));
+    this.save(); return before - iv.questions.length;
+  }
 
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.
   saveDraft(ivId, qId, draft) {

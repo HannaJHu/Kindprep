@@ -1508,3 +1508,4 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 :root[data-theme="dark"] #screenCard input.switch:not(:checked) { background: #4A4138; }
 :root[data-theme="dark"] #screenCard input.switch::before { background: #F6F1EA; }
 @media (prefers-reduced-motion: reduce) { #screenCard input.switch, #screenCard input.switch::before { transition: none; } }
+:root[data-theme="dark"] .diagmodel { border-left-color: var(--accent); }

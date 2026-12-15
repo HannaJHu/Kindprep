@@ -64,14 +64,23 @@
   async function zoomFile(file) { const x = await loadFile(file); if (x) zoom(x.url); else warn('This picture is missing.'); }
 
   // Pictures need a Claude, Gemini or ChatGPT key. Say so before anything is clicked, not after a wait.
-  function hasKey() { const R = window.RM || {}; const k = R.KEYS || {}; if (!Object.keys(k).length) return true; return Boolean(k.anthropic || k.gemini || k.openai); }
-  const picKey = () => hasKey() || Boolean(window.RM && window.RM.S && window.RM.S.useCodex); // Diagram practice can use Codex too
+  // The main process says which keys can look at a picture (it knows about Codex too). Asked again when Settings change.
+  let CAN = null;
+  async function askCan() { try { CAN = await api.vision.canSee(); } catch { CAN = null; } keyCheck(); }
+  function hasKey() { if (CAN) return CAN.fast; const R = window.RM || {}; const k = R.KEYS || {}; if (!Object.keys(k).length) return true; return Boolean(k.anthropic || k.gemini || k.openai); }
+  const picKey = () => (CAN ? CAN.any : hasKey()); // Diagram practice can use Codex too; Screen help can't (too slow)
+  const onlyCodex = () => Boolean(CAN && CAN.any && !CAN.fast);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-keysgo]')) { window.RM.showTab('settings'); if (window.setSection) window.setSection('keys'); } });
   function keyCheck() {
     const ok = hasKey(); const pk = picKey(); screenFacts();
     $('picKeyNote').hidden = pk; $('screenKeyMissing').hidden = ok || !S.screenHelp;
     $('picAsk').disabled = !pk || !D.image || D.busy; $('screenGo').disabled = !ok || busy;
     return ok;
+  }
+  // Labels that change once questions are saved, so it's clear what Ask does to them.
+  function askLabel() {
+    if (!D.list.some((x) => !x.own)) { $('picAsk').textContent = D.own ? 'More questions about this picture' : 'Ask me about it'; return; }
+    $('picAsk').textContent = D.saved ? 'Ask new questions (saved ones stay)' : 'Ask new questions (replaces these)';
   }
 
   // Screen help with no fact sheet and no interview picked gives general answers: say so.
@@ -81,7 +90,7 @@
   const liveNow = () => (($('liveIv') && $('liveIv').value) || '').split('|')[0] || '';
 
   // ---------- Diagram practice ----------
-  const D = { image: null, file: '', qId: '', list: [], i: 0, url: '', saved: false, ask: 0, busy: false, from: null, own: null, savedIds: [], savedIv: '' };
+  const D = { image: null, file: '', qId: '', list: [], i: 0, url: '', saved: false, ask: 0, busy: false, from: null, own: null, savedIds: [], savedIv: '', open: 0 };
   let ownUrl = ''; // Blob URL made for a picked or pasted picture. Saved pictures keep theirs in the cache.
 
   // Which interview's prep to use, and where Save puts the questions.
@@ -106,13 +115,14 @@
     $('picSaveState').textContent = n ? '' : 'Add an interview on My interviews to save these.';
   }
   function factsNote() { const S0 = (window.RM && window.RM.S) || {}; $('picFactsNote').hidden = Boolean(String(S0.factSheet || '').trim() || String(S0.resumeText || '').trim()); }
-  $('picIv').addEventListener('change', () => { D.saved = false; $('picSaveState').textContent = ''; saveLabel(); fillIv(); });
+  function hideSaved() { D.savedIds = []; $('picUndo').hidden = true; $('picShowSaved').hidden = true; }
+  $('picIv').addEventListener('change', () => { D.saved = false; hideSaved(); $('picSaveState').textContent = ''; saveLabel(); askLabel(); fillIv(); });
   $('picFactsGo').addEventListener('click', () => window.RM.showTab('facts'));
   $('picPdfGo').addEventListener('click', () => window.RM.showTab('questions'));
   // The pictures already in this interview's questions (from a PDF or added by hand), to practice with in one click.
   function savedPics(iv) {
     const seen = new Set(); const pics = [];
-    for (const q of (iv && iv.questions) || []) for (const p of q.pictures || []) if (!seen.has(p.file)) { seen.add(p.file); pics.push({ file: p.file, qId: q.id, text: q.text }); }
+    for (const q of (iv && iv.questions) || []) for (const p of q.pictures || []) if (!seen.has(p.file)) { seen.add(p.file); pics.push({ file: p.file, qId: q.id, text: q.text, answer: (q.answer && q.answer.full) || (q.draft && q.draft.full) || '' }); }
     const box = $('picSaved');
     if (!pics.length) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
@@ -122,7 +132,8 @@
     box.querySelectorAll('img[data-pic]').forEach((img) => seeIt.observe(img));
     box.querySelectorAll('[data-savedpic]').forEach((b) => b.addEventListener('click', () => {
       const p = pics.find((x) => x.file === b.dataset.savedpic && x.qId === b.dataset.q);
-      openPicture({ file: b.dataset.savedpic, ivId: $('picIv').value, qId: b.dataset.q, note: p ? p.text : '', from: 'strip' });
+      // Opens on that picture's own question first, like it does from the question list.
+      openPicture({ file: b.dataset.savedpic, ivId: $('picIv').value, qId: b.dataset.q, note: p ? p.text : '', from: 'strip', own: p ? { q: p.text, answer: p.answer, own: true } : null });
     }));
   }
 
@@ -130,13 +141,13 @@
     if (ownUrl && ownUrl !== url) { URL.revokeObjectURL(ownUrl); ownUrl = ''; }
     if (D.busy) api.vision.diagramStop(); // an answer still on its way belongs to the old picture
     D.ask++; D.busy = false; $('picStop').hidden = true;
-    D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false; D.own = null; D.savedIds = []; $('picUndo').hidden = true;
-    $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = !picKey(); $('picAsk').textContent = 'Ask me about it';
+    D.image = image; D.url = url; D.list = []; D.i = 0; D.saved = false; D.own = null; hideSaved(); $('picSaveState').textContent = '';
+    $('picImg').src = url; $('picQThumb').src = url; $('picBox').hidden = false; $('picAsk').disabled = !picKey(); askLabel();
     $('picQCard').hidden = true; $('picSaveState').textContent = '';
     $('picState').textContent = picKey() ? 'Now click Ask me about it.' : 'Add an AI key first (see the note above).';
   }
   function useData(data, mime) {
-    D.file = ''; D.qId = ''; D.from = null; $('picBack').hidden = true; $('picBack2').hidden = true;
+    D.open++; D.file = ''; D.qId = ''; D.from = null; $('picBack2').hidden = true;
     const u = blobUrl(data, mime); setPicture({ data, mime }, u); ownUrl = u;
     fillIv();
   }
@@ -163,26 +174,26 @@
   $('picAsk').addEventListener('click', async () => {
     keyCheck(); if (!D.image || !picKey()) return;
     const mine = ++D.ask;
-    D.busy = true; $('picAsk').disabled = true; $('picStop').hidden = false; $('picState').textContent = 'Looking at the picture. This takes a few seconds.';
+    D.busy = true; $('picAsk').disabled = true; $('picMore').disabled = true; $('picStop').hidden = false; $('picState').textContent = onlyCodex() ? 'Looking at the picture. Codex can take up to a minute.' : 'Looking at the picture. This takes a few seconds.';
     const slow = setTimeout(() => { if (mine === D.ask) $('picState').textContent = 'Still working. The AI is slow right now. Click Stop to cancel.'; }, 12000);
     try {
       const r = await api.vision.diagram($('picIv').value, D.image, $('picNote').value.trim() || (D.own ? D.own.q : ''));
       if (mine !== D.ask || r.canceled) return; // a new picture was picked, or Stop was clicked
       if (!r.ok) { $('picState').textContent = r.error; return; }
-      D.list = D.own ? [D.own, ...r.questions] : r.questions; D.i = D.own ? 1 : 0; D.saved = false; D.savedIds = []; $('picUndo').hidden = true;
+      D.list = D.own ? [D.own, ...r.questions] : r.questions; D.i = D.own ? 1 : 0; D.saved = false; hideSaved(); $('picSaveState').textContent = '';
       $('picState').textContent = `${r.questions.length} new questions ready below.`;
-      $('picAsk').textContent = 'Ask new questions (replaces these)';
+      askLabel();
       showQ(); saveLabel();
       $('picQCard').hidden = false; $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !picKey(); } }
+    } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; } }
   });
-  $('picStop').addEventListener('click', () => { api.vision.diagramStop(); D.ask++; D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picState').textContent = `Stopped. Click ${$('picAsk').textContent} to try again.`; });
+  $('picStop').addEventListener('click', () => { api.vision.diagramStop(); D.ask++; D.busy = false; $('picStop').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; $('picState').textContent = `Stopped. Click ${$('picAsk').textContent} to try again.`; });
   function backToQuestions() {
     const f = D.from; if (!f) return;
     window.RM.showTab('questions');
     if (window.IV && window.IV.showQuestion) window.IV.showQuestion(f.ivId, f.qId);
   }
-  $('picBackBtn').addEventListener('click', backToQuestions);
+  $('picMore').addEventListener('click', () => $('picAsk').click());
   $('picBack2').addEventListener('click', backToQuestions);
   function showQ() {
     const q = D.list[D.i]; if (!q) return;
@@ -194,6 +205,7 @@
     $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Back to question 1'; $('picNext').hidden = D.list.length < 2;
     $('picSave').hidden = !D.list.some((x) => !x.own); // the file's own question is already in the list
     $('picBack2').hidden = !D.from; $('picBack2').textContent = D.from && D.from.strip ? 'Show its question in the list' : 'Back to my questions';
+    $('picMore').hidden = !(D.own && D.list.length === 1); // the file's own question alone: offer new ones right here
   }
   $('picQThumbBtn').addEventListener('click', () => zoom(D.url));
   $('picZoom').addEventListener('click', () => zoom(D.url));
@@ -213,18 +225,28 @@
     const image = D.file ? { file: D.file } : D.image;
     const r = await api.vision.saveQuestions(ivId, image, D.list.filter((x) => !x.own), null);
     if (!r.ok) { $('picSave').disabled = false; $('picSaveState').textContent = r.error; return; }
-    D.saved = true; D.savedIds = r.ids || []; D.savedIv = r.ivId || ivId; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`;
-    $('picSaveState').textContent = r.added ? `Added ${r.added} questions to Interview questions, with this picture. You can practice them like any other question.` : 'They were already there.';
-    $('picUndo').hidden = !D.savedIds.length;
+    // A second save (after Ask new questions) adds to what Undo takes back, so Undo never leaves some behind.
+    if (D.savedIv !== (r.ivId || ivId)) D.savedIds = [];
+    D.saved = true; D.savedIds = [...D.savedIds, ...(r.ids || [])]; D.savedIv = r.ivId || ivId; $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`;
+    if (r.file) D.file = r.file; // a pasted picture now has a file, so the next save reuses it
+    $('picSaveState').textContent = r.added ? `Added ${r.added} questions to Interview questions, with this picture.` : 'They were already there.';
+    $('picUndo').hidden = !D.savedIds.length; $('picShowSaved').hidden = !(r.ids || []).length;
+    D.firstSaved = (r.ids || [])[0] || '';
+    askLabel();
     if (window.IV && window.IV.reload) window.IV.reload();
   });
 
+  $('picShowSaved').addEventListener('click', () => {
+    window.RM.showTab('questions');
+    if (window.IV && window.IV.showQuestion) window.IV.showQuestion(D.savedIv, D.firstSaved);
+  });
   // Undo save: takes back only the questions this Save added.
   $('picUndo').addEventListener('click', async () => {
     if (!D.savedIds.length) return;
-    await api.vision.unsaveQuestions(D.savedIv, D.savedIds);
-    D.saved = false; D.savedIds = []; $('picUndo').hidden = true; saveLabel();
-    $('picSaveState').textContent = 'Took them back out.';
+    const r = await api.vision.unsaveQuestions(D.savedIv, D.savedIds);
+    if (!r || !r.ok) { $('picSaveState').textContent = (r && r.error) || 'Could not take them back out. Try again.'; return; }
+    D.saved = false; hideSaved(); saveLabel(); askLabel();
+    $('picSaveState').textContent = r.stayed ? `Took ${r.removed} back out. ${r.stayed} stayed because you already practiced or kept an answer for them.` : 'Took them back out.';
     if (window.IV && window.IV.reload) window.IV.reload();
   });
 
@@ -232,17 +254,19 @@
   // answer), it opens on that question first; Ask adds more questions about the picture. Without it, it asks right away.
   // from: 'strip' when picked from the row of saved pictures; otherwise the question it was opened from.
   async function openPicture({ file, ivId, qId, note, from = undefined, own = null }) {
+    const mine = ++D.open; // a second click while this one loads wins
     const x = await loadFile(file);
+    if (mine !== D.open) return;
     if (!x) { warn('This picture is missing.'); return; }
     setPicture({ file }, x.url); // the main process reads the file itself, so the page doesn't keep a copy
     D.file = file; D.qId = qId || '';
     D.from = qId ? { ivId, qId, strip: from === 'strip' } : null;
-    $('picBack').hidden = !D.from || D.from.strip;
     await fillIv(ivId);
+    if (mine !== D.open) return;
     window.RM.showTab('diagram');
     if (own && own.q) {
       D.own = own; D.list = [own]; D.i = 0; $('picNote').value = '';
-      $('picAsk').textContent = 'More questions about this picture';
+      askLabel();
       $('picState').textContent = 'This is your question from the list. Click More questions about this picture for new ones.';
       showQ(); saveLabel(); $('picQCard').hidden = false; keyCheck(); $('picMine').focus();
       return;
@@ -252,7 +276,11 @@
   }
   fillIv();
   // Fresh list each time the Diagrams page opens, so a new interview shows up.
-  new MutationObserver(() => { if ($('tab-diagram').classList.contains('on')) fillIv(); }).observe($('tab-diagram'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => {
+    if ($('tab-diagram').classList.contains('on')) { fillIv(); askCan(); return; }
+    // Leaving the page: Undo save goes away, so it can't take back questions practiced since.
+    if (D.savedIds.length) { hideSaved(); $('picSaveState').textContent = ''; }
+  }).observe($('tab-diagram'), { attributes: true, attributeFilter: ['class'] });
 
   // ---------- Screen help ----------
   function settings(s) {
@@ -267,7 +295,7 @@
     $('screenIntroBtn').textContent = $('screenGo').textContent;
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
-    $('screenKeyNote').innerHTML = (key ? `During a Live call, press <kbd>${esc(key)}</kbd> from Zoom or Teams. It sends the question typed above too.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
+    $('screenKeyNote').innerHTML = (key ? `The key <kbd>${esc(key)}</kbd> works only after you click Start call on the Live call page. Then press it from Zoom or Teams. It sends the question typed above too. No call? Click the button.${hold ? ' Press once to capture. Press again to answer.' : ''} ` : '')
       + 'During a call the answer also shows in the captions.'
       + ` To stop an answer, click Stop${S.panicAccelerator ? ` or press <kbd>${esc(S.panicAccelerator)}</kbd> (it hides the captions too)` : ''}.`;
     $('screenAutoStop').hidden = !(on && S.screenAuto);
@@ -275,7 +303,7 @@
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
       : `Not capturing now. Kindprep captures only when you click${key ? ` or press ${key}` : ''}.`;
     $('screenAuto').disabled = !on; $('screenAutoNote').hidden = on;
-    keyCheck();
+    askCan();
     autoLoop();
   }
   $('screenHelpOn').addEventListener('change', () => {
@@ -316,6 +344,7 @@
     if (!m) return;
     if (m.state === 'shot') {
       flash();
+      $('screenShotNo').hidden = !m.screenNo; $('screenShotNo').textContent = m.screenNo ? `Captured ${m.screenNo}.` : '';
       if (shotUrl) URL.revokeObjectURL(shotUrl);
       shotUrl = blobUrl(m.image.data, m.image.mime); $('screenShot').src = shotUrl;
       $('screenOut').hidden = false;

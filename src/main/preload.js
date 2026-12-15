@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld('rm', {
     addPicture: (ivId, qId, image) => ipcRenderer.invoke('iv:addPicture', ivId, qId, image), // no image: pick a file
     removePicture: (ivId, qId, file) => ipcRenderer.invoke('iv:removePicture', ivId, qId, file),
     removeQuestion: (ivId, qId) => ipcRenderer.invoke('iv:removeQuestion', ivId, qId),
+    restoreQuestions: (ivId, items) => ipcRenderer.invoke('iv:restoreQuestions', ivId, items),
+    removePictureQuestions: (ivId, file) => ipcRenderer.invoke('iv:removePictureQuestions', ivId, file),
     guess: (ivId) => ipcRenderer.invoke('iv:guess', ivId),
     draftStories: () => ipcRenderer.invoke('iv:draftStories'),
     saveStory: (s) => ipcRenderer.invoke('iv:saveStory', s),
@@ -133,6 +135,7 @@ contextBridge.exposeInMainWorld('rm', {
   vision: {
     pickImage: () => ipcRenderer.invoke('vision:pickImage'),
     diagram: (ivId, image, note) => ipcRenderer.invoke('vision:diagram', ivId, image, note),
+    canSee: () => ipcRenderer.invoke('vision:canSee'),
     diagramStop: () => ipcRenderer.invoke('vision:diagramStop'),
     unsaveQuestions: (ivId, ids) => ipcRenderer.invoke('vision:unsaveQuestions', ivId, ids),
     picture: (file) => ipcRenderer.invoke('vision:picture', file),

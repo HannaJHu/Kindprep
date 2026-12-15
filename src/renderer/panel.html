@@ -312,7 +312,7 @@
       <p id="picBack" hidden><button id="picBackBtn" class="linkbtn small">Back to my questions</button></p>
       <label>Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
       <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. <button id="picFactsGo" class="linkbtn small">Fill in My facts</button></p>
-      <div class="row"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or paste a screenshot here with Ctrl+V. iPhone photos (HEIC): save as JPG first. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>.</span></div>
+      <div class="row"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or paste a screenshot here with Ctrl+V. iPhone photos (HEIC): open the photo in the Windows Photos app, then Save as JPG. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>.</span></div>
       <div id="picSaved" class="pracpics" hidden></div>
       <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
       <label>What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
@@ -329,10 +329,10 @@
       </div>
       <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
       <p class="muted small">Your typed answer isn't saved. Save keeps the questions and model answers.</p>
-      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button><button id="picBack2" class="ghost" hidden>Back to my questions</button></div>
+      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picNext" class="ghost">Next question</button><button id="picMore" class="ghost" hidden>More questions about this picture</button><button id="picBack2" class="ghost" hidden>Back to my questions</button></div>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
       <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
-      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
+      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picShowSaved" class="linkbtn small" hidden>Show them in the list</button><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
     </div>
   </section>
 
@@ -348,7 +348,7 @@
     <div class="card screencard" id="screenCard">
       <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" class="switch" role="switch"> <span id="screenHelpOnText">Use Screen help</span></label></div>
       <p class="muted small">They show something on screen and ask about it? Type their question if you like, then click <b id="screenIntroBtn">Capture and answer question</b>. Kindprep takes one screenshot and answers from your own prep. It doesn't listen. For spoken questions, tap Right Ctrl or click Answer now.</p>
-      <p class="muted small">The screenshot, their question and your prep go to your AI. Kindprep doesn't save the screenshot.</p>
+      <p class="muted small">The screenshot, their question and your prep go to your AI. Kindprep doesn't save the screenshot. With two screens, the button takes the screen Kindprep isn't on.</p>
       <details class="small"><summary>More about what gets sent, and which screen</summary>
         <p class="muted small">Your prep means your fact sheet, resume, kept answers and notes for the interview picked above.</p>
         <p class="muted small">With one screen, the button hides Kindprep for a split second, so the screenshot shows your call, not Kindprep. With two screens, the button always takes the screen Kindprep isn't on.</p>
@@ -365,6 +365,7 @@
         <p class="muted small"><span id="screenWhen"></span> <button id="screenAutoStop" class="linkbtn small" hidden>Stop capturing by itself</button></p>
         <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
         <div id="screenOut" class="screenout" hidden><button id="screenShotZoom" class="qpicopen shotzoom" title="Show the full screenshot" aria-label="Show the full screenshot"><img id="screenShot" class="shotthumb" alt=""></button><div id="screenAnswer" class="screenanswer"></div></div>
+        <p id="screenShotNo" class="muted small" hidden></p>
       </div>
       <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
       <p class="small"><button id="screenMore" class="linkbtn small">More screen help settings</button></p>
@@ -708,7 +709,7 @@
         <h3 class="setgtitle">Screen help</h3>
         <div class="setgroup" id="screenSettings">
           <label class="setrow">
-            <span class="setinfo"><b>Screen help</b><span>A button on Live call that takes one screenshot and answers from your prep. Use it only where AI help is allowed.</span></span>
+            <span class="setinfo"><b>Screen help</b><span>A button on Live call that takes one screenshot and answers from your prep. Use it only where AI help is allowed. To stop it fast, press the Stop and hide key (set under Answer keys).</span></span>
             <input type="checkbox" id="screenHelp" class="switch" role="switch">
           </label>
           <label class="setrow">

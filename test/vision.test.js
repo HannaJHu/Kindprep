@@ -107,6 +107,28 @@ test('pictures on questions and questions made from a picture', () => {
   assert.ok(ivs.get(iv.id).questions.some((x) => /connector/.test(x.text)), 'other questions stay');
 });
 
+test('Undo for Remove question puts it and its follow-ups back in place; picture questions go in one step', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-vision-'));
+  const ivs = new Interviews(dir);
+  const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.addQuestions(iv.id, ['First question', 'Tell me about your board', 'Last question'], 'mine');
+  const q = ivs.get(iv.id).questions.find((x) => /board/.test(x.text));
+  ivs.addPicture(iv.id, q.id, 'bbbbbbbbbbbbbbbb.png');
+  ivs.addPictureQuestions(iv.id, q.id, 'bbbbbbbbbbbbbbbb.png', [{ q: 'What does U3 do?', answer: 'Motor driver.' }, { q: 'Why two pours?', answer: 'Noise.' }]);
+  const before = ivs.get(iv.id).questions.map((x) => x.id);
+  const items = ivs.get(iv.id).questions.map((x, at) => ({ q: JSON.parse(JSON.stringify(x)), at })).filter((x) => ivs.family(iv.id, q.id).has(x.q.id));
+  assert.equal(items.length, 3, 'the question and its 2 follow-ups');
+  ivs.removeQuestion(iv.id, q.id);
+  assert.equal(ivs.get(iv.id).questions.length, before.length - 3);
+  ivs.restoreQuestions(iv.id, items);
+  assert.deepEqual(ivs.get(iv.id).questions.map((x) => x.id), before, 'back in the same order');
+  ivs.restoreQuestions(iv.id, items);
+  assert.equal(ivs.get(iv.id).questions.length, before.length, 'no doubles');
+  assert.equal(ivs.removePictureQuestions(iv.id, 'bbbbbbbbbbbbbbbb.png'), 2);
+  assert.ok(ivs.get(iv.id).questions.some((x) => x.id === q.id), 'the question from the file stays');
+  assert.equal(new Interviews(dir).get(iv.id).questions.length, before.length - 2, 'saved');
+});
+
 test('screen help keeps the prep in the cached system part', () => {
   const v = require('../src/main/vision.js');
   const p = v.screenParts('My board has a 3.3 V test point.', 'What does this do?');

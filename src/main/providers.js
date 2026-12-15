@@ -395,7 +395,8 @@ async function askImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png'
       finally { try { fs.unlinkSync(file); } catch { /* gone */ } }
     } catch (e) { if (signal?.aborted) throw e; errors.push(`Codex: ${e.message}`); }
   }
-  const err = new Error(errors.length ? `The AI couldn't look at the picture. ${errors[0].slice(0, 200)}` : 'Looking at a picture needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
+  const err = new Error(errors.length ? `The AI couldn't look at the picture. ${errors[0].slice(0, 200)}`
+    : fast ? 'Screen help needs a Claude, Gemini or ChatGPT key. Codex is too slow for it. Add a key in Settings.' : 'Looking at a picture needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
   err.noKey = !errors.length; err.first = errors[0] || ''; throw err;
 }
 

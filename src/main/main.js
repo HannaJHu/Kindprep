@@ -1101,7 +1101,8 @@ function setupIPC() {
       const imported = interviews.importQA(ivId, parsed);
       // Pictures not next to any question (a cover logo, say). Not counted when an AI split the file, since it drops the picture marks.
       const leftOutPictures = parsed.byAI ? 0 : Math.max(0, pics.length - [...saved.values()].filter(Boolean).length);
-      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI), leftOutPictures };
+      const aiDroppedPictures = parsed.byAI ? pics.length : 0; // an AI split loses where the pictures were
+      return { ok: true, state: ivState(), imported, file: name, skipped: parsed.skipped, byAI: Boolean(parsed.byAI), leftOutPictures, aiDroppedPictures };
     } catch (e) { console.warn('File import failed', e); return { ok: false, error: `That file couldn't be brought in, and nothing was changed. Try saving it again as a PDF, or paste the text in the box.` }; }
   });
   // ---------- Diagram practice and Screen help (see vision.js) ----------
@@ -1131,7 +1132,7 @@ function setupIPC() {
         if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
         const file = r.filePaths[0]; mime = vision.MIME[path.extname(file).toLowerCase()];
         if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
-        if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Take a smaller screenshot of the part you want.' };
+        if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
         buf = fs.readFileSync(file);
       }
       if (!buf || buf.length < 50 || buf.length > vision.MAX_IMAGE || !/^image\/(png|jpeg|webp|gif)$/.test(mime || '')) return { ok: false, error: 'That picture can\'t be used. Try a PNG or JPG.' };
@@ -1142,9 +1143,16 @@ function setupIPC() {
   // Undo for Save on Diagram practice: takes back only the questions that Save just added.
   ipcMain.handle('vision:unsaveQuestions', (_e, ivId, ids) => {
     const iv = interviews.get(ivId); const drop = new Set((ids || []).map(String));
-    if (iv && drop.size) { iv.questions = iv.questions.filter((q) => !(drop.has(q.id) && q.source === 'picture')); interviews.save(); }
-    return { ok: true, state: ivState() };
+    // A question she has since kept an answer for, or practiced, stays, so Undo never takes her work.
+    const kept = (q) => q.answer?.approved || (q.attempts || []).length;
+    let removed = 0; let stayed = 0;
+    if (iv && drop.size) { iv.questions = iv.questions.filter((q) => { if (!drop.has(q.id) || q.source !== 'picture') return true; if (kept(q)) { stayed++; return true; } removed++; return false; }); interviews.save(); }
+    return { ok: true, removed, stayed, state: ivState() };
   });
+  ipcMain.handle('iv:removePictureQuestions', (_e, ivId, file) => { const n = interviews.removePictureQuestions(ivId, file); return { ok: true, removed: n, state: ivState() }; });
+  ipcMain.handle('iv:restoreQuestions', (_e, ivId, items) => { interviews.restoreQuestions(ivId, items); return ivState(); });
+  // Can the AI look at pictures? any: for Diagram practice (Codex counts). fast: for Screen help (Codex is too slow).
+  ipcMain.handle('vision:canSee', () => { const k = aiKeys(); const fast = Boolean(k.claude || k.gemini || k.openai); return { fast, any: fast || Boolean(k.codex) }; });
   ipcMain.handle('iv:removePicture', (_e, ivId, qId, file) => { interviews.removePicture(ivId, qId, file); return { ok: true, state: ivState() }; });
   // Questions from Diagram practice, saved to the interview with their picture and sample answers.
   ipcMain.handle('vision:saveQuestions', (_e, ivId, image, questions, parentId) => {
@@ -1157,7 +1165,7 @@ function setupIPC() {
       const before = new Set((interviews.get(ivId).questions || []).map((q) => q.id));
       const n = interviews.addPictureQuestions(ivId, null, file, (questions || []).slice(0, 8));
       const ids = interviews.get(ivId).questions.filter((q) => !before.has(q.id)).map((q) => q.id);
-      return { ok: true, added: n, ids, ivId, state: ivState() };
+      return { ok: true, added: n, ids, ivId, file, state: ivState() };
     } catch (e) { console.warn('Save picture questions failed', e); return { ok: false, error: 'Kindprep couldn\'t save those questions. Try again.' }; }
   });
   const visionError = (e) => (e && e.noKey ? e.message
@@ -1177,6 +1185,8 @@ function setupIPC() {
   // screens, takes a screen Kindprep isn't on (your mouse is on Kindprep when you click, and the call is elsewhere).
   function pickDisplay(from) {
     const mouse = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    // Capture by itself keeps watching the screen of the last capture, so moving the mouse to Kindprep doesn't change it.
+    if (from === 'auto' && shotDisplay) { const same = screen.getAllDisplays().find((x) => x.id === shotDisplay.id); if (same) return same; }
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1184,8 +1194,10 @@ function setupIPC() {
     return all.find((x) => x.id !== mine.id && x.id === screen.getPrimaryDisplay().id) || all.find((x) => x.id !== mine.id) || mouse;
   }
   let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
+  let shotScreenNo = ''; // "screen 2 of 2", shown after a capture when there are two or more screens
   async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key' } = {}) {
     const d = pickDisplay(from); shotDisplay = d;
+    const all = screen.getAllDisplays(); shotScreenNo = all.length > 1 ? `screen ${all.findIndex((x) => x.id === d.id) + 1} of ${all.length}` : '';
     const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
     const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
     const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
@@ -1234,7 +1246,7 @@ function setupIPC() {
       if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
       const file = r.filePaths[0]; const mime = vision.MIME[path.extname(file).toLowerCase()];
       if (!mime) return { ok: false, error: 'Pick a PNG, JPG, WEBP or GIF picture.' };
-      if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Take a smaller screenshot of the part you want.' };
+      if (fs.statSync(file).size > vision.MAX_IMAGE) return { ok: false, error: 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.' };
       return { ok: true, name: path.basename(file), mime, data: fs.readFileSync(file).toString('base64') };
     } catch { return { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; }
   });
@@ -1274,7 +1286,7 @@ function setupIPC() {
         if (from === 'key') showPanelQuietly(); // after the screenshot, so Kindprep isn't in it
         heldWaiting = mode === 'hold';
         if (mode === 'hold') {
-          tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: true });
+          tell({ state: 'shot', image: heldShot, from, ms: Date.now() - t0, held: true, screenNo: shotScreenNo });
           if (call) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: 'Screenshot taken' }); ov?.send('answer', { state: 'done', partial: 'Screenshot taken. Press the Screen help key again, or click Answer from this screenshot in Kindprep.', firstMs: 0, totalMs: 0, unchecked: [] }); }
           return { ok: true, held: true };
         }
@@ -1292,7 +1304,7 @@ function setupIPC() {
         const parts = vision.screenParts(context, q);
         const asking = lookAt(shot, parts.system, parts.prompt, 350, { fast: true, signal: ctl.signal,
           onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall) ov?.send('answer', { state: 'body', text: t }); } });
-        if (mode !== 'held') tell({ state: 'shot', image: shot, from, ms: Date.now() - t0, held: false }); // the preview goes after the request is on its way
+        if (mode !== 'held') tell({ state: 'shot', image: shot, from, ms: Date.now() - t0, held: false, screenNo: shotScreenNo }); // the preview goes after the request is on its way
         const r = await asking;
         if (screenCtl !== ctl) return { ok: false, canceled: true };
         const totalMs = Date.now() - t0; first = first || totalMs;
@@ -1311,7 +1323,8 @@ function setupIPC() {
     }
   }
   ipcMain.handle('vision:screenGo', (_e, ivId, question, mode) => screenGo(ivId, question, ['answer', 'hold', 'held'].includes(mode) ? mode : 'answer', 'button'));
-  screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } };
+  // Also drops a Capture only screenshot that is waiting, so the next key press takes a fresh one.
+  screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } heldShot = null; heldWaiting = false; };
   ipcMain.handle('vision:screenStop', () => { screenStop(); return { ok: true }; });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.
@@ -1330,7 +1343,7 @@ function setupIPC() {
     if (!settings.screenHelp || !settings.screenAuto || !call) { lastLook = null; return { ok: false }; }
     if (reset) lastLook = null;
     try {
-      const img = await grabScreen(320); const { width, height } = img.getSize();
+      const img = await grabScreen(320, { from: 'auto' }); const { width, height } = img.getSize();
       const sig = vision.signature(img.toBitmap(), width, height);
       const changed = vision.difference(lastLook, sig) >= vision.CHANGED && lastLook !== null; lastLook = sig;
       return { ok: true, changed };
