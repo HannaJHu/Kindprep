@@ -74,7 +74,9 @@ const Capture = {
       window.rm?.perf?.('mic.open', { ms: steps.mic, n, first: n === 1, label, at: Date.now() });
       return s;
     });
-    const sysP = micOnly ? null : navigator.mediaDevices.getDisplayMedia(SYS).then((s) => { mark('system'); return s; });
+    // 1.0.7: the screen video is stopped the moment it arrives (only the sound is used), not when the call starts:
+    // she can sit on the "Before you start" check for minutes, and copying the screen meanwhile costs the laptop.
+    const sysP = micOnly ? null : navigator.mediaDevices.getDisplayMedia(SYS).then((s) => { s.getVideoTracks().forEach((t) => t.stop()); mark('system'); return s; });
     micP.catch(() => {}); sysP?.catch(() => {}); // handled in start(); never an unhandled rejection
     this.pending = { run, t0, steps, mark, ctxP, micP, sysP, micOnly, label };
     return this.pending;

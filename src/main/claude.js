@@ -453,15 +453,22 @@ The text comes from speech-to-text, so ignore small misheard words.` }]),
   });
 }
 
-// After-call report in plain text.
+// After-call report in plain text. 1.0.7: it talks to her as "you" (never "ME"), and starts with a clean title.
+const REPORT_RULES = `The report is read by ME. Write to ME as "you". Call the other person "the interviewer" (or "they").
+Never write the words ME or THEM in the report: they are only labels in the transcript, and they may be wrong
+(both voices can land in one mic). Work out who said what from the content.
+Start with one line: "# " and a short title for this call, 3 to 7 words, like "Buck converter walkthrough with Dad"
+or "Practice on why this internship". The title is not a question, has no colon, and has no brackets or notes.
+Then these headings, each on its own line in bold:
+Summary, Questions they asked, How you did, Filler words, Best lines you said (copy your strongest spoken answers word for word),
+Action items, Follow-up email draft (in your own voice, as you would write it).
+Under "Questions they asked", list each question plainly, with no notes in brackets after it.
+Use short, simple sentences. Be honest and specific.`;
 async function report({ apiKey, settings, transcript, stats }) {
   const model = claudeOnly(settings.smartModel, 'claude-sonnet-5-5');
   const res = await getClient(apiKey).messages.create({
     model, max_tokens: 1500, ...fast(model), system: systemBlocks(settings),
-    messages: [{ role: 'user', content: `The call is over. Write a short after-call report for ME with these headings:
-Summary, Questions they asked, How you did, Filler words, Best lines you said (copy ME's strongest spoken answers word for word),
-Action items, Follow-up email draft (in ME's voice).
-Use short, simple sentences. Be honest and specific.
+    messages: [{ role: 'user', content: `The call is over. Write a short after-call report for ME. ${REPORT_RULES}
 
 Word stats: ${JSON.stringify(stats)}
 
@@ -472,7 +479,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { POINTS_TASK, shorterTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
+module.exports = { REPORT_RULES, POINTS_TASK, shorterTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage, track,
 };

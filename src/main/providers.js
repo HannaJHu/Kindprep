@@ -336,12 +336,37 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
 // Ask any AI you have a key for about one picture (Diagram practice, Screen help). Same order as readImage:
 // Claude, Gemini, ChatGPT, then Codex. Only runs when you click.
 // fast: Claude Haiku with no thinking (Screen help, where every second counts). onText streams Claude's words as they come.
-async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes, mime = 'image/png', system, prompt, maxTokens = 1200, signal, fast = false, onText = null }) {
+// model (1.0.7): the model to try first, e.g. her smart model for Screen help, where reading small labels right matters.
+// Its AI goes first (Claude, Gemini or ChatGPT), with that model; the others follow as before. Claude: if that model
+// fails before saying anything, Haiku tries once more (only when the model was a slower one).
+function imageOrder(model) {
+  const base = ['claude', 'gemini', 'openai'];
+  const m = String(model || '');
+  const p = /^claude-/.test(m) ? 'claude' : /^gemini-/.test(m) ? 'gemini' : /^(gpt-|o\d)/.test(m) ? 'openai' : '';
+  return { order: p ? [p, ...base.filter((x) => x !== p)] : base, first: p };
+}
+async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes, mime = 'image/png', system, prompt, maxTokens = 1200, signal, fast = false, onText = null, model: want = '' }) {
   const data = Buffer.from(bytes).toString('base64'); const errors = [];
-  if (keys.claude) {
+  const { order, first: wantP } = imageOrder(want); const own = (p) => (wantP === p ? want : '');
+  for (const p of order) {
+    if (p === 'claude' && keys.claude) { const r = await claudeImage(); if (r) return r; }
+    if (p === 'gemini' && keys.gemini) { const r = await geminiImage(); if (r) return r; }
+    if (p === 'openai' && keys.openai) { const r = await openaiImage(); if (r) return r; }
+  }
+  return codexImage();
+
+  async function claudeImage() {
+    const first = own('claude') || (fast ? 'claude-haiku-5-5' : 'claude-sonnet-5-5');
+    const tries = [first, ...(first !== 'claude-haiku-5-5' && fast ? ['claude-haiku-5-5'] : [])];
+    for (const model of tries) {
+      const r = await claudeOnce(model);
+      if (r) return r;
+    }
+    return null;
+  }
+  async function claudeOnce(model) {
     let said = '';
     try {
-      const model = fast ? 'claude-haiku-5-5' : 'claude-sonnet-5-5';
       // Fast (Screen help): the instructions and your prep sit in a cached system prompt, so a second click starts sooner.
       const body = { model, max_tokens: maxTokens, ...(fast ? claudeSpeed(model) : {}), system: fast ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system,
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data } }, { type: 'text', text: prompt }] }] };
@@ -360,14 +385,15 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
       if (signal?.aborted) throw e;
       // Half an answer already showed: say it stopped, rather than glue a second AI's answer onto it.
       if (said) { const err = new Error(`The answer stopped partway. ${e.message}`.slice(0, 240)); err.first = err.message; throw err; }
-      errors.push(`Claude: ${e.message}`);
+      errors.push(`Claude (${model}): ${e.message}`);
     }
+    return null;
   }
-  if (keys.gemini) {
+  async function geminiImage() {
     try {
       // The models your key can use (from Test my keys), flash ones first, then the built-in list. A retired one (404) is skipped.
       const flashFirst = (l) => [...l.filter((m) => /flash/i.test(m)), ...l.filter((m) => !/flash/i.test(m))];
-      const tries = [...new Set([...flashFirst((geminiModels || []).filter((m) => typeof m === 'string' && /^gemini/i.test(m))), ...CATALOG.gemini.models])].slice(0, 4);
+      const tries = [...new Set([...(own('gemini') ? [own('gemini')] : []), ...flashFirst((geminiModels || []).filter((m) => typeof m === 'string' && /^gemini/i.test(m))), ...CATALOG.gemini.models])].slice(0, 4);
       let res = null; let model = '';
       for (const m of tries) {
         model = m;
@@ -389,20 +415,23 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
       if (text) return { text, model: 'Gemini' };
       errors.push(`Gemini: it sent back no text (${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || 'empty'}).`); // a real error, not "no key"
     } catch (e) { if (signal?.aborted) throw e; errors.push(`Gemini: ${e.message}`); }
+    return null;
   }
-  if (keys.openai) {
+  async function openaiImage() {
     try {
       const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST', signal,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
-        body: JSON.stringify({ model: CATALOG.openai.models[0], instructions: system, max_output_tokens: maxTokens,
+        body: JSON.stringify({ model: own('openai') || CATALOG.openai.models[0], instructions: system, max_output_tokens: maxTokens,
           input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: prompt }] }] }) });
       await checkOk(res, 'OpenAI');
       const j = await res.json();
       const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
       if (text) return { text, model: 'ChatGPT' };
     } catch (e) { if (signal?.aborted) throw e; errors.push(`OpenAI: ${e.message}`); }
+    return null;
   }
-  if (keys.codex && !fast) { // Codex is slow to start and keeps a copy on disk, so Screen help skips it
+  async function codexImage() {
+    if (keys.codex && !fast) { // Codex is slow to start and keeps a copy on disk, so Screen help skips it
     try {
       const fs = require('fs'); const os = require('os'); const path = require('path');
       const file = path.join(os.tmpdir(), `kindprep-pic-${Date.now()}.${(mime.split('/')[1] || 'png').replace('jpeg', 'jpg')}`);
@@ -414,6 +443,7 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
   const err = new Error(errors.length ? `The AI couldn't look at the picture. ${errors[0].slice(0, 200)}`
     : fast ? 'Screen help needs a Claude, Gemini or ChatGPT (OpenAI) API key. Codex is too slow for it. Add a key in Settings.' : 'Looking at a picture needs a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex (your ChatGPT plan). Add one in Settings.');
   err.noKey = !errors.length; err.first = errors[0] || ''; throw err;
+  }
 }
 
-module.exports = { priceOf, readImage, askImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
+module.exports = { priceOf, readImage, askImage, imageOrder, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };

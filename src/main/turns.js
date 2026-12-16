@@ -59,6 +59,20 @@ async function waitForWords(turns, { maxMs = 1200, step = 80, settle = 350, aliv
   return Date.now() - t0;
 }
 
+// Answer about screen (1.0.7): when someone is still mid-sentence (words heard but the line not finished, and new words
+// in the last `quiet` ms), wait until they pause, up to maxMs, so the end of "Can you help me understand this" is in.
+// Resolves with how long it waited (0 when nobody was talking).
+async function waitForQuiet(turns, { maxMs = 1200, step = 80, quiet = 450, alive = () => true, now = () => Date.now() } = {}) {
+  const busy = () => { const t = now(); return ['them', 'me'].some((sp) => turns.pending(sp) && t - (turns.heardAt[sp] || 0) < quiet); };
+  const t0 = now();
+  if (!busy()) return 0;
+  while (now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, step));
+    if (!alive() || !busy()) break;
+  }
+  return now() - t0;
+}
+
 class Turns {
   constructor(onTurn, { textEcho = true } = {}) { this.onTurn = onTurn; this.textEcho = textEcho; this.reset(); }
   reset() {
@@ -155,4 +169,4 @@ class Turns {
   lastThem() { for (let i = this.transcript.length - 1; i >= 0; i--) if (this.transcript[i].speaker === 'them') return this.transcript[i]; return null; }
 }
 
-module.exports = { Turns, similar, echoShare, waitForWords, wordCount, SHORT_WORDS };
+module.exports = { Turns, similar, echoShare, waitForWords, waitForQuiet, wordCount, SHORT_WORDS };

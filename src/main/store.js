@@ -60,6 +60,7 @@ const DEFAULTS = {
   screenHelp: true,          // Screen help (Live call). Captures only when you click or press its key. On by default (Hanna asked). Adds nothing that hides Kindprep from screen sharing.
   screenMode: 'answer',      // the button: 'answer' (capture and answer question) or 'hold' (capture only, answer when you click)
   screenAccelerator: 'Ctrl+Alt+1', // capture and answer from any app; only while Screen help is on
+  screenWhich: 'button',     // 1.0.7: which screen Answer about screen looks at: 'button' (the screen the floating button is on), 'main' or 'other'
   screenAuto: false,         // capture by itself when the screen changes: its own switch, off until you turn it on
   screenHelpSeen: false,     // shown the one-line reminder to check the other side is okay with AI help
   showButton: true,

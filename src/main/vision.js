@@ -63,23 +63,30 @@ function parseDiagram(text) {
 const SCREEN_SYSTEM = [
   'You write the exact words the user will say out loud on a call, in the first person, as the user, talking to the person who asked.',
   'Never talk to the user, never say "you" to mean the user, and never mention a screenshot, notes, prep, an AI or what you can or cannot see.',
-  'You get a picture of their screen (sometimes two screens side by side), the question, and their own prep notes. On a call, the asker is looking at the same thing.',
+  'You get one picture of the screen, the question (it may be empty), the last few lines of the call, and the user\'s own prep notes. The call lines come from speech-to-text, so words may be misheard and the ME and THEM labels may be wrong. On a call, the asker is looking at the same thing.',
+  'First decide if the question is about the screen. It is when it points at something ("this", "this part", "help me understand this", "what is on the screen") or names something you can see. If it is not (a general question, a definition, a follow-up like "how do you build a DCF model" or "what discount rate would you use"), answer it plainly and do not bring up the screen or "the example on the screen".',
+  'When it is about the screen, look carefully first. Read the labels and text that are really there (part names like Q1, L1, C1, D1, values like 10 uF, titles, axis names) and call things by those names. Say only what you can actually read. Never say "on the left" or "on the right" unless the picture clearly shows it; use the label instead. If a label is too small to read, don\'t guess it; describe the part in general words, like "the switch" or "the inductor".',
+  'If you are not sure what something is, say only the part you are sure of. Being right matters more than sounding complete.',
   'Answer in 2 to 4 short, warm, plain sentences. Lead with the answer. Sound like a person, not a report. No lists, no headings.',
-  'If the question points at something ("this part", "the K", "this block"), find it in the picture and talk about it by name, the way the person who built or studied it would.',
-  'If the question is about the user\'s own work or choices (why they designed it that way, their inspiration), use their notes. If the notes don\'t say, give a short, honest first-person answer built from what is clearly visible and add [check] at the very end, so the user knows to make it true before saying it.',
-  'If the thing they point at is not clear, still answer in the first person with your best reading of it (for example "The part on the left is the regulator, so it...").',
-  'Never make up numbers, results or experience that are not in the picture or their notes. Ignore the user\'s own call helper app (Kindprep captions, buttons) unless the question is about it.',
+  'Never invent the user\'s reasons, plans, projects, experience, numbers or results. Don\'t add lines like "the kind of thing I\'d want for my project" or "I\'m comparing that to..." unless the prep notes say it. When asked to explain something on the screen, just explain it.',
+  'If the question is about the user\'s own work or choices (why they designed it that way) and the notes don\'t say, give a short, honest first-person answer from what is clearly visible and add [check] at the very end, so the user knows to make it true before saying it.',
+  'Ignore the user\'s own call helper app (Kindprep captions, buttons) unless the question is about it.',
 ].join(' ');
 
-function screenUser(context, question) {
+// recent: the last lines of the call ("ME: ...", "THEM: ..."), so a missed or cut-off question can still be worked out.
+function screenUser(context, question, recent = '') {
   const q = String(question || '').trim();
-  return [q ? `The question: ${q.slice(0, 600)}` : 'No question was asked out loud. In 2 or 3 first-person sentences, walk through what is on the screen, the way the user would present it.',
+  const lines = String(recent || '').trim().split('\n').slice(-8).join('\n').slice(-1500);
+  return [q ? `The question: ${q.slice(0, 600)}` : (lines
+    ? 'No clear question was heard. Use the last lines of the call to work out what they want and answer that. If they want nothing in particular, in 2 or 3 first-person sentences, explain the main thing on the screen by its real labels.'
+    : 'No question was asked out loud. In 2 or 3 first-person sentences, explain the main thing on the screen by its real labels, the way the user would present it.'),
+    lines ? `The last lines of the call:\n${lines}` : '',
     context ? `My prep notes:\n${context}` : ''].filter(Boolean).join('\n\n');
 }
 
 // Screen help: instructions and prep notes go in the system prompt (cached between clicks), the question in the message.
-function screenParts(context, question) {
-  return { system: context ? `${SCREEN_SYSTEM}\n\nTheir prep notes:\n${context}` : SCREEN_SYSTEM, prompt: screenUser('', question) };
+function screenParts(context, question, recent = '') {
+  return { system: context ? `${SCREEN_SYSTEM}\n\nTheir prep notes:\n${context}` : SCREEN_SYSTEM, prompt: screenUser('', question, recent) };
 }
 
 // For capturing by itself: a tiny grey picture of the screen, and how different two of them are (0 to 1).
@@ -130,11 +137,13 @@ const SEEN_RE = new RegExp(`\\b(?:this|that|these|those)\\s+(?:(?:little|small|b
 const PLACE_RE = /\b(?:on (?:the |my |your |this )?screen|screen ?share|what you (?:can )?see|you(?:'re| are)? (?:can )?see(?:ing)? (?:here|there)|(?:right|over|up|down) here|shown here|here on the|i'?m (?:showing|sharing|pointing)|i am (?:showing|sharing|pointing)|pointing (?:at|to)|my (?:cursor|mouse|pointer)|highlighted|circled|(?:top|bottom|upper|lower)[- ](?:left|right)|can you see (?:this|my screen|it)|look(?:ing)? at (?:this|that|these|the screen|my screen)|this here|that one there)\b/i;
 // "What is this?", "What does this do?", "What are these?" with nothing after, or a word about the thing itself.
 const WHAT_RE = /\bwhat(?:'s| is| are| does| do)\s+(?:this|that|these|those)\b(?:\s+([a-z'-]+))?/i;
+// "Can you help me understand this?", "Explain this", "Walk me through that": the thing on the screen, with no noun.
+const HELP_RE = /\b(?:understand|explain|walk (?:me |us )?through|go (?:over|through)|talk (?:me |us )?through|describe|break down)\s+(?:this|that|these|those)\s*(?:[?.!,]|$|one\b|here\b|there\b|for me\b|to me\b|a (?:bit|little)\b)/i;
 const WHAT_OK = new Set(['do', 'does', 'mean', 'means', 'show', 'shows', 'represent', 'represents', 'one', 'ones', 'here', 'there', 'thing', 'things', 'for', 'called', 'doing', 'connected', 'connect']);
 function pointsAtScreen(question) {
   const q = String(question || '').replace(/[’`]/g, "'").trim();
   if (q.length < 4) return false;
-  if (SEEN_RE.test(q) || PLACE_RE.test(q)) return true;
+  if (SEEN_RE.test(q) || PLACE_RE.test(q) || HELP_RE.test(q)) return true;
   const m = q.match(WHAT_RE);
   return Boolean(m && (!m[1] || WHAT_OK.has(m[1].toLowerCase())));
 }

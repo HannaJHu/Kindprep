@@ -219,7 +219,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ---------- settings ----------
 const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex', 'screenHelp', 'screenAuto'];
-const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle', 'screenMode'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle', 'screenMode', 'screenWhich'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
@@ -526,7 +526,20 @@ $('callPickGo').addEventListener('click', async () => {
 $('consentAgain').addEventListener('click', () => save({ consentRemembered: false }));
 // "Live" shows as soon as the mic works. The speech service keeps the first seconds until it is connected.
 let starting = false;
-const callMeter = (sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`);
+// 1.0.7: their side silent. When she has talked for a while but no sound at all came from their side, their voice is
+// probably going to a speaker or headset Kindprep isn't listening to. Then answers can't hear their questions. Said once.
+const themCheck = { t0: 0, me: 0, them: 0, said: false };
+function themSilentCheck(sp, lv) {
+  if (!inCall || themCheck.said) return;
+  if (!themCheck.t0) themCheck.t0 = performance.now();
+  if (sp === 'them' && lv >= 0.03) themCheck.them++;
+  if (sp === 'me' && lv >= 0.06) themCheck.me++;
+  if (themCheck.them || themCheck.me < 80 || performance.now() - themCheck.t0 < 60000) return;
+  themCheck.said = true;
+  api.perf('call.themSilent', { s: Math.round((performance.now() - themCheck.t0) / 1000), me: themCheck.me });
+  warn('Kindprep can\'t hear their side of the call. Their voice may go to a different speaker or headset. In Teams or Zoom, set the speaker to your Windows default, or make that speaker the default in Windows sound settings.');
+}
+const callMeter = (sp, lv) => { $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`); themSilentCheck(sp, lv); };
 let startRun = 0; // Cancel (or End call) while a call is still starting bumps this, so the start stops where it is
 async function beginCall() {
   if (starting || inCall) return;
@@ -607,6 +620,7 @@ $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 
 async function stopCall() { startRun++; Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
+  if (on !== inCall) Object.assign(themCheck, { t0: 0, me: 0, them: 0, said: false });
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
   $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
@@ -1154,9 +1168,11 @@ window.offerMyWords = offerMyWords;
 // ---------- Check my setup (Live call page, and the Start call picker) ----------
 // About 3 seconds: mic level (say a few words), their audio (nothing is played; it checks the capture works),
 // Deepgram, the AI key, Right Ctrl and the captions (main.js). Mic and screen capture are always turned off after.
-const PF_MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 } } };
+// 1.0.7: the check hears the mic as it is (no clean-up), so a quiet room still shows a tiny hiss and a muted mic shows none.
+const PF_MIC = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } } };
 const PF_SYS = { video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true };
 const PF_MS = 2600;
+const PF_MIC_MS = 6000; // the mic check listens up to this long, and stops as soon as she is heard
 let pfRunning = false;
 function renderPf(items) {
   $('pfList').hidden = false;
@@ -1165,18 +1181,22 @@ function renderPf(items) {
     <span class="sr">${x.state === 'ok' ? 'Works' : x.state === 'warn' ? 'Needs a look' : 'Checking'}</span></li>`).join('');
 }
 // The loudest moment in `ms` (0 to 1). onLevel(level) while it listens.
-async function pfLevel(stream, ms, onLevel) {
-  const ctx = new AudioContext(); let peak = 0;
+// 1.0.7: stops early once `enough` is reached (she spoke), and says whether any sound at all came in (a muted or
+// wrong mic sends exact zeros; a working mic in a quiet room still has a tiny hiss).
+async function pfLevel(stream, ms, onLevel, { enough = Infinity, minMs = 0 } = {}) {
+  const ctx = new AudioContext(); let peak = 0; let any = false; const t0 = performance.now();
   try {
     const src = ctx.createMediaStreamSource(stream); const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
-    const buf = new Float32Array(an.fftSize); const end = performance.now() + ms;
+    const buf = new Float32Array(an.fftSize); const end = t0 + ms;
     try { await ctx.resume(); } catch { /* fine */ }
     while (performance.now() < end) {
-      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; if (buf[i] !== 0) any = true; }
       const rms = Math.sqrt(sum / buf.length); if (rms > peak) peak = rms; onLevel?.(rms);
+      if (peak >= enough && performance.now() - t0 >= minMs) break;
       await new Promise((r) => setTimeout(r, 100));
     }
   } finally { try { await ctx.close(); } catch { /* fine */ } }
+  pfLevel.any = any;
   return peak;
 }
 async function runPreflight() {
@@ -1197,13 +1217,19 @@ async function runPreflight() {
     }
     perf.micOpenMs = Math.round(performance.now() - m0);
     let lastPaint = 0;
-    const peak = await pfLevel(stream, PF_MS, (lv) => { const now = performance.now(); if (now - lastPaint > 250) { lastPaint = now; shown.mic.text = `Listening... level ${Math.min(100, Math.round(lv * 400))}%`; paint(); } });
+    // 1.0.7: up to 6 s (2.6 s was often over before she started talking), and done as soon as she is heard clearly.
+    const peak = await pfLevel(stream, PF_MIC_MS, (lv) => { const now = performance.now(); if (now - lastPaint > 250) { lastPaint = now; shown.mic.text = `Listening... level ${Math.min(100, Math.round(lv * 400))}%`; paint(); } }, { enough: 0.02, minMs: 600 });
+    const any = pfLevel.any;
     stream.getTracks().forEach((t) => t.stop());
-    perf.micLevel = Math.round(peak * 1000) / 1000;
+    perf.micLevel = Math.round(peak * 10000) / 10000; perf.micAny = any;
     const label = stream.getAudioTracks()[0]?.label || '';
-    shown.mic = peak >= 0.01 ? { id: 'mic', state: 'ok', title: 'Your mic', text: `Heard you clearly${label ? ` (${label.slice(0, 40)})` : ''}.` }
+    // A Bluetooth headset mic: while any app uses it, Windows switches the headset to phone-quality sound (both ways).
+    const bt = /hands-?free|bluetooth|airpods|buds|\bbt\b/i.test(label); perf.micBt = bt;
+    const btFix = bt ? 'This is a Bluetooth headset mic. While any app uses it, Windows plays all sound on the headset at phone quality, so the call can sound worse. For the best sound, use your laptop mic (pick it in Windows sound settings and in Teams or Zoom), or a wired headset.' : '';
+    shown.mic = peak >= 0.01 ? { id: 'mic', state: 'ok', title: 'Your mic', text: `Heard you clearly${label ? ` (${label.slice(0, 40)})` : ''}.`, fix: btFix }
       : peak >= 0.003 ? { id: 'mic', state: 'warn', title: 'Your mic', text: 'Your mic is quiet.', fix: 'Move closer, or turn the mic up in Windows sound settings.' }
-        : { id: 'mic', state: 'warn', title: 'Your mic', text: 'No sound from your mic.', fix: 'Check it is not muted, and that the right mic is picked in Windows sound settings.' };
+        : any ? { id: 'mic', state: 'warn', title: 'Your mic', text: `Your mic works${label ? ` (${label.slice(0, 40)})` : ''}, but Kindprep didn't hear you talk.`, fix: 'Click Check again and say a few words right away.' }
+          : { id: 'mic', state: 'warn', title: 'Your mic', text: 'No sound at all from your mic.', fix: 'Check it is not muted, and that the right mic is picked in Windows sound settings.' };
     perf.mic = shown.mic.state; paint();
   })();
   const system = (async () => {

@@ -15,15 +15,26 @@ function summaryLine(report) {
 // Real interview or Practice. Older calls without a tag count as practice unless they were tied to an interview.
 const callKind = (rec) => (rec.kind === 'real' || rec.kind === 'practice' ? rec.kind : rec.ivId ? 'real' : 'practice');
 
+// A clean title: no notes in brackets at the end ("(the one real interview question)"), no "Title:" part, no colon.
+function cleanTitle(t) {
+  let x = noStars(String(t || '')).replace(/^\s*(?:call\s+)?title\s*[:\-]\s*/i, '');
+  for (let i = 0; i < 3; i++) x = x.replace(/\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$/, '').trim();
+  x = x.replace(/\s*:\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/^["']|["']$/g, '').trim();
+  return x;
+}
+
 function autoTitle(rec) {
   if (rec.title && String(rec.title).trim()) return String(rec.title).trim();
   if (rec.name && String(rec.name).trim() && rec.name !== 'Practice call') return String(rec.name).trim();
+  // 1.0.7: the report's own title line ("# Buck converter walkthrough with Dad").
+  const top = String(rec.report || '').match(/^\s*#\s+(.+)$/m);
+  if (top && cleanTitle(top[1])) return cleanTitle(top[1]).slice(0, 90);
   // First item under "Questions they asked", numbered or bulleted, skipping your own "(You asked)" ones
   const sec = String(rec.report || '').match(/Questions they asked\**:?\**\s*\n([\s\S]*?)(\n\s*\n|$)/i);
   const item = sec && sec[1].split('\n').map((l) => l.match(/^\s*(?:\d+[.)]|[-*•])\s*(.+)$/)).find((m) => m && !/^\(?You asked/i.test(m[1]));
-  if (item) return noStars(item[1].replace(/\s*\((?:answered|not answered|started|asked)[^)]*\)\s*$/i, '')).slice(0, 90);
+  if (item && cleanTitle(item[1])) return cleanTitle(item[1]).slice(0, 90);
   const them = String(rec.transcript || '').split('\n').find((l) => /^THEM:/.test(l));
-  if (them) return firstSentence(them.replace(/^THEM:\s*/, '')).slice(0, 80);
+  if (them) return cleanTitle(firstSentence(them.replace(/^THEM:\s*/, ''))).slice(0, 80);
   return rec.mode === 'interview-practice' ? 'Interview call' : 'Call';
 }
 
@@ -59,4 +70,4 @@ function callHtml(rec, title, turnsOf = turns) {
   </body></html>`;
 }
 
-module.exports = { summaryLine, autoTitle, turns, callHtml, callKind };
+module.exports = { cleanTitle, summaryLine, autoTitle, turns, callHtml, callKind };

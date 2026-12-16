@@ -8,7 +8,7 @@ const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
 const { DeepgramStream, costPerMinute, probe: probeDeepgram } = require('./deepgram');
-const { Turns, waitForWords } = require('./turns');
+const { Turns, waitForWords, waitForQuiet } = require('./turns');
 const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
 const { Library } = require('./library');
@@ -31,6 +31,7 @@ const localstt = require('./localstt');
 const perf = require('./perf');
 const { Overlay } = require('./overlay');
 const { findPrepared, looksLikeQuestion, herRestated } = require('./prepared');
+const { pickScreen, shotSize } = require('./screenpick');
 const { followUpKind, followUpKindOfHers, herLastLines, pickFollowUp } = require('./followup');
 const { tagFor, CODES: QTYPE_CODES } = require('./qtype');
 const myWords = require('./mywords');
@@ -306,6 +307,7 @@ async function analyzeCall(file) {
   const words = String(r.transcript).split(/\s+/); const transcript = words.slice(-9000).join(' ');
   const user = `This is the transcript of ME's ${r.mode === 'interview-practice' ? 'job interview' : 'call'}${iv ? ` with ${iv.company} (${STAGES[iv.stage] || iv.stage})` : ''}.
 Speaker labels may all say ME even when the interviewer was talking, because both voices went through one mic. Work out who said what from the content.
+In "improve" and "worked", write to ME as "you" and call the other person "the interviewer". Never write the words ME or THEM there.
 TRANSCRIPT:
 ${transcript}
 
@@ -1210,36 +1212,34 @@ function setupIPC() {
   const visionIv = (ivId) => interviews?.get(ivId) || interviews?.get(interviews?.liveId?.()) || interviews?.get(interviews?.data?.activeInterview) || null;
   const lookAt = (image, system, prompt, maxTokens, more = {}) => providers.askImage({ keys: aiKeys(), geminiKind: settings.geminiKind, geminiModels: (settings.liveModels && settings.liveModels.gemini) || [],
     bytes: Buffer.from(String(image && image.data || ''), 'base64'), mime: image && image.mime || 'image/png', system, prompt, maxTokens,
-    signal: more.signal || AbortSignal.timeout(90000), fast: Boolean(more.fast), onText: more.onText || null })
+    signal: more.signal || AbortSignal.timeout(90000), fast: Boolean(more.fast), onText: more.onText || null, model: more.model || '' })
     .then((r) => { if (r.usage) try { claude.track(r.usage.model, r.usage.u); } catch { /* the money tracker is best effort */ } return r; });
   const goodImage = (image) => image && typeof image.data === 'string' && image.data.length > 100 && image.data.length < vision.MAX_IMAGE * 1.4 && /^image\/(png|jpeg|webp|gif)$/.test(image.mime || '');
   // One screenshot of the screen your mouse is on, made smaller so it sends quickly. Uses the normal screen-capture
   // permission. This feature doesn't hide Kindprep from screen sharing. When you click the button in Kindprep,
   // Kindprep's own window fades out for a moment so the screenshot shows the call and not Kindprep.
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  // Which screen: the key and Capture by itself take the screen your mouse is on. The button, with two or more
-  // screens, takes a screen Kindprep isn't on (your mouse is on Kindprep when you click, and the call is elsewhere).
+  // Which ONE screen (1.0.7: never both, see screenpick.js). Settings, "Which screen to look at" (screenWhich):
+  // the floating button's screen (default; the key and the button in Kindprep keep their own rules), the main screen,
+  // or the other screen.
   function pickDisplay(from) {
-    const mouse = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    // Capture by itself keeps watching the screen of the last capture, so moving the mouse to Kindprep doesn't change it.
-    if (from === 'auto' && shotDisplay) { const same = screen.getAllDisplays().find((x) => x.id === shotDisplay.id); if (same) return same; }
-    // The first look by itself follows the button's rule, so it never starts by watching Kindprep's own screen.
-    if (from === 'auto') from = 'button';
-    // The key takes the screen the mouse is on, unless that's Kindprep's own screen: then the other one, like the button.
-    const inPanel = (b, p) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-    if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && inPanel(panel.getBounds(), screen.getCursorScreenPoint())) from = 'button'; // only when the mouse is on Kindprep itself
-    // The floating button: the screen it is on (the mouse is on it), which is where the call is.
-    if (from === 'float') return mouse;
-    if (from === 'grab') from = 'button';
-    if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
-    const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
-    const mine = screen.getDisplayMatching(panel.getBounds());
-    if (mouse.id !== mine.id) return mouse;
-    return all.find((x) => x.id !== mine.id && x.id === screen.getPrimaryDisplay().id) || all.find((x) => x.id !== mine.id) || mouse;
+    const all = screen.getAllDisplays();
+    const cursor = screen.getCursorScreenPoint();
+    const mouse = screen.getDisplayNearestPoint(cursor);
+    const panelUp = panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized();
+    const pb = panelUp ? panel.getBounds() : null;
+    const btn = ov && ov.button && !ov.button.isDestroyed() && ov.button.isVisible() ? ov.button.getBounds() : null;
+    const id = pickScreen({ all, primaryId: screen.getPrimaryDisplay().id, mouseId: mouse.id,
+      buttonId: btn ? screen.getDisplayMatching(btn).id : null, panelId: pb ? screen.getDisplayMatching(pb).id : null,
+      mouseOnPanel: Boolean(pb && cursor.x >= pb.x && cursor.x < pb.x + pb.width && cursor.y >= pb.y && cursor.y < pb.y + pb.height),
+      lastId: shotDisplay ? shotDisplay.id : null, which: settings.screenWhich, from });
+    return all.find((x) => String(x.id) === String(id)) || mouse;
   }
   let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
-  let shotScreenNo = ''; // "screen 2 of 2", shown after a capture when there are two or more screens
-  async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key', wait = 0 } = {}) {
+  let shotScreenNo = ''; // "your right screen", shown after a capture when there are two or more screens
+  // maxEdge: the long edge of the picture in pixels. 1568 for answers: Claude reads that size without shrinking it again,
+  // so small labels on a schematic (Q1, L1, 10 uF) stay readable.
+  async function grabScreen(maxEdge = 1568, { stepAside = false, from = 'key', wait = 0 } = {}) {
     const d = pickDisplay(from); shotDisplay = d;
     const all = screen.getAllDisplays();
     if (all.length < 2) shotScreenNo = '';
@@ -1248,11 +1248,12 @@ function setupIPC() {
       const [a, b] = all; const stacked = all.length === 2 && a.bounds.x < b.bounds.x + b.bounds.width && b.bounds.x < a.bounds.x + a.bounds.width;
       const xs = [...all].sort((p, q) => (stacked ? p.bounds.y - q.bounds.y : p.bounds.x - q.bounds.x)); const n = xs.findIndex((x) => x.id === d.id);
       const side = all.length === 2 ? `your ${stacked ? (n === 0 ? 'top' : 'bottom') : (n === 0 ? 'left' : 'right')} screen` : `screen ${n + 1} of ${all.length}, counting from the left`;
+      const main = d.id === screen.getPrimaryDisplay().id ? ', your main screen' : '';
       const onMine = panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
-      shotScreenNo = `${side}, ${onMine ? 'the one Kindprep is on' : 'not the one Kindprep is on'}`;
+      shotScreenNo = `${side}${main}, ${onMine ? 'the one Kindprep is on' : 'not the one Kindprep is on'}`;
     }
-    const w = Math.round(d.size.width * d.scaleFactor); const h = Math.round(d.size.height * d.scaleFactor);
-    const k = Math.min(1, maxWidth / w, Math.sqrt(1.15e6 / (w * h))); // about the largest size the AI reads without shrinking it again
+    // The real pixels of that screen (a 1600 x 1000 laptop at 200% is 3200 x 2000), made smaller to maxEdge.
+    const size = shotSize(d, maxEdge);
     const aside = stepAside && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getDisplayMatching(panel.getBounds()).id === d.id;
     const signUp = signWin && !signWin.isDestroyed() && signWin.isVisible();
     if (signUp) signWin.setOpacity(0); // the sign stays out of the screenshot; it comes back right after
@@ -1262,26 +1263,11 @@ function setupIPC() {
     // Windows needs a moment to redraw what was behind. Longer when Kindprep's own window stepped aside.
     if (aside || signUp || faded) await pause(aside ? Math.max(wait, 180) : Math.max(wait, 80));
     try {
-      // 1.0.6: with two screens, both go in one picture side by side (the button's screen first), because the thing
-      // they ask about is often on the other screen. Capture by itself keeps watching one screen.
-      if (from !== 'auto' && all.length > 1) try {
-        const order = [d, ...all.filter((x) => x.id !== d.id)].slice(0, 2);
-        const H = 900; const sizes = order.map((x) => ({ w: Math.round(x.size.width * x.scaleFactor), h: Math.round(x.size.height * x.scaleFactor) }));
-        const big = Math.max(...sizes.map((z) => Math.round(H * z.w / z.h)));
-        const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: big, height: H } });
-        const imgs = order.map((x) => { const m = srcs.find((y) => String(y.display_id) === String(x.id)); return m && !m.thumbnail.isEmpty() ? m.thumbnail : null; }).filter(Boolean);
-        if (imgs.length === 2) {
-          const parts = imgs.map((im) => { const z = im.getSize(); const r = im.resize({ height: H, width: Math.round(H * z.width / z.height) }); return { bmp: r.toBitmap(), w: r.getSize().width, h: r.getSize().height }; });
-          const W = parts.reduce((n, q) => n + q.w, 0) + 12; const out = Buffer.alloc(W * H * 4, 0);
-          let x0 = 0;
-          for (const q of parts) { for (let y = 0; y < Math.min(H, q.h); y++) q.bmp.copy(out, (y * W + x0) * 4, y * q.w * 4, (y + 1) * q.w * 4); x0 += q.w + 12; }
-          shotScreenNo = `${shotScreenNo ? `${shotScreenNo}. ` : ''}Both screens, side by side`;
-          return nativeImage.createFromBitmap(out, { width: W, height: H, scaleFactor: 1 });
-        }
-      } catch (e) { perf.log('screen.both.failed', { error: String(e && e.message).slice(0, 80) }); } // one screen, as before
-      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
-      const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: size.width, height: size.height } });
+      // Only the picked screen. With one screen, display_id can be empty on some Windows setups: then the only one.
+      const src = sources.find((x) => String(x.display_id) === String(d.id)) || (all.length < 2 || sources.length === 1 ? sources[0] : null);
       if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Kindprep couldn\'t see the screen. Allow screen recording for Kindprep in System Settings, Privacy.' : 'Kindprep couldn\'t see the screen. Try again. If it keeps happening, restart Kindprep.');
+      perf.log('screen.shot', { from, which: settings.screenWhich || 'button', displays: all.length, w: src.thumbnail.getSize().width, h: src.thumbnail.getSize().height, scale: d.scaleFactor });
       return src.thumbnail;
     } finally {
       if (aside && !panel.isDestroyed()) panel.setOpacity(1);
@@ -1364,8 +1350,8 @@ function setupIPC() {
     let ctl = null;
     try {
       if (mode !== 'held') {
-        const img = await grabScreen(1440, { from, stepAside: from === 'button' || from === 'float' || (from === 'auto' && panel?.isFocused()) });
-        heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
+        const img = await grabScreen(1568, { from, stepAside: from === 'button' || from === 'float' || (from === 'auto' && panel?.isFocused()) });
+        heldShot = { mime: 'image/jpeg', data: img.toJPEG(90).toString('base64'), at: Date.now() }; // high quality, so thin lines and small labels stay sharp
         flashSign();
         if (from === 'key') showPanelQuietly(); // after the screenshot, so Kindprep isn't in it
         heldWaiting = mode === 'hold';
@@ -1390,8 +1376,11 @@ function setupIPC() {
       let first = 0;
       try {
         const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId), max: 6000 });
-        const parts = vision.screenParts(context, q);
-        const asking = lookAt(shot, parts.system, parts.prompt, 350, { fast: true, signal: ctl.signal,
+        // The last lines of the call too, so a missed or cut-off question can still be worked out (1.0.7).
+        const parts = vision.screenParts(context, q, inCall && call ? call.turns.recent(60) : '');
+        // 1.0.7: her smart model when it can read pictures (or Claude Sonnet), not the fast one: small labels on a
+        // schematic need the better reader. The words still stream, so the first ones come quickly.
+        const asking = lookAt(shot, parts.system, parts.prompt, 900, { fast: true, model: screenModel(), signal: ctl.signal,
           onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall && call) both('answer', { state: 'body', text: t }); } });
         if (mode !== 'held') tell({ state: 'shot', image: shot, from, ms: Date.now() - t0, held: false, screenNo: shotScreenNo }); // the preview goes after the request is on its way
         const r = await asking;
@@ -1428,12 +1417,25 @@ function setupIPC() {
   // The question: what she typed in the Screen help box, or else their last question (the same one a tap answers).
   // No question at all: it says what the screen shows.
   const canSeeFast = () => { const k = aiKeys(); return Boolean(k.claude || k.gemini || k.openai); };
+  let screenAsks = 0; // bumped by each Answer about screen click, so only the newest one answers
+  // The model for screen answers: her smart model when it can read pictures (Claude, Gemini or ChatGPT) and its key is
+  // saved, else Claude Sonnet when there is a Claude key, else '' (the first picture AI with a key, as before).
+  function screenModel() {
+    const k = aiKeys(); const sm = String(settings.smartModel || ''); const p = providers.providerOf(sm);
+    if (['claude', 'gemini', 'openai'].includes(p) && k[p] && /^(claude-|gemini-|gpt-|o\d)/.test(sm)) return sm;
+    return k.claude ? 'claude-sonnet-5-5' : '';
+  }
   function lastAsked() {
     if (!call) return { text: '', from: 'them' };
     call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; }
     const mine = herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer });
+    const theirs = call.turns.lastThem();
+    const fresh = theirs && Date.now() - theirs.end < 30000;
+    // 1.0.7: their fresh line that points at the screen ("Can you help me understand this") beats a line of hers
+    // without a "you're asking" cue: her own remark is not the question about the screen.
+    if (mine && !mine.cue && fresh && vision.pointsAtScreen(theirs.text)) return { text: theirs.text, from: 'them' };
     if (mine) return { text: mine.text, from: 'me' };
-    return { text: call.turns.lastThem()?.text || '', from: 'them' };
+    return { text: theirs?.text || '', from: 'them' };
   }
   function screenQuestion() {
     const typed = String(typedQuestion || '').trim();
@@ -1447,9 +1449,22 @@ function setupIPC() {
       if (call) { ov?.showCaptions?.(); both('answer', { state: 'error', text: error }); }
       return Promise.resolve({ ok: false, error });
     }
-    const { q, from: qFrom } = screenQuestion();
-    perf.log('screen.call', { from, hasQ: Boolean(q), q: qFrom });
-    return screenGo(interviews?.liveId?.(), q, 'answer', from, { heardFrom: qFrom });
+    return (async () => {
+      // 1.0.7: like a tap, wait a moment for words still coming (a cut-off "Can you help me" ...), then read the question.
+      const c = call; const mine = ++screenAsks;
+      if (c && !String(typedQuestion || '').trim()) {
+        // A second click while waiting answers right away (the first one stops here).
+        const waited = await waitForQuiet(c.turns, { maxMs: 1200, alive: () => call === c && screenAsks === mine });
+        if (waited) perf.log('answer.wait', { ms: waited, source: `screen-${from}` });
+        if (call !== c || screenAsks !== mine) return { ok: false, canceled: true };
+      }
+      const { q, from: qFrom } = screenQuestion();
+      // How much of their side was heard: no lines at all usually means their audio isn't reaching Kindprep.
+      const t = c ? c.turns : null; const last = t ? t.lastThem() : null;
+      perf.log('screen.call', { from, hasQ: Boolean(q), q: qFrom, themLines: t ? t.transcript.filter((x) => x.speaker === 'them').length : 0,
+        themAgoS: last ? Math.round((Date.now() - last.end) / 1000) : -1, which: settings.screenWhich || 'button' });
+      return screenGo(interviews?.liveId?.(), q, 'answer', from, { heardFrom: qFrom });
+    })();
   };
   ipcMain.handle('vision:screenCall', () => (call ? screenCall('button') : { ok: false, error: 'Start a call first.' }));
   // A tapped question that points at the screen. check: only say whether it would go to the screen.
@@ -1469,9 +1484,9 @@ function setupIPC() {
     if (grabbing) return { ok: false, busy: true }; // a double-click takes one screenshot, not two
     grabbing = true;
     try {
-      const img = await grabScreen(1600, { from: 'grab', stepAside: true, wait: 450 });
+      const img = await grabScreen(1568, { from: 'grab', stepAside: true, wait: 450 });
       flashSign();
-      return { ok: true, mime: 'image/jpeg', data: img.toJPEG(82).toString('base64'), screenNo: shotScreenNo };
+      return { ok: true, mime: 'image/jpeg', data: img.toJPEG(90).toString('base64'), screenNo: shotScreenNo };
     } catch (e) { return { ok: false, error: /couldn't see the screen/.test(String(e && e.message)) ? e.message : 'Kindprep couldn\'t take a screenshot. Try again.' }; } finally { grabbing = false; }
   });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
@@ -1483,8 +1498,22 @@ function setupIPC() {
     const answerHeld = settings.screenMode === 'hold' && heldWaiting && heldShot && Date.now() - heldShot.at < 180000;
     const mode = answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer';
     // In a call the key answers their last question too (or what she typed), like the floating button.
-    const sq = call && mode !== 'hold' ? screenQuestion() : { q: typedQuestion, from: 'typed' };
-    const going = screenGo(interviews?.liveId?.(), sq.q, mode, 'key', { heardFrom: sq.from });
+    // 1.0.7: like the button, it waits a moment for words still coming before it reads the question.
+    if (call && mode !== 'hold') {
+      const c = call; const mine = ++screenAsks;
+      return (async () => {
+        if (!String(typedQuestion || '').trim()) {
+          const waited = await waitForQuiet(c.turns, { maxMs: 1200, alive: () => call === c && screenAsks === mine });
+          if (waited) perf.log('answer.wait', { ms: waited, source: 'screen-key' });
+          if (call !== c || screenAsks !== mine) return { ok: false, canceled: true };
+        }
+        const sq = screenQuestion();
+        const going = screenGo(interviews?.liveId?.(), sq.q, mode, 'key', { heardFrom: sq.from });
+        if (answerHeld) showPanelQuietly();
+        return going;
+      })();
+    }
+    const going = screenGo(interviews?.liveId?.(), typedQuestion, mode, 'key', { heardFrom: 'typed' });
     if (answerHeld) showPanelQuietly(); // no new screenshot, so Kindprep can show right away
     return going;
   };
