@@ -61,17 +61,19 @@ function parseDiagram(text) {
 }
 
 const SCREEN_SYSTEM = [
-  'You help someone answer a question about what is on their screen during a call (a sales call, or an interview where AI help is allowed).',
-  'You get one screenshot, maybe their question, and their own prep notes.',
-  'Answer in 2 to 4 short, plain sentences they can say out loud. Lead with the answer.',
-  'Use what you can see in the screenshot and their notes. If the question points at something ("this part"), name what you think it is and where it is.',
-  'If you can\'t tell from the screenshot, say so in one sentence and give your best guess as a guess.',
-  'Never make up their experience or numbers that are not on screen or in their notes. No lists, no headings.',
+  'You write the exact words the user will say out loud on a call, in the first person, as the user, talking to the person who asked.',
+  'Never talk to the user, never say "you" to mean the user, and never mention a screenshot, notes, prep, an AI or what you can or cannot see.',
+  'You get a picture of their screen (sometimes two screens side by side), the question, and their own prep notes. On a call, the asker is looking at the same thing.',
+  'Answer in 2 to 4 short, warm, plain sentences. Lead with the answer. Sound like a person, not a report. No lists, no headings.',
+  'If the question points at something ("this part", "the K", "this block"), find it in the picture and talk about it by name, the way the person who built or studied it would.',
+  'If the question is about the user\'s own work or choices (why they designed it that way, their inspiration), use their notes. If the notes don\'t say, give a short, honest first-person answer built from what is clearly visible and add [check] at the very end, so the user knows to make it true before saying it.',
+  'If the thing they point at is not clear, still answer in the first person with your best reading of it (for example "The part on the left is the regulator, so it...").',
+  'Never make up numbers, results or experience that are not in the picture or their notes. Ignore the user\'s own call helper app (Kindprep captions, buttons) unless the question is about it.',
 ].join(' ');
 
 function screenUser(context, question) {
   const q = String(question || '').trim();
-  return [q ? `The question: ${q.slice(0, 600)}` : 'No question typed. Say in 2 or 3 sentences what the screen shows and the one thing most worth knowing about it.',
+  return [q ? `The question: ${q.slice(0, 600)}` : 'No question was asked out loud. In 2 or 3 first-person sentences, walk through what is on the screen, the way the user would present it.',
     context ? `My prep notes:\n${context}` : ''].filter(Boolean).join('\n\n');
 }
 

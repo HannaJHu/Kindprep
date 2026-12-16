@@ -1522,7 +1522,7 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 
 /* 1.0.5 Answer about screen in the top bar: only during a call, with Screen help on. */
 #screenCallBtn { display: none !important; }
-body.incall.screenon #screenCallBtn { display: inline-flex !important; }
+/* 1.0.6: one screen button only, the floating one over the call */
 /* Screen help on Live call: short, with the details folded away. */
 .screenlead { margin: 2px 0 10px; }
 .screenfold { margin-top: 6px; }

@@ -1262,6 +1262,23 @@ function setupIPC() {
     // Windows needs a moment to redraw what was behind. Longer when Kindprep's own window stepped aside.
     if (aside || signUp || faded) await pause(aside ? Math.max(wait, 180) : Math.max(wait, 80));
     try {
+      // 1.0.6: with two screens, both go in one picture side by side (the button's screen first), because the thing
+      // they ask about is often on the other screen. Capture by itself keeps watching one screen.
+      if (from !== 'auto' && all.length > 1) try {
+        const order = [d, ...all.filter((x) => x.id !== d.id)].slice(0, 2);
+        const H = 900; const sizes = order.map((x) => ({ w: Math.round(x.size.width * x.scaleFactor), h: Math.round(x.size.height * x.scaleFactor) }));
+        const big = Math.max(...sizes.map((z) => Math.round(H * z.w / z.h)));
+        const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: big, height: H } });
+        const imgs = order.map((x) => { const m = srcs.find((y) => String(y.display_id) === String(x.id)); return m && !m.thumbnail.isEmpty() ? m.thumbnail : null; }).filter(Boolean);
+        if (imgs.length === 2) {
+          const parts = imgs.map((im) => { const z = im.getSize(); const r = im.resize({ height: H, width: Math.round(H * z.width / z.height) }); return { bmp: r.toBitmap(), w: r.getSize().width, h: r.getSize().height }; });
+          const W = parts.reduce((n, q) => n + q.w, 0) + 12; const out = Buffer.alloc(W * H * 4, 0);
+          let x0 = 0;
+          for (const q of parts) { for (let y = 0; y < Math.min(H, q.h); y++) q.bmp.copy(out, (y * W + x0) * 4, y * q.w * 4, (y + 1) * q.w * 4); x0 += q.w + 12; }
+          shotScreenNo = `${shotScreenNo ? `${shotScreenNo}. ` : ''}Both screens, side by side`;
+          return nativeImage.createFromBitmap(out, { width: W, height: H, scaleFactor: 1 });
+        }
+      } catch (e) { perf.log('screen.both.failed', { error: String(e && e.message).slice(0, 80) }); } // one screen, as before
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
       const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
       if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Kindprep couldn\'t see the screen. Allow screen recording for Kindprep in System Settings, Privacy.' : 'Kindprep couldn\'t see the screen. Try again. If it keeps happening, restart Kindprep.');
