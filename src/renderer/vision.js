@@ -203,7 +203,7 @@
     if (r.canceled) return;
     if (!r.ok) { $('picState').textContent = r.error; return; }
     newPicture(r.data, r.mime);
-    if (r.shrunk) $('picState').textContent = 'That picture was over 10 MB, so Kindprep made a smaller copy. Now click Ask me about it.';
+    if (r.shrunk) $('picState').textContent = 'That picture was big, so Kindprep made a smaller copy. Now click Ask me about it.';
   });
   // A big pasted or dropped picture is made smaller here (at most 2400 pixels wide), instead of turned away.
   async function shrink(blob) {
@@ -214,7 +214,7 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); // a see-through schematic stays readable (JPEG has no see-through)
       g.drawImage(bmp, 0, 0); bmp.close();
       const u = c.toDataURL('image/jpeg', 0.88); const data = u.slice(u.indexOf(',') + 1);
-      return data.length * 0.75 > 10 * 1024 * 1024 ? null : data;
+      return data.length * 0.75 > 4.5 * 1024 * 1024 ? null : data;
     } catch { return null; }
   }
   // One picture from a paste or a drop, with the same messages for both.
@@ -222,9 +222,9 @@
     if (!f) return;
     if (/hei[cf]/i.test(type || f.type) || /\.hei[cf]$/i.test(f.name || '')) { $('picState').textContent = 'Kindprep can\'t read iPhone photos (HEIC) yet. Open the photo in the Windows Photos app, click Save as, and pick JPG.'; return; }
     if (!/^image\/(png|jpeg|webp|gif)$/.test(type || f.type)) { $('picState').textContent = 'Kindprep can\'t use that. Use a PNG or JPG picture.'; return; }
-    if (f.size > 10 * 1024 * 1024) {
-      $('picState').textContent = 'That picture is over 10 MB. Making a smaller copy...';
-      shrink(f).then((data) => { if (!data) { $('picState').textContent = 'That picture is too big (over 10 MB). Crop it, or take a screenshot of the part you want.'; return; } newPicture(data, 'image/jpeg'); if ($('picReplace').hidden) $('picState').textContent = 'Kindprep made a smaller copy of that big picture. Now click Ask me about it.'; });
+    if (f.size > 4 * 1024 * 1024) { // the same size rule as Pick a picture file, so Claude takes it
+      $('picState').textContent = 'That picture is big. Making a smaller copy...';
+      shrink(f).then((data) => { if (!data) { $('picState').textContent = 'That picture is too big. Crop it, or take a screenshot of the part you want.'; return; } newPicture(data, 'image/jpeg'); if ($('picReplace').hidden) $('picState').textContent = 'Kindprep made a smaller copy of that big picture. Now click Ask me about it.'; });
       return;
     }
     const rd = new FileReader();
@@ -273,11 +273,11 @@
       if (!fresh.length) { picSay('The AI asked the same questions again. Click More questions about this picture to try once more, or add a few words in What is it.'); return; }
       D.list = [...had, ...fresh]; D.i = had.length; D.saved = false; $('picSaveState').textContent = '';
       if (!D.saved) { $('picSave').disabled = false; saveLabel(); }
-      picSay(`${plural(fresh.length, 'new question')} ready below.`);
+      picSay(`${plural(fresh.length, 'new question')} ready below.`); D.added = `${plural(fresh.length, 'new question')} added. You're on question ${had.length + 1} of ${had.length + fresh.length}.`;
       askLabel();
       $('picQCard').hidden = false; showQ(); saveLabel();
       $('picQCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; if (!failed) $('picCardState').textContent = ''; } }
+    } finally { clearTimeout(slow); if (mine === D.ask) { D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; if (!failed) { $('picCardState').textContent = D.added || ''; D.added = ''; } } }
   });
   $('picStop').addEventListener('click', () => { api.vision.diagramStop(); D.ask++; D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; picSay(`Stopped. Click ${$('picAsk').textContent} to try again.`); });
   $('picStop2').addEventListener('click', () => $('picStop').click());
@@ -393,7 +393,7 @@
     if (own && own.q) {
       D.own = own; D.list = [own]; D.i = 0; $('picNote').value = '';
       askLabel();
-      $('picState').textContent = 'This is your question from the list. Click More questions about this picture for new ones.';
+      $('picState').textContent = ''; $('picCardState').textContent = 'This is your question from the list. Click More questions about this picture for new ones.';
       $('picQCard').hidden = false; showQ(); saveLabel(); keyCheck();
       $('picQCard').scrollIntoView({ block: 'start' }); $('picMine').focus({ preventScroll: true });
       return;
@@ -424,7 +424,7 @@
     $('screenAutoStop').hidden = !(on && S.screenAuto);
     $('screenWhen').textContent = S.screenAuto
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
-      : `Not capturing now. Kindprep captures only when you click${key ? ` or press ${key}` : ''}.`;
+      : 'Not capturing now. Kindprep captures only when you ask.';
     $('screenAuto').disabled = !on; $('screenAutoNote').hidden = on;
     askCan();
     autoLoop();

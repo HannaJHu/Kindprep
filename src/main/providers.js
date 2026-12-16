@@ -381,7 +381,7 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
           if (res.status === 400 && thinking) { const body = await res.text(); if (/thinking/i.test(body)) continue; throw new Error(body.slice(0, 200)); }
           break;
         }
-        if (res.status !== 404) break; // 404: this model is retired or not open to the key; try the next one
+        if (res.status !== 404 && res.status !== 429) break; // 404: retired or not open to the key. 429: free limits are per model. Try the next one
       }
       await checkOk(res, 'Gemini');
       const j = await res.json();

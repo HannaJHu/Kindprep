@@ -1517,5 +1517,5 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 .picsave #picSaveState { flex-basis: 100%; order: 5; }
 
 /* Diagram practice: with a question open, the top card shrinks to the picture, so the question is near the top. */
-#picCard.picopen .picintro, #picCard.picopen #picSaved, #picCard.picopen .pickrow, #picCard.picopen .picfold, #picCard.picopen .picnote, #picCard.picopen .askrow, #picCard.picopen #picTall { display: none; }
+#picCard.picopen .picintro, #picCard.picopen #picBox, #picCard.picopen .piciv, #picCard.picopen #picSaved, #picCard.picopen .pickrow, #picCard.picopen .picfold, #picCard.picopen .picnote, #picCard.picopen .askrow, #picCard.picopen #picTall { display: none; }
 .screenkey .keyline { display: block; }

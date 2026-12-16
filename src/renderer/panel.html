@@ -311,10 +311,10 @@
       <p id="picKeyNote" class="screennote small" hidden>Pictures need a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex (your ChatGPT plan). You can still practice a picture from your file: pick it in the row below, type your answer and compare with your file's answer. <button class="linkbtn small" data-keysgo>Add a key in Settings</button> <button class="linkbtn small" data-codexgo>Set up Codex instead</button></p>
       <p id="picBack" hidden><button id="picBack2" class="linkbtn small">Back to my questions</button> <span id="picBackNote" class="small" role="status"></span></p>
       <p id="picOther" hidden><button id="picOtherBtn" class="linkbtn small">Use a different picture</button></p>
-      <label>Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
+      <label class="piciv">Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
       <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. <button id="picFactsGo" class="linkbtn small">Fill in My facts</button></p>
-      <div id="picSaved" class="pracpics" hidden></div>
       <div class="row pickrow"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or drag a picture here, or paste a screenshot with Ctrl+V.</span></div>
+      <div id="picSaved" class="pracpics" hidden></div>
       <details class="small picfold"><summary>iPhone photo or PDF?</summary><p class="muted small">iPhone photos (HEIC): open the photo in the Windows Photos app, click Save as, and pick JPG. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>, and their pictures come in with their questions.</p></details>
       <div id="picReplace" class="screennote small" role="alertdialog" aria-labelledby="picReplaceText" hidden><p id="picReplaceText"></p><div class="row"><button id="picReplaceSave" class="ghost small">Save them, then use the new picture</button><button id="picReplaceYes" class="ghost small">Use the new picture</button><button id="picReplaceNo" class="ghost small">Keep these questions</button></div><p id="picReplaceErr" class="small" role="status"></p></div>
       <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
@@ -338,7 +338,7 @@
       <p id="picCardState" class="muted small"></p>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
       <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
-      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picAddIv" class="linkbtn small" hidden>Add an interview</button><button id="picShowSaved" class="linkbtn small" hidden>Show them in the list</button><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
+      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picAddIv" class="linkbtn small" hidden>Add an interview</button><button id="picShowSaved" class="linkbtn small" hidden>Show them in my questions</button><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
     </div>
   </section>
 
@@ -358,7 +358,7 @@
         <p class="muted small">The screenshot, their question and your prep go to your AI. Kindprep doesn't save the screenshot.</p>
         <p class="muted small">Your prep means your fact sheet, resume, kept answers and notes for the interview picked above.</p>
         <p class="muted small">With one screen, the button hides Kindprep for a split second, so the screenshot shows your call, not Kindprep. With two screens, the button always takes the screen Kindprep isn't on.</p>
-        <p class="muted small">The key takes the screen your mouse is on. With two screens, if your mouse is on Kindprep, it takes the other screen. With one screen, click into Zoom or Teams first, so Kindprep isn't in front.</p>
+        <p class="muted small">With two screens, the key takes the other screen if your mouse is on Kindprep.</p>
         <p class="muted small">A small red sign shows in the top-right corner for a few seconds. If you share that screen, people on the call can see it.</p>
       </details>
       <div id="screenReminder" class="screennote" hidden><p class="small">Only use Screen help when AI help is allowed. Ask the interviewer first.</p><div class="row"><button id="screenReminderOk" class="ghost small">Got it, I'll ask first</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
