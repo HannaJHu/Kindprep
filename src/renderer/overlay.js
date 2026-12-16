@@ -113,7 +113,7 @@ function showMatch(m) {
   const line = $('matchText'); const chip = $('chipNext');
   if (!m) { line.textContent = ''; chip.hidden = true; topOn(); return; }
   const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
-  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer'
+  line.textContent = m.screen ? 'Answer about your screen' : m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer'
     : m.followUp && m.ready === 'kept' ? 'Follow-up · your kept answer' : m.followUp && m.ready ? 'Follow-up · ready' : m.followUp ? '' : m.total ? 'New AI answer · saved answers are close' : '';
   chip.hidden = !(m.matched || m.total || m.ready);
   chip.textContent = m.ready || (m.matched && m.n + 1 >= m.total) ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer

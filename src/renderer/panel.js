@@ -661,7 +661,8 @@ api.onAnswer((a) => {
   if (a.state === 'done') {
     const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
     // A saved answer: the match line above already says where it came from, so it is not repeated here.
-    const part = a.partial && a.partial !== 'recap' && !$('matchLine').classList.contains('hit') ? a.partial : '';
+    // A screen answer: the line above already says it came from a screenshot.
+    const part = a.partial && a.partial !== 'recap' && !$('matchLine').classList.contains('hit') && !$('matchLine').classList.contains('screen') ? a.partial : '';
     if (check || part) showAnswer(`\n${check}${part ? `\n${part}` : ''}`);
   }
   if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
@@ -672,11 +673,12 @@ api.onAnswer((a) => {
 function showMatch(m) {
   const el = $('matchLine');
   if (!m) { el.hidden = true; $('nextMatchBtn').hidden = true; return; }
-  el.hidden = false; el.classList.toggle('hit', Boolean(m.matched));
+  el.hidden = false; el.classList.toggle('hit', Boolean(m.matched)); el.classList.toggle('screen', Boolean(m.screen));
   const q = (t) => `<b>${esc(t.length > 120 ? `${t.slice(0, 117)}...` : t)}</b>`;
   const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
   // "ASP · Tell me about yourself · 92%", then where it came from.
-  el.innerHTML = m.matched
+  el.innerHTML = m.screen ? 'Answer about your screen, from one screenshot and your prep.'
+    : m.matched
     ? `${q(`${m.line || `${m.question} · ${m.pct}%`}${of}`)}${m.from === 'me' ? ' · heard in your voice' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
     : m.followUp && m.ready === 'kept' ? 'A follow-up. Your kept answer from the Follow-up drill.'
     : m.followUp && m.ready ? 'A follow-up. This answer was made ready during your last one.'

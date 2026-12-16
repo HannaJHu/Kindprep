@@ -113,4 +113,28 @@ const notPicture = (file) => (/\.(heic|heif)$/i.test(String(file || ''))
   : 'Pick a PNG, JPG, WEBP or GIF picture.');
 const mimeOf = (name) => MIME[`.${String(name).split('.').pop().toLowerCase()}`] || 'image/png';
 
-module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, screenParts, signature, difference, CHANGED, MAX_IMAGE, MIME, notPicture };
+// Does a spoken question point at something on the screen ("What is this part?", "Walk me through this schematic")?
+// Then a tap answers from a screenshot instead of from words alone. Careful with "this project", "this role" and
+// "work here": they are about her story or the job, not the screen, so they stay plain answers.
+const SEEN = ['part', 'parts', 'component', 'components', 'diagram', 'diagrams', 'schematic', 'schematics', 'slide', 'slides', 'graph', 'graphs',
+  'chart', 'charts', 'plot', 'board', 'pcb', 'circuit', 'circuits', 'block', 'blocks', 'figure', 'image', 'picture', 'photo', 'screenshot', 'drawing',
+  'layout', 'trace', 'traces', 'net', 'node', 'pin', 'pins', 'chip', 'ic', 'resistor', 'resistors', 'capacitor', 'capacitors', 'cap', 'inductor',
+  'diode', 'diodes', 'transistor', 'transistors', 'mosfet', 'fet', 'bjt', 'op-amp', 'opamp', 'amplifier', 'regulator', 'connector', 'wire', 'wires',
+  'curve', 'waveform', 'axis', 'peak', 'spike', 'label', 'box', 'arrow', 'arrows', 'symbol', 'equation', 'formula', 'code', 'snippet', 'function',
+  'loop', 'variable', 'table', 'module', 'sensor', 'motor', 'magnet', 'magnets', 'coil', 'pad', 'pads', 'via', 'vias', 'footprint', 'terminal',
+  'port', 'header', 'gate', 'bus', 'layer', 'filter', 'mcu', 'microcontroller', 'battery', 'led', 'fuse', 'transformer', 'heatsink',
+  'cad', 'assembly', 'sketch', 'mesh', 'icon', 'button', 'screen', 'window'];
+const SEEN_RE = new RegExp(`\\b(?:this|that|these|those)\\s+(?:(?:little|small|big|tiny|red|blue|green|yellow|black|white|top|bottom|left|right|middle|upper|lower|highlighted|circled|first|second|third|last|other)\\s+){0,2}(?:${SEEN.map((w) => w.replace(/[-]/g, '\\-')).join('|')})\\b`, 'i');
+const PLACE_RE = /\b(?:on (?:the |my |your |this )?screen|screen ?share|what you (?:can )?see|you(?:'re| are)? (?:can )?see(?:ing)? (?:here|there)|(?:right|over|up|down) here|shown here|here on the|i'?m (?:showing|sharing|pointing)|i am (?:showing|sharing|pointing)|pointing (?:at|to)|my (?:cursor|mouse|pointer)|highlighted|circled|(?:top|bottom|upper|lower)[- ](?:left|right)|can you see (?:this|my screen|it)|look(?:ing)? at (?:this|that|these|the screen|my screen)|this here|that one there)\b/i;
+// "What is this?", "What does this do?", "What are these?" with nothing after, or a word about the thing itself.
+const WHAT_RE = /\bwhat(?:'s| is| are| does| do)\s+(?:this|that|these|those)\b(?:\s+([a-z'-]+))?/i;
+const WHAT_OK = new Set(['do', 'does', 'mean', 'means', 'show', 'shows', 'represent', 'represents', 'one', 'ones', 'here', 'there', 'thing', 'things', 'for', 'called', 'doing', 'connected', 'connect']);
+function pointsAtScreen(question) {
+  const q = String(question || '').replace(/[’`]/g, "'").trim();
+  if (q.length < 4) return false;
+  if (SEEN_RE.test(q) || PLACE_RE.test(q)) return true;
+  const m = q.match(WHAT_RE);
+  return Boolean(m && (!m[1] || WHAT_OK.has(m[1].toLowerCase())));
+}
+
+module.exports = { PICTURE_NAME, pictureName, mimeOf, prepContext, DIAGRAM_SYSTEM, diagramUser, parseDiagram, SCREEN_SYSTEM, screenUser, screenParts, signature, difference, CHANGED, MAX_IMAGE, MIME, notPicture, pointsAtScreen };

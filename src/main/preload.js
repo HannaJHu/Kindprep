@@ -134,18 +134,20 @@ contextBridge.exposeInMainWorld('rm', {
   // Diagram practice and Screen help. Pictures go to the AI only when you click.
   vision: {
     pickImage: () => ipcRenderer.invoke('vision:pickImage'),
-    diagram: (ivId, image, note) => ipcRenderer.invoke('vision:diagram', ivId, image, note),
+    diagram: (ivId, image, note, asked) => ipcRenderer.invoke('vision:diagram', ivId, image, note, asked), // asked: so More asks about other things
     canSee: () => ipcRenderer.invoke('vision:canSee'),
     keyFree: () => ipcRenderer.invoke('vision:keyFree'),
     diagramStop: () => ipcRenderer.invoke('vision:diagramStop'),
     unsaveQuestions: (ivId, ids) => ipcRenderer.invoke('vision:unsaveQuestions', ivId, ids),
     picture: (file) => ipcRenderer.invoke('vision:picture', file),
-    saveQuestions: (ivId, image, questions, parentId) => ipcRenderer.invoke('vision:saveQuestions', ivId, image, questions, parentId),
+    saveQuestions: (ivId, image, questions, parentId, afterId) => ipcRenderer.invoke('vision:saveQuestions', ivId, image, questions, parentId, afterId),
     screenGo: (ivId, question, mode) => ipcRenderer.invoke('vision:screenGo', ivId, question, mode),
     screenAuto: (ivId) => ipcRenderer.invoke('vision:screenAuto', ivId),
     screenChanged: (reset) => ipcRenderer.invoke('vision:screenChanged', reset),
     screenStop: () => ipcRenderer.invoke('vision:screenStop'),
     setQuestion: (q) => ipcRenderer.send('vision:setQuestion', String(q || '')),
+    screenCall: () => ipcRenderer.invoke('vision:screenCall'), // 1.0.5: Answer about screen during a call (their last question)
+    grab: () => ipcRenderer.invoke('vision:grab'), // 1.0.5: one screenshot for practice, with Kindprep stepped aside
   },
   onScreenHelp: on('screenhelp'),
   onReport: on('report'),

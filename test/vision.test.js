@@ -237,3 +237,27 @@ test('A used-up Gemini limit says so in plain words', () => {
   assert.match(friendlyError(new Error('Gemini error 429: {"error":{"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota"}}')), /Gemini limit is used up/);
   assert.match(friendlyError(new Error('Claude error 429: rate limited')), /busy right now/);
 });
+
+test('pointsAtScreen: questions about the screen get a screenshot, story questions do not', () => {
+  const yes = ['What is this part?', 'What is the function of this part?', 'Walk me through this schematic.', 'What does this do?', "What's this?",
+    'Why is that resistor there?', 'What happens if you remove this capacitor?', 'Can you explain this diagram', 'What are these traces for?',
+    'Tell me what you see here', 'What is on the screen right now?', 'What does the block on the top left do?', 'Explain this slide',
+    'Look at this graph. Why does it dip?', 'What would this little red component do', 'what is this connected to', 'I am sharing my screen, what is this circuit',
+    'Why did you pick this op-amp?', 'What does this function return?', 'What is that one there?'];
+  const no = ['Tell me about yourself', 'What is your greatest weakness?', 'Why did this project fail?', 'Why do you want to work here?',
+    'What is this role about?', 'Why this company?', 'What did you learn from that experience?', 'How did you get that number?',
+    'Tell me about a time you led a team', 'What is this internship looking for', 'What would you change about that decision?', '', 'Hi',
+    'What was the hardest part of the project?', 'Why did you choose this path?', 'What is your biggest strength', 'How did you get that result?', 'Tell me about that model you built', 'Why did you make that switch to EE?'];
+  for (const q of yes) assert.ok(vision.pointsAtScreen(q), `should point at the screen: ${q}`);
+  for (const q of no) assert.ok(!vision.pointsAtScreen(q), `should not point at the screen: ${q}`);
+});
+
+test('the bridge passes what Diagram practice already asked, and has the 1.0.5 screen calls', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/main/preload.js'), 'utf8');
+  assert.match(src, /diagram: \(ivId, image, note, asked\) => ipcRenderer\.invoke\('vision:diagram', ivId, image, note, asked\)/);
+  assert.match(src, /saveQuestions: \(ivId, image, questions, parentId, afterId\)/);
+  assert.match(src, /screenCall: \(\) => ipcRenderer\.invoke\('vision:screenCall'\)/);
+  assert.match(src, /grab: \(\) => ipcRenderer\.invoke\('vision:grab'\)/);
+  const btn = fs.readFileSync(path.join(__dirname, '../src/renderer/button.html'), 'utf8');
+  assert.match(btn, /id="ask"/); assert.match(btn, /id="scr"/);
+});

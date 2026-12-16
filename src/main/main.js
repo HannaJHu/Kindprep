@@ -59,7 +59,8 @@ function createWindows() {
   panel.loadFile(path.join(__dirname, '../renderer/panel.html'));
 
   // The captions and the button: two small windows made now (hidden), so they show instantly when a call starts.
-  ov = new Overlay({ getSettings: () => settings, perf, onClick: () => askAnswer('button'),
+  // The floating window has two buttons: Get answer, and Answer about screen (Screen help) next to it.
+  ov = new Overlay({ getSettings: () => settings, perf, onClick: (target) => (target === 'screen' ? screenCall('float') : askAnswer('button')),
     onSave: (patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); } });
   ov.create();
   applyShareHiding();
@@ -102,6 +103,10 @@ function setupLoopback() {
 let screenKey = () => {}; // set once the Screen help handlers are ready
 let updateSign = () => {}; // the always-on-top sign that says the screen is being captured
 let screenStop = () => {}; // stops a Screen help answer that is still coming
+let screenCall = () => {}; // Answer about screen during a call: one screenshot plus their last question
+let screenEnd = () => {}; // the call ended: a screen answer still coming stops quietly
+let screenTap = () => false;
+let screenBusy = () => false; // a screen answer is on its way (hands-free answers wait, so two never mix) // a tapped question that points at the screen ("What is this part?"): answered from a screenshot
 function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
@@ -186,6 +191,7 @@ function startCall() {
 async function stopCall() {
   if (!call) return;
   const ended = call; call = null; updateSign();
+  screenEnd(); // a screen answer still on its way stops, and Capture by itself starts fresh next call
   // The call's interview, as it was at the end (she can switch it during the call). Cleared now: nothing lingers.
   const pick = interviews ? interviews.endCall() : null;
   ov?.endCall(); // call over: captions and button go away
@@ -538,6 +544,7 @@ function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }
   const points = settings.addonCueCards && settings.cueMode === 'points';
   call.answering?.abort(); call.answering = null;
   call.lastPreparedQ = prepared.question.id;
+  if (!/^auto/.test(String(source || ''))) screenEnd(); // her tap wins over a screen answer still coming
   ov?.showCaptions(); // hidden with the X: show again
   both('answer', { state: 'start', source, heard, heardFrom: from === 'me' ? 'me' : 'them', match: matchInfo, qtype });
   if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
@@ -598,7 +605,7 @@ function showReadyFollowUp({ source, heard, heardFrom, fu, qtype }) {
     if (r) { text = r.item.a; partial = 'Follow-up answer, made ready during your last answer'; kind = 'ready'; c.fuPrep.items = c.fuPrep.items.filter((x) => x !== r.item); }
   }
   if (!text) return false;
-  c.answering?.abort(); c.answering = null;
+  c.answering?.abort(); c.answering = null; screenEnd();
   ov?.showCaptions();
   const matchInfo = interviews ? { matched: false, question: '', pct: 0, total: 0, n: 0, followUp: true, ready: kind } : null;
   c.match = { heard, from: heardFrom, cands: [], idx: -1, fu, qtype, ready: true };
@@ -637,6 +644,7 @@ async function askAnswer(source) {
   if (ov && ov.panicHidden && !/^auto/.test(String(source || ''))) ov.panic();
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', clearMatch: true, text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
+  if (/^auto/.test(String(source || '')) && screenBusy()) return; // a screen answer she asked for is still coming
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
@@ -659,6 +667,9 @@ async function askAnswer(source) {
   let heard = mine ? mine.text : call.turns.lastThem()?.text || '';
   let heardFrom = mine ? 'me' : 'them';
   if (mine) perf.log('answer.restated', { cue: mine.cue, source });
+  // 1.0.5: their question points at the screen ("What is this part?"): answer from one screenshot and the question,
+  // unless a saved answer clearly matches it (her own words still win). Only with Screen help on and a picture AI key.
+  const toScreen = tapped && screenTap(heard, { check: true });
 
   // Your saved answer for this question (a Q&A bank: kept answers and answers prepared before the call).
   // Shows instantly, no AI call. This call's interview first (see matchCandidates in interviews.js).
@@ -672,7 +683,7 @@ async function askAnswer(source) {
   // starting over, and a saved answer only shows when a saved question clearly matches (followup.js). Instant, no AI call.
   const interviewCall = settings.mode !== 'sales';
   // Her restated follow-up counts too ("So you're asking what the result was?").
-  const fuKind = !expand && !shorter && !nextAi && interviewCall && source !== 'auto-me'
+  const fuKind = !toScreen && !expand && !shorter && !nextAi && interviewCall && source !== 'auto-me'
     ? (mine ? followUpKindOfHers(heard, { hasContext: Boolean(call.lastAnswer) }) : followUpKind(heard, { hasContext: Boolean(call.lastAnswer) })) : '';
   // herLines: her words before the follow-up (not her restated question itself).
   const fuTurns = mine ? call.turns.transcript.slice(0, -1) : call.turns.transcript;
@@ -718,6 +729,7 @@ async function askAnswer(source) {
       return { matched: false, question: c ? c.question : '', pct: c ? c.pct : 0, total, n: 0, viaNext: nextAi };
     })();
   if (prepared) { showPrepared(prepared, { source, heard, matchInfo, from: found.from, qtype }); return; }
+  if (toScreen) { perf.log('answer.screen', { source }); call.answering?.abort(); call.answering = null; screenTap(heard, { from: heardFrom, source }); return; }
   const transcript = call.turns.recent(150);
   // A new AI answer needs your AI keys (your own prepared answers above don't).
   const keys = aiKeys();
@@ -725,6 +737,7 @@ async function askAnswer(source) {
   if (needed.length) { both('answer', { state: 'error', match: nextAi ? null : matchInfo, clearMatch: nextAi, text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   call.answering?.abort();
+  if (tapped || expand || shorter || nextAi) screenEnd(); // one answer in the captions at a time
   const ctrl = new AbortController(); call.answering = ctrl;
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
   const mark = () => { if (!first) first = Date.now() - t0; };
@@ -884,7 +897,7 @@ function setupIPC() {
     applyShareHiding(); setupTriggers(); updateSign();
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
     if ('myWords' in patch) interviews?.setWords(settings.myWords);
-    if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
+    if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch || 'screenHelp' in patch) ov?.place();
     if (patch.sttEngine === 'local' && was.sttEngine !== 'local') warmLocal();
     if (call) { call.counter.setFillers(settings.fillerWords); call.turns.textEcho = settings.echoFilter !== false; }
     if (patch.useCodex) codex.status(codexFound(true)).catch(() => {}); // turned on: see if it's signed in
@@ -1215,6 +1228,9 @@ function setupIPC() {
     // The key takes the screen the mouse is on, unless that's Kindprep's own screen: then the other one, like the button.
     const inPanel = (b, p) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
     if (from === 'key' && panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized() && screen.getAllDisplays().length > 1 && inPanel(panel.getBounds(), screen.getCursorScreenPoint())) from = 'button'; // only when the mouse is on Kindprep itself
+    // The floating button: the screen it is on (the mouse is on it), which is where the call is.
+    if (from === 'float') return mouse;
+    if (from === 'grab') from = 'button';
     if (from !== 'button' || !panel || panel.isDestroyed() || !panel.isVisible() || panel.isMinimized()) return mouse;
     const all = screen.getAllDisplays(); if (all.length < 2) return mouse;
     const mine = screen.getDisplayMatching(panel.getBounds());
@@ -1223,7 +1239,7 @@ function setupIPC() {
   }
   let shotDisplay = null; // the screen of the last screenshot, where the red sign shows
   let shotScreenNo = ''; // "screen 2 of 2", shown after a capture when there are two or more screens
-  async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key' } = {}) {
+  async function grabScreen(maxWidth = 1440, { stepAside = false, from = 'key', wait = 0 } = {}) {
     const d = pickDisplay(from); shotDisplay = d;
     const all = screen.getAllDisplays();
     if (all.length < 2) shotScreenNo = '';
@@ -1241,7 +1257,10 @@ function setupIPC() {
     const signUp = signWin && !signWin.isDestroyed() && signWin.isVisible();
     if (signUp) signWin.setOpacity(0); // the sign stays out of the screenshot; it comes back right after
     if (aside) panel.setOpacity(0);
-    if (aside || signUp) await pause(50);
+    // 1.0.5: the captions and the floating buttons fade out too, so Kindprep's own windows are never in the picture.
+    const faded = from !== 'auto' && ov ? ov.fadeForShot(true) : false;
+    // Windows needs a moment to redraw what was behind. Longer when Kindprep's own window stepped aside.
+    if (aside || signUp || faded) await pause(aside ? Math.max(wait, 180) : Math.max(wait, 80));
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
       const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
@@ -1250,6 +1269,7 @@ function setupIPC() {
     } finally {
       if (aside && !panel.isDestroyed()) panel.setOpacity(1);
       if (signUp && !signWin.isDestroyed()) signWin.setOpacity(1);
+      if (faded) ov.fadeForShot(false);
     }
   }
   // The sign over every app: "Kindprep is capturing your screen" for a moment after each capture, and the whole
@@ -1320,14 +1340,14 @@ function setupIPC() {
   let heldShot = null; let heldWaiting = false; let screenCtl = null;
   let typedQuestion = ''; // what's in the question box on Live call, so the key sends it too
   ipcMain.on('vision:setQuestion', (_e, q) => { typedQuestion = String(q || '').slice(0, 600); });
-  async function screenGo(ivId, question, mode = 'answer', from = 'button') {
+  async function screenGo(ivId, question, mode = 'answer', from = 'button', { heardFrom = 'typed' } = {}) {
     if (ov && ov.panicHidden && mode !== 'hold' && from !== 'auto') ov.panic(); // an answer she asked for shows in the captions, so bring them back
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
     let ctl = null;
     try {
       if (mode !== 'held') {
-        const img = await grabScreen(1440, { from, stepAside: from === 'button' || (from === 'auto' && panel?.isFocused()) });
+        const img = await grabScreen(1440, { from, stepAside: from === 'button' || from === 'float' || (from === 'auto' && panel?.isFocused()) });
         heldShot = { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64'), at: Date.now() };
         flashSign();
         if (from === 'key') showPanelQuietly(); // after the screenshot, so Kindprep isn't in it
@@ -1343,29 +1363,37 @@ function setupIPC() {
       screenCtl?.abort(); ctl = new AbortController(); screenCtl = ctl;
       const timer = setTimeout(() => ctl.abort(), 60000);
       const inCall = Boolean(call); const q = String(question || '').trim();
-      tell({ state: 'start', question: q });
-      if (inCall) { ov?.showCaptions?.(); ov?.send('answer', { state: 'start', source: 'screen', heard: q || 'What is on the screen' }); }
+      tell({ state: 'start', question: q, from, heardFrom });
+      // In a call: one answer in the captions at a time, and they say which question this answers.
+      if (inCall) {
+        call.answering?.abort(); call.answering = null;
+        ov?.showCaptions?.();
+        both('answer', { state: 'start', source: 'screen', heard: q, heardFrom: heardFrom === 'them' ? 'them' : 'me', match: { screen: true, matched: false, total: 0, n: 0, question: '', pct: 0 } });
+      }
       let first = 0;
       try {
         const context = vision.prepContext({ settings: aiSettings(), interview: visionIv(ivId), max: 6000 });
         const parts = vision.screenParts(context, q);
         const asking = lookAt(shot, parts.system, parts.prompt, 350, { fast: true, signal: ctl.signal,
-          onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall) ov?.send('answer', { state: 'body', text: t }); } });
+          onText: (t) => { if (screenCtl !== ctl) return; if (!first) first = Date.now() - t0; tell({ state: 'text', text: t }); if (inCall && call) both('answer', { state: 'body', text: t }); } });
         if (mode !== 'held') tell({ state: 'shot', image: shot, from, ms: Date.now() - t0, held: false, screenNo: shotScreenNo }); // the preview goes after the request is on its way
         const r = await asking;
         if (screenCtl !== ctl) return { ok: false, canceled: true };
         const totalMs = Date.now() - t0; first = first || totalMs;
-        if (!r.streamed) { tell({ state: 'text', text: r.text }); if (inCall) ov?.send('answer', { state: 'body', text: r.text }); }
-        if (inCall) ov?.send('answer', { state: 'done', firstMs: first, totalMs, unchecked: [], partial: 'From a screenshot and your prep' });
+        if (!r.streamed) { tell({ state: 'text', text: r.text }); if (inCall && call) both('answer', { state: 'body', text: r.text }); }
+        if (inCall && call) {
+          both('answer', { state: 'done', firstMs: first, totalMs, unchecked: [], partial: 'From a screenshot and your prep' });
+          if (r.text && r.text.trim()) { call.lastAnswer = r.text.trim(); remember(call, call.lastAnswer); } // so Shorter works on it
+        }
         tell({ state: 'done', model: r.model, firstMs: first, totalMs, from, question: q });
         if (from === 'auto') lastLook = null; // a fresh start for the next check, so the answer itself doesn't count as a change
         return { ok: true, answer: r.text.trim(), model: r.model, firstMs: first, totalMs };
       } finally { clearTimeout(timer); if (screenCtl === ctl) { screenCtl = null; if (heldShot === shot) heldShot = null; } } // a newer Capture only screenshot stays
     } catch (e) {
-      if (ctl && screenCtl && screenCtl !== ctl) return { ok: false, canceled: true }; // a newer capture took over: say nothing
-      if (ctl && ctl.stopped) { tell({ state: 'error', error: 'Stopped.' }); if (call) ov?.send('answer', { state: 'error', text: 'Stopped.' }); return { ok: false, canceled: true }; }
+      if (ctl && ((screenCtl && screenCtl !== ctl) || ctl.quiet)) return { ok: false, canceled: true }; // a newer capture or answer took over: say nothing
+      if (ctl && ctl.stopped) { tell({ state: 'error', error: 'Stopped.' }); if (call) both('answer', { state: 'error', text: 'Stopped.' }); return { ok: false, canceled: true }; }
       const error = ctl && ctl.signal.aborted ? 'That took too long, so Kindprep stopped. Try again.' : /couldn't see the screen/.test(String(e && e.message)) ? e.message : visionError(e);
-      tell({ state: 'error', error }); if (call) ov?.send('answer', { state: 'error', text: error });
+      tell({ state: 'error', error }); if (call) { ov?.showCaptions?.(); both('answer', { state: 'error', text: error }); }
       return { ok: false, error };
     }
   }
@@ -1373,6 +1401,62 @@ function setupIPC() {
   // Also drops a Capture only screenshot that is waiting, so the next key press takes a fresh one.
   screenStop = () => { if (screenCtl) { screenCtl.stopped = true; screenCtl.abort(); } const had = heldShot || heldWaiting; heldShot = null; heldWaiting = false; if (had) send(panel, 'screenhelp', { state: 'cleared' }); };
   ipcMain.handle('vision:screenStop', () => { screenStop(); return { ok: true }; });
+  // Quietly: a newer answer took the captions, or the call ended. No "Stopped." over the new answer.
+  screenEnd = () => {
+    if (screenCtl) { const c = screenCtl; c.quiet = true; screenCtl = null; c.abort(); send(panel, 'screenhelp', { state: 'error', error: call ? 'A newer answer took over.' : 'The call ended.' }); }
+    if (!call) { lastLook = null; heldShot = null; heldWaiting = false; }
+  };
+  screenBusy = () => Boolean(screenCtl);
+  // Answer about screen (the floating button, the button on Live call, or the Screen help key), during a call.
+  // The question: what she typed in the Screen help box, or else their last question (the same one a tap answers).
+  // No question at all: it says what the screen shows.
+  const canSeeFast = () => { const k = aiKeys(); return Boolean(k.claude || k.gemini || k.openai); };
+  function lastAsked() {
+    if (!call) return { text: '', from: 'them' };
+    call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; }
+    const mine = herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer });
+    if (mine) return { text: mine.text, from: 'me' };
+    return { text: call.turns.lastThem()?.text || '', from: 'them' };
+  }
+  function screenQuestion() {
+    const typed = String(typedQuestion || '').trim();
+    if (typed) return { q: typed, from: 'typed' };
+    const a = lastAsked(); return { q: a.text, from: a.from };
+  }
+  screenCall = (from = 'float') => {
+    if (!settings.screenHelp) return Promise.resolve({ ok: false, error: 'Turn on Screen help first.' });
+    if (!canSeeFast()) {
+      const error = 'Answer about screen needs a Claude, Gemini or ChatGPT (OpenAI) API key. Add one in Settings.';
+      if (call) { ov?.showCaptions?.(); both('answer', { state: 'error', text: error }); }
+      return Promise.resolve({ ok: false, error });
+    }
+    const { q, from: qFrom } = screenQuestion();
+    perf.log('screen.call', { from, hasQ: Boolean(q), q: qFrom });
+    return screenGo(interviews?.liveId?.(), q, 'answer', from, { heardFrom: qFrom });
+  };
+  ipcMain.handle('vision:screenCall', () => (call ? screenCall('button') : { ok: false, error: 'Start a call first.' }));
+  // A tapped question that points at the screen. check: only say whether it would go to the screen.
+  screenTap = (question, { check = false, from = 'them', source = 'manual' } = {}) => {
+    if (!call || !settings.screenHelp || !canSeeFast() || !vision.pointsAtScreen(question)) return false;
+    if (check) return true;
+    // Which screen: the Get answer button in Kindprep (Kindprep has focus) takes the call's screen, like Answer about screen
+    // there; the floating button takes the screen it is on; Right Ctrl takes the screen the mouse is on.
+    const where = source === 'button' ? (panel && !panel.isDestroyed() && panel.isFocused() ? 'button' : 'float') : 'key';
+    screenGo(interviews?.liveId?.(), question, 'answer', where, { heardFrom: from === 'me' ? 'me' : 'them' }).catch(() => {});
+    return true;
+  };
+  // One screenshot for practice (Practice and Diagram practice). Kindprep's window steps aside for a moment,
+  // so the picture shows what is behind it (your slides or schematic), then comes back.
+  let grabbing = false;
+  ipcMain.handle('vision:grab', async () => {
+    if (grabbing) return { ok: false, busy: true }; // a double-click takes one screenshot, not two
+    grabbing = true;
+    try {
+      const img = await grabScreen(1600, { from: 'grab', stepAside: true, wait: 450 });
+      flashSign();
+      return { ok: true, mime: 'image/jpeg', data: img.toJPEG(82).toString('base64'), screenNo: shotScreenNo };
+    } catch (e) { return { ok: false, error: /couldn't see the screen/.test(String(e && e.message)) ? e.message : 'Kindprep couldn\'t take a screenshot. Try again.' }; } finally { grabbing = false; }
+  });
   ipcMain.handle('vision:screenAuto', (_e, ivId) => (settings.screenAuto && call ? screenGo(ivId, '', 'answer', 'auto') : { ok: false }));
   // No captions outside a call, so a key press shows the answer in Kindprep, without taking the focus.
   function showPanelQuietly() { if (!call && panel && !panel.isDestroyed() && (!panel.isVisible() || panel.isMinimized())) panel.showInactive(); }
@@ -1380,7 +1464,10 @@ function setupIPC() {
     if (!settings.screenHelp) return;
     // Capture only: the first press captures, the next press (within 3 minutes) answers.
     const answerHeld = settings.screenMode === 'hold' && heldWaiting && heldShot && Date.now() - heldShot.at < 180000;
-    const going = screenGo(interviews?.liveId?.(), typedQuestion, answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer', 'key');
+    const mode = answerHeld ? 'held' : settings.screenMode === 'hold' ? 'hold' : 'answer';
+    // In a call the key answers their last question too (or what she typed), like the floating button.
+    const sq = call && mode !== 'hold' ? screenQuestion() : { q: typedQuestion, from: 'typed' };
+    const going = screenGo(interviews?.liveId?.(), sq.q, mode, 'key', { heardFrom: sq.from });
     if (answerHeld) showPanelQuietly(); // no new screenshot, so Kindprep can show right away
     return going;
   };

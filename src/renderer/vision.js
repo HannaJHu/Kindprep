@@ -196,14 +196,24 @@
     if (!D.saved) { $('picReplaceErr').textContent = $('picSaveState').textContent || 'Could not save. Try again.'; return; }
     closeReplace(); if (p) p();
   });
+  // Capture my screen: Kindprep steps aside for a moment and takes one screenshot of what is behind it.
+  $('picGrab').addEventListener('click', async () => {
+    if ($('picGrab').disabled) return;
+    $('picGrab').disabled = true; $('picState').textContent = 'Taking a screenshot...'; let r = null;
+    try { r = await api.vision.grab(); } catch { r = { ok: false, error: 'Kindprep couldn\'t take a screenshot. Try again.' }; } finally { $('picGrab').disabled = false; }
+    if (!r || r.busy) return;
+    if (!r.ok) { $('picState').textContent = r.error; return; }
+    newPicture(r.data, r.mime);
+    if ($('picReplace').hidden) $('picState').textContent = picKey() ? 'Screenshot taken. Check it above, then click Ask me about it.' : 'Add an AI key first (see the note above).';
+  });
   $('picPick').addEventListener('click', async () => {
     if ($('picPick').disabled) return;
     $('picPick').disabled = true; let r = null; // a double-click doesn't open two file windows
-    try { r = await api.vision.pickImage(); } finally { $('picPick').disabled = false; }
+    try { r = await api.vision.pickImage(); } catch { r = { ok: false, error: 'Kindprep couldn\'t open that picture. Try another one.' }; } finally { $('picPick').disabled = false; }
     if (r.canceled) return;
     if (!r.ok) { $('picState').textContent = r.error; return; }
     newPicture(r.data, r.mime);
-    if (r.shrunk) $('picState').textContent = 'That picture was big, so Kindprep made a smaller copy. Now click Ask me about it.';
+    if (r.shrunk && $('picReplace').hidden) $('picState').textContent = 'That picture was big, so Kindprep made a smaller copy. Now click Ask me about it.';
   });
   // A big pasted or dropped picture is made smaller here (at most 2400 pixels wide), instead of turned away.
   async function shrink(blob) {
@@ -263,7 +273,8 @@
     const slow = setTimeout(() => { if (mine === D.ask) picSay('Still working. The AI is slow right now. Click Stop to cancel.'); }, 12000);
     let failed = false;
     try {
-      const r = await api.vision.diagram($('picIv').value, D.image, $('picNote').value.trim() || (D.own ? D.own.q : ''), D.list.map((x) => x.q)); // so More asks about other things
+      let r; try { r = await api.vision.diagram($('picIv').value, D.image, $('picNote').value.trim() || (D.own ? D.own.q : ''), D.list.map((x) => x.q)); } // so More asks about other things
+      catch { r = { ok: false, error: 'The AI couldn\'t look at the picture. Try again.' }; }
       if (mine !== D.ask || r.canceled) return; // a new picture was picked, or Stop was clicked
       if (!r.ok) { failed = true; picSay(r.error); $('picCardState').textContent = r.error; return; }
       // Added after the questions already here. Saved ones stay saved; Save again adds only the new ones.
@@ -411,17 +422,18 @@
     const on = Boolean(S.screenHelp);
     $('screenHelpOn').checked = on;
     $('screenTools').hidden = !on; $('screenOffNote').hidden = on;
-    $('screenReminder').hidden = !on || Boolean(S.screenHelpSeen);
-    $('screenRule').hidden = !on || !S.screenHelpSeen; // the reminder stays as one short line
+    $('screenReminder').hidden = !on || Boolean(S.screenHelpSeen); // shown once, until Got it
+    $('screenRule').hidden = !on || !S.screenHelpSeen; // then one short line, folded away
+    document.body.classList.toggle('screenon', on); // Answer about screen in the top bar, during a call
     const hold = S.screenMode === 'hold';
-    $('screenGo').textContent = hold ? 'Capture only' : 'Capture and answer question';
-    $('screenIntroBtn').textContent = $('screenGo').textContent;
+    $('screenGo').textContent = hold ? 'Capture only' : 'Answer about screen';
     $('screenNow').hidden = !hold || !held;
     const key = S.screenAccelerator;
-    $('screenKeyNote').innerHTML = (key ? `<span class="keyline">After you click Start call, press <kbd>${esc(key)}</kbd> from Teams or Zoom.${hold ? ' Press once to capture, again to answer.' : ''}</span>`
-      + '<span class="keyline">It takes the screen your mouse is on. With one screen, click into Zoom or Teams first, so Kindprep isn\'t in front.</span>' : '')
+    $('screenKeyNote').innerHTML = (key ? `<span class="keyline">During a call you can also press <kbd>${esc(key)}</kbd> from Teams or Zoom.${hold ? ' Press once to capture, again to answer.' : ''}</span>`
+      + '<span class="keyline">The key takes the screen your mouse is on.</span>' : '')
       + `<span class="keyline">To stop an answer, click Stop${S.panicAccelerator ? ` or press <kbd>${esc(S.panicAccelerator)}</kbd>. That key also hides the captions until you press it again` : ''}.</span>`;
     $('screenAutoStop').hidden = !(on && S.screenAuto);
+    $('screenWhenRow').hidden = !(on && S.screenAuto); // only when Capture by itself is on, so it's never missed
     $('screenWhen').textContent = S.screenAuto
       ? 'Capture by itself is on. During a call Kindprep checks the screen every 10 seconds, and a red sign shows over every app.'
       : 'Not capturing now. Kindprep captures only when you ask.';
@@ -441,13 +453,20 @@
   $('screenQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => api.vision.setQuestion($('screenQ').value.trim()), 150); });
   $('screenQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(held && S.screenMode === 'hold' ? 'screenNow' : 'screenGo').click(); } });
 
+  const inCall = () => document.body.classList.contains('incall');
   async function go(mode) {
     if ((busy && mode !== 'hold') || !keyCheck()) return;
     if (mode !== 'hold') { busy = true; $('screenGo').disabled = true; } // a double-click takes one screenshot, not two
-    const r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
+    let r;
+    try {
+      // In a call: what she typed, or else their last question (the same one a tap answers).
+      if (mode === 'answer' && inCall()) { api.vision.setQuestion($('screenQ').value.trim()); r = await api.vision.screenCall(); }
+      else r = await api.vision.screenGo(liveNow(), $('screenQ').value.trim(), mode);
+    } catch { r = { ok: false, error: 'Kindprep couldn\'t take a screenshot. Try again.' }; }
     if (r && !r.ok && !r.canceled) { busy = false; $('screenGo').disabled = !hasKey(); if (r.error) $('screenState').textContent = r.error; } // canceled: a newer capture or Stop handles the state
   }
   $('screenGo').addEventListener('click', () => go(S.screenMode === 'hold' ? 'hold' : 'answer'));
+  $('screenCallBtn').addEventListener('click', () => go('answer')); // the top bar, during a call
   $('screenNow').addEventListener('click', () => go('held'));
   $('screenShotZoom').addEventListener('click', () => zoom(shotUrl));
   $('screenStop').addEventListener('click', () => api.vision.screenStop());
@@ -483,6 +502,8 @@
     } else if (m.state === 'start') {
       busy = true; answer = ''; held = false; $('screenNow').hidden = true;
       $('screenAnswer').textContent = ''; $('screenOut').hidden = false;
+      $('screenAsked').hidden = false;
+      $('screenAsked').textContent = m.question ? `${m.heardFrom === 'them' ? 'Heard' : 'You asked'}: ${m.question}` : 'No question yet, so it says what the screen shows.';
       $('screenState').textContent = 'Answering from your prep...'; $('screenAnswer').setAttribute('aria-busy', 'true');
       $('screenGo').disabled = true; $('screenStop').hidden = false;
       clearTimeout(slowT); slowT = setTimeout(() => { if (busy && !answer) $('screenState').textContent = 'Still working. The AI is slow right now. Click Stop to cancel.'; }, 10000);
@@ -509,7 +530,7 @@
     if (!(S.screenHelp && S.screenAuto)) { clearInterval(autoTimer); autoTimer = 0; return; }
     if (autoTimer) return;
     autoTimer = setInterval(async () => {
-      if (busy) return;
+      if (busy || !inCall()) return; // only during a call
       const r = await api.vision.screenChanged(false);
       if (r && r.ok && r.changed && !busy) api.vision.screenAuto(liveNow());
     }, 10000);
@@ -517,6 +538,69 @@
 
   // Keys can change in Settings: check again each time Live call or the Diagrams page opens.
   for (const id of ['tab-live', 'tab-diagram']) { const t = $(id); if (t) new MutationObserver(() => { if (t.classList.contains('on')) askCan(); }).observe(t, { attributes: true, attributeFilter: ['class'] }); }
+
+  // ---------- Practice: Interviewer asks about my screen ----------
+  // One screenshot (Kindprep steps aside for a moment), then the AI writes questions an interviewer might ask while
+  // pointing at it. The first one is saved to the interview with the screenshot and becomes the question to answer now,
+  // with the normal Start answering and coaching. The rest wait for Ask another.
+  const P = { busy: false, ivId: '', image: null, file: '', rest: [], asked: [], q: null };
+  const psay = (t) => { $('ivScreenState').textContent = t; };
+  function pracButtons() { for (const id of ['ivScreenAsk', 'ivScreenAgain', 'ivScreenPick']) $(id).disabled = P.busy; }
+  async function pracStart(fromFile) {
+    if (P.busy) return;
+    const ivId = (window.IV && window.IV.practiceSet && window.IV.practiceSet()) || '';
+    if (!ivId) { psay('Pick one of your interviews at the top first. The question is saved to it, so you can practice it again.'); return; }
+    if (!picKey()) { psay('This needs a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex. Add one in Settings.'); return; }
+    P.busy = true; pracButtons(); $('ivScreenAnswer').hidden = true;
+    try {
+      let r;
+      if (fromFile) { psay(''); r = await api.vision.pickImage(); if (r && r.canceled) return; }
+      else { psay('Taking a screenshot...'); r = await api.vision.grab(); if (r && r.busy) return; }
+      if (!r || !r.ok) { psay((r && r.error) || 'Kindprep couldn\'t take a screenshot. Try again.'); return; }
+      Object.assign(P, { ivId, image: { data: r.data, mime: r.mime }, file: '', rest: [], asked: [], q: null });
+      await pracNext();
+    } catch { psay('Something went wrong. Try again.'); } finally { P.busy = false; pracButtons(); }
+  }
+  async function pracNext() {
+    const image = P.file ? { file: P.file } : P.image;
+    if (!P.rest.length) {
+      psay(onlyCodex() ? 'Looking at it. Codex can take up to a minute.' : 'Looking at it. This takes a few seconds.');
+      const r = await api.vision.diagram(P.ivId, image, '', P.asked);
+      if (!r || !r.ok) { if (!(r && r.canceled)) psay((r && r.error) || 'The AI couldn\'t look at the picture. Try again.'); return; }
+      const seen = new Set(P.asked.map((x) => x.toLowerCase().trim()));
+      P.rest = r.questions.filter((x) => !seen.has(x.q.toLowerCase().trim()));
+      if (!P.rest.length) { psay('The AI asked the same question again. Click Ask another about it to try once more.'); return; }
+    }
+    const q = P.rest.shift(); P.asked.push(q.q);
+    const s = await api.vision.saveQuestions(P.ivId, image, [q]);
+    if (!s || !s.ok) { psay((s && s.error) || 'Kindprep couldn\'t save that question. Try again.'); return; }
+    if (s.file) P.file = s.file;
+    const iv = ((s.state && s.state.interviews) || []).find((x) => x.id === (s.ivId || P.ivId));
+    const qId = (s.ids || [])[0] || (iv && (iv.questions.find((x) => x.text.toLowerCase().trim() === q.q.toLowerCase().trim()) || {}).id) || '';
+    P.q = { ...q, id: qId }; P.ivId = s.ivId || P.ivId;
+    if (window.IV && window.IV.practiceNew && qId) window.IV.practiceNew(P.ivId, qId, s.state);
+    $('ivScreenMore').hidden = false; $('ivScreenAnswer').hidden = true; $('ivScreenModel').textContent = 'Show the model answer';
+    psay(`Your question is above, with the screenshot.${q.where ? ` Look at ${q.where}.` : ''} Click Start answering when you're ready. It's saved to your questions too.`);
+    const top = $('ivQ'); if (top) top.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  $('ivScreenAsk').addEventListener('click', () => pracStart(false));
+  $('ivScreenPick').addEventListener('click', () => pracStart(true));
+  $('ivScreenAgain').addEventListener('click', async () => {
+    if (P.busy || !P.image) return;
+    P.busy = true; pracButtons();
+    try { await pracNext(); } catch { psay('Something went wrong. Try again.'); } finally { P.busy = false; pracButtons(); }
+  });
+  $('ivScreenModel').addEventListener('click', () => {
+    if (!P.q) return;
+    const box = $('ivScreenAnswer'); const open = !box.hidden;
+    box.textContent = P.q.answer || 'The AI gave no model answer for this one. Click Ask another about it.';
+    box.hidden = open; $('ivScreenModel').textContent = open ? 'Show the model answer' : 'Hide the model answer';
+  });
+  // Another question picked: the screen question's buttons and model answer go, so they never sit under the wrong question.
+  const pracLeft = () => { if (P.q && $('ivPick').value !== P.q.id) { $('ivScreenMore').hidden = true; $('ivScreenAnswer').hidden = true; psay(''); } };
+  $('ivPick').addEventListener('change', pracLeft);
+  $('ivNext').addEventListener('click', () => setTimeout(pracLeft, 0));
+  $('ivSet').addEventListener('change', pracLeft);
 
   window.Vision = { settings, openPicture, showPicture, zoomFile, interviewAdded };
   api.getSettings().then((s) => { if (s && !Object.keys(S).length) settings(s); }).catch(() => {});

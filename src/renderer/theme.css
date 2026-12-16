@@ -1519,3 +1519,47 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 /* Diagram practice: with a question open, the top card shrinks to the picture, so the question is near the top. */
 #picCard.picopen .picintro, #picCard.picopen #picBox, #picCard.picopen .piciv, #picCard.picopen #picSaved, #picCard.picopen .pickrow, #picCard.picopen .picfold, #picCard.picopen .picnote, #picCard.picopen .askrow, #picCard.picopen #picTall { display: none; }
 .screenkey .keyline { display: block; }
+
+/* 1.0.5 Answer about screen in the top bar: only during a call, with Screen help on. */
+#screenCallBtn { display: none !important; }
+body.incall.screenon #screenCallBtn { display: inline-flex !important; }
+/* Screen help on Live call: short, with the details folded away. */
+.screenlead { margin: 2px 0 10px; }
+.screenfold { margin-top: 6px; }
+.screenfold summary { margin-top: 4px; }
+.screenfold p { margin: 6px 0; }
+.screenrow { flex-wrap: nowrap; }
+.screenout .grow { flex: 1 1 auto; min-width: 0; }
+#screenAsked { margin: 0 0 4px; }
+/* Diagram practice: three calm, numbered steps. */
+.psteps { list-style: none; margin: 12px 0 0; padding: 0; }
+.pstep { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.pstep:first-child { border-top: 0; padding-top: 2px; }
+.pnum { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 13px; }
+.pbody { flex: 1 1 auto; min-width: 0; }
+.pbody h3, .pbody .pstephead { display: block; margin: 3px 0 10px; font-size: 15px; font-weight: 600; color: var(--text); }
+.pbody .picnote { margin: 0; }
+.pbody .picnote input { max-width: 460px; }
+.pbody .piciv { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.pbody .piciv select { max-width: 300px; }
+#picCard .pickrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 460px; }
+.picchoice { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font-weight: 600; cursor: pointer; }
+.picchoice:hover, .picchoice:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.picchoice:disabled { opacity: .6; cursor: default; }
+.picchoice svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pickhint { margin: 8px 0 0; }
+#picCard.picopen .psteps { display: none; }
+/* Practice: Interviewer asks about my screen. */
+.scrprachead { display: flex; gap: 14px; align-items: center; }
+.scrprachead h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.scrprachead p { margin: 0; }
+.scrprachead button { flex: none; }
+#ivScreenMore { margin-top: 10px; }
+@media (max-width: 1100px) { .scrprachead { flex-wrap: wrap; } }
+.topbar .shortlbl { display: none; }
+@media (max-width: 1150px) { .topbar .shortlbl { display: inline; } }
+#screenCard .screenhead { margin-top: 0; }
+#screenCard .screenhead label.check { margin: 0; align-items: center; }
+#screenCard .screenhead label.check input { margin-top: 0; }
+.pbody .diagpic { text-align: left; }
+.pbody .diagpic img { max-height: 220px; }

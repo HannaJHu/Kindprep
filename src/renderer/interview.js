@@ -509,7 +509,8 @@
     }));
     // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
     box.querySelectorAll('[data-picadd],[data-picpaste]').forEach((b) => b.addEventListener('click', async () => {
-      const r = await api.iv.addPicture(setId, b.dataset.picadd || b.dataset.picpaste, b.dataset.picpaste ? { clipboard: true } : undefined);
+      if (b.disabled) return; b.disabled = true; // a double-click opens one file window, not two
+      let r; try { r = await api.iv.addPicture(setId, b.dataset.picadd || b.dataset.picpaste, b.dataset.picpaste ? { clipboard: true } : undefined); } catch { r = { ok: false, error: 'Kindprep couldn\'t add that picture. Try another one.' }; } finally { b.disabled = false; }
       if (r && r.ok) { render(r.state); return; }
       if (r && r.error) { const m = box.querySelector(`[data-picmsg="${CSS.escape(b.dataset.picadd || b.dataset.picpaste)}"]`); if (m) m.textContent = r.error; else window.RM.warn(r.error); } // the message shows next to this question's buttons
     }));
@@ -1023,6 +1024,10 @@
       render(st2);
       setTimeout(() => { const c = document.querySelector(`#ivQList [data-qcard="${CSS.escape(qId || '')}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flashcard'); setTimeout(() => c.classList.remove('flashcard'), 1600); } }, 60);
     },
+    // 1.0.5 Interviewer asks about my screen: which interview Practice is on ('' for Tech questions or Resume roast),
+    // and open a question that was just saved (with its screenshot) as the question to answer now.
+    practiceSet: () => (pset && !DRILL_NAMES[pset] ? pset : ''),
+    practiceNew: (setId, qId, state) => { if (state) ST = state; practice(setId, qId); },
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },
     // Leaving for another interview page cancels a half-made new interview, so pages never get stuck on the empty form.
     leaveNew: () => { if (editing && formOnList()) cancelNew(); else if (editing && $('ivCreate').textContent === 'Save details') cancelNew(); },

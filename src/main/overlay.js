@@ -58,7 +58,8 @@ function resized(start, dx, dy) {
 
 // ---------- the windows ----------
 class Overlay {
-  // getSettings(): current settings. onClick(): the button was clicked (not dragged). onSave(patch): save overlay settings.
+  // getSettings(): current settings. onClick(target): a button was clicked (not dragged): 'ask' (Get answer) or 'screen'
+  // (Answer about screen, next to it in the same window). onSave(patch): save overlay settings.
   constructor({ getSettings, onClick, onSave, perf }) {
     Object.assign(this, { getSettings, onClick, onSave, perf });
     this.captions = null; this.button = null; this.capHeight = 160; this.btnSize = { width: 120, height: 36 };
@@ -145,7 +146,9 @@ class Overlay {
   endCall() { this.active = false; this.stopDrag(); for (const w of this.windows()) w.hide(); }
   syncButton() {
     if (!this.button || this.button.isDestroyed()) return;
-    const want = this.active && !this.panicHidden && this.getSettings().showButton;
+    // The window holds Get answer and Answer about screen. It shows when either one is on.
+    const s = this.getSettings();
+    const want = this.active && !this.panicHidden && Boolean(s.showButton || s.screenHelp);
     if (want && !this.button.isVisible()) this.button.showInactive();
     else if (!want && this.button.isVisible()) this.button.hide();
   }
@@ -165,6 +168,13 @@ class Overlay {
     if (!this.hiddenByUser && this.captions && !this.captions.isDestroyed()) this.captions.showInactive();
     this.syncButton();
   }
+  // For a screenshot: the captions and buttons fade out for a moment, so they are not in the picture.
+  // Only see-through (opacity), never hide/show, so nothing takes focus from the call.
+  fadeForShot(on) {
+    const ws = on ? this.windows().filter((w) => w.isVisible()) : this.windows(); // back on: every window, so none stays see-through
+    for (const w of ws) { try { w.setOpacity(on ? 0 : 1); } catch { /* closing */ } }
+    return ws.length > 0;
+  }
   visible() { return Boolean(this.captions && !this.captions.isDestroyed() && this.captions.isVisible()); }
 
   // ---------- drag and resize ----------
@@ -177,7 +187,7 @@ class Overlay {
     this.stopDrag();
     const s = this.getSettings();
     const p = screen.getCursorScreenPoint(); const b = w.getBounds();
-    this.drag = { win, kind: kind === 'resize' && win === 'captions' ? 'resize' : 'move', w, p, b, moved: false, last: null, t0: Date.now(),
+    this.drag = { win, kind: kind === 'resize' && win === 'captions' ? 'resize' : 'move', target: kind === 'screen' ? 'screen' : 'ask', w, p, b, moved: false, last: null, t0: Date.now(),
       width: Number(s.overlay.width) || 620, lines: Number(s.overlay.lines) || 3, lineHeight: (Number(s.overlay.fontSize) || 26) * 1.35 };
     this.drag.timer = setInterval(() => this.follow(), 16);
     this.drag.safety = setTimeout(() => this.endDrag(win), 30000); // a lost mouse-up never leaves it following forever
@@ -207,7 +217,7 @@ class Overlay {
     this.follow();
     this.stopDrag();
     if (d.w.isDestroyed()) return;
-    if (!d.moved) { if (win === 'button') this.onClick(); return; }
+    if (!d.moved) { if (win === 'button') this.onClick(d.target); return; }
     const { pick } = this.areas(); const b = d.w.getBounds();
     const fixed = clampRect(b, pick({ x: b.x + b.width / 2, y: b.y + Math.min(b.height, 60) / 2 }));
     if (fixed.x !== b.x || fixed.y !== b.y) d.w.setBounds(fixed);
