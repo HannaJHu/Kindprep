@@ -91,13 +91,14 @@ function setup(settings, h) {
 }
 
 // Keys that only work during a call, so they never take a key from another app the rest of the time:
-// Next match (default Ctrl+Shift+N, which is also Chrome's private window key).
+// Next match (default Ctrl+Shift+N, which is also Chrome's private window key), and the Screen help key
+// (default Ctrl+Alt+1, which is also Heading 1 in Word and Google Docs), only while Screen help is on.
 let callKeysOn = false; let callKeys = [];
 function setCallKeys(on, notes = null) {
   for (const acc of callKeys) { try { globalShortcut.unregister(acc); } catch { /* not ours */ } }
   callKeys = []; callKeysOn = on;
   if (!on || !current || !handlers) return;
-  for (const [acc, fn] of [[current.nextMatchAccelerator, handlers.onNextMatch]]) {
+  for (const [acc, fn] of [[current.nextMatchAccelerator, handlers.onNextMatch], [current.screenHelp && current.screenAccelerator, handlers.onScreen]]) {
     if (!fn || !acc) continue;
     try { if (globalShortcut.register(acc, fn)) callKeys.push(acc); else notes?.push(`${acc} is used by another app`); }
     catch { notes?.push(`${acc} is not a valid key`); }

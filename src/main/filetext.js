@@ -85,10 +85,13 @@ async function pdfText(bytes) {
 // PDF text with a blank line between paragraphs, for reading a document's layout (Interview questions, Bring in a file).
 // A paragraph break is a bigger gap between two lines than the usual line spacing. A page break is not one,
 // because a paragraph can go on to the next page.
-async function pdfParagraphText(bytes) {
+// With { pictures: true } it also gives back the pictures (diagrams, schematics, screenshots) as PNG files, and puts
+// "@@picture-N@@" on its own line where each one sat, so it stays with the question around it. Icons and logos
+// (smaller than about two thirds of an inch) are left out.
+async function pdfParagraphText(bytes, { pictures = false } = {}) {
   const { getDocumentProxy } = await import('unpdf');
   const doc = await getDocumentProxy(new Uint8Array(bytes));
-  const pages = [];
+  const pages = []; const pics = []; const seenPics = new Set();
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const tc = await (await doc.getPage(p)).getTextContent();
@@ -120,6 +123,17 @@ async function pdfParagraphText(bytes) {
         }
         if (text.trim()) lines.push({ text, y: r.y });
       }
+      if (pictures && pics.length < MAX_PICTURES) {
+        // Pictures are extra: a page whose pictures can't be read still gives its text.
+        let found = []; try { found = await pagePictures(doc, p, MAX_PICTURES - pics.length, seenPics); } catch (e) { console.warn('Pictures skipped on page', p, e && e.message); }
+        for (const pic of found) {
+          const n = pics.length; pics.push(pic); pic.page = p;
+          // Before the first line that sits lower on the page than the top of the picture.
+          let at = lines.findIndex((l) => typeof l.y === 'number' && l.y < pic.top - 2);
+          if (at < 0) at = lines.length;
+          lines.splice(at, 0, { text: `@@picture-${n}@@`, y: null, pic: true });
+        }
+      }
       pages.push(lines);
     }
   } finally { try { await doc.destroy(); } catch { /* ignore */ } }
@@ -127,7 +141,7 @@ async function pdfParagraphText(bytes) {
   for (const lines of pages) {
     for (let i = 1; i < lines.length; i++) {
       const a = lines[i - 1].y; const b = lines[i].y;
-      if (typeof a !== 'number' || typeof b !== 'number') continue;
+      if (typeof a !== 'number' || typeof b !== 'number') continue; // a picture has no line gap
       const g = Math.round((a - b) * 2) / 2; if (g > 0) count.set(g, (count.get(g) || 0) + 1);
     }
   }
@@ -138,6 +152,7 @@ async function pdfParagraphText(bytes) {
   const out = []; let last = null;
   for (const lines of pages) {
     lines.forEach((l, i) => {
+      if (l.pic) { out.push('', l.text, ''); return; }
       const prev = lines[i - 1];
       const gap = prev && typeof prev.y === 'number' && typeof l.y === 'number' ? prev.y - l.y : 0;
       const pageEnd = i === 0 && last && full && last.trim().length < full * 0.8 && /[.!?"”')\]]$/.test(last.trim());
@@ -146,7 +161,97 @@ async function pdfParagraphText(bytes) {
       out.push(l.text.trimEnd());
     });
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const text = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return pictures ? { text, pictures: pics } : text;
+}
+
+const MAX_PICTURES = 40;
+// Two pictures that look the same: size plus a sample of their bytes.
+function sameLook(img) {
+  const d = img.data; const n = d.length; const step = Math.max(1, Math.floor(n / 256)); let h = 2166136261;
+  for (let i = 0; i < n; i += step) h = Math.imul(h ^ d[i], 16777619);
+  return `${img.width}x${img.height}:${img.kind}:${n}:${h >>> 0}`;
+}
+// The pictures drawn on one page, top first, as PNG. Reads the page's drawing steps to find where each sits.
+async function pagePictures(doc, p, max, seenAll = new Set()) {
+  const { getResolvedPDFJS } = await import('unpdf');
+  const { OPS } = await getResolvedPDFJS();
+  const page = await doc.getPage(p);
+  const ol = await page.getOperatorList();
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = []; const found = []; const seen = new Set();
+  for (let i = 0; i < ol.fnArray.length && found.length < max; i++) {
+    const fn = ol.fnArray[i]; const args = ol.argsArray[i] || [];
+    if (fn === OPS.save) stack.push(ctm);
+    else if (fn === OPS.restore) ctm = stack.pop() || ctm;
+    else if (fn === OPS.transform) ctm = mul(ctm, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (Array.isArray(args[0]) && args[0].length === 6) ctm = mul(ctm, args[0]); } // a picture inside a form
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) {
+      // Its size on the page, in points (72 to an inch). Small ones are icons, bullets and logos.
+      const w = Math.hypot(ctm[0], ctm[1]); const h = Math.hypot(ctm[2], ctm[3]);
+      if (w < 48 || h < 48) continue;
+      const name = args[0];
+      if (typeof name === 'string' && seen.has(name)) continue; // the same logo on every page
+      const img = typeof name === 'string' ? await pdfObject(page, name) : name;
+      if (!img || !img.data || !img.width || !img.height || img.width < 64 || img.height < 64) continue;
+      if (typeof name === 'string') seen.add(name);
+      if (![1, 2, 3].includes(img.kind)) continue;
+      const print = sameLook(img); if (seenAll.has(print)) continue; // a logo or letterhead repeated on every page
+      seenAll.add(print);
+      const step = Math.max(1, Math.ceil(Math.max(img.width, img.height) / MAX_SIDE));
+      const top = Math.max(ctm[5], ctm[5] + ctm[3], ctm[5] + ctm[1]);
+      // The PNG is made only when a question uses the picture (it takes a moment for a big one).
+      let png;
+      found.push({ width: Math.floor(img.width / step), height: Math.floor(img.height / step), top, get png() { if (png === undefined) png = (imagePng(img) || {}).png || null; return png; } });
+    }
+  }
+  return found.sort((a, b) => b.top - a.top);
+}
+function pdfObject(page, name) {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), 1000);
+    try { (name.startsWith('g_') ? page.commonObjs : page.objs).get(name, (d) => { clearTimeout(t); resolve(d); }); }
+    catch { clearTimeout(t); resolve(null); }
+  });
+}
+
+// pdf.js image data (1 bit grey, RGB or RGBA) as a PNG, at most 1600 pixels on its long side.
+const MAX_SIDE = 1600;
+function imagePng(img) {
+  const { width: W, height: H, kind, data } = img;
+  const step = Math.max(1, Math.ceil(Math.max(W, H) / MAX_SIDE));
+  const w = Math.floor(W / step); const h = Math.floor(H / step);
+  if (!w || !h) return null;
+  const at = (x, y) => {
+    if (kind === 3) { const o = (y * W + x) * 4; return [data[o], data[o + 1], data[o + 2], data[o + 3]]; }
+    if (kind === 2) { const o = (y * W + x) * 3; return [data[o], data[o + 1], data[o + 2], 255]; }
+    if (kind === 1) { const row = Math.ceil(W / 8); const bit = (data[y * row + (x >> 3)] >> (7 - (x & 7))) & 1; const v = bit ? 255 : 0; return [v, v, v, 255]; }
+    return null;
+  };
+  if (!at(0, 0)) return null;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const o = y * (w * 4 + 1); raw[o] = 0;
+    for (let x = 0; x < w; x++) { const c = at(x * step, y * step); raw[o + 1 + x * 4] = c[0]; raw[o + 2 + x * 4] = c[1]; raw[o + 3 + x * 4] = c[2]; raw[o + 4 + x * 4] = c[3]; }
+  }
+  return { png: pngFile(w, h, raw), width: w, height: h };
+}
+let CRC = null;
+function crc32(buf) {
+  if (!CRC) { CRC = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c; } }
+  let c = -1; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+}
+function pngFile(w, h, raw) {
+  const zlib = require('zlib');
+  const chunk = (type, body) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(body.length);
+    const tb = Buffer.concat([Buffer.from(type, 'ascii'), body]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(tb));
+    return Buffer.concat([len, tb, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6; // 8 bits, RGBA
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 // Any supported file -> text. Returns null for types it can't read.
@@ -158,4 +263,4 @@ async function fileText(name, buf) {
   return null;
 }
 
-module.exports = { parseSexpr, kicadText, pdfText, pdfParagraphText, fileText, TEXT_EXT, KICAD_EXT };
+module.exports = { parseSexpr, kicadText, pdfText, pdfParagraphText, pngFile, fileText, TEXT_EXT, KICAD_EXT };

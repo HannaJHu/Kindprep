@@ -22,6 +22,7 @@ const FOLLOW_MARK = /^(?:likely|possible|probable|expected|common|potential|thei
 const FOLLOW_PREFIX = /^(?:follow[\s-]?up(?:\s+question)?|fu)\s*\d*\s*[:.)-]\s*(.+)$/i;
 const SECTION = /^(?:part|section|round|chapter|module)\s+(?:\d{1,3}|[ivx]{1,6}|[a-h])\b\s*[.:)\-–—]?\s*(.*)$/i;
 const APPENDIX = /^appendix\b\s*[.:\-–—]?\s*(.*)$/i;
+const PICTURE = /^@@picture-(\d{1,4})@@$/; // where a picture sat in a PDF (filetext.js puts it there)
 const NUMBERED = /^(?:q(?:uestion)?\s*)?(\d{1,3})\s*[.):]\s+(.+)$/i;
 const Q_PREFIX = /^(?:q|question)\s*[:.\-–]\s*(.+)$/i;
 const A_PREFIX = /^(?:a|answer|my answer|sample answer)\s*[:.\-–]\s*(.*)$/i;
@@ -150,6 +151,7 @@ function parseQA(text) {
   let answerOpen = false; // a "Q:" question waits for its "A:" or its first answer line
 
   let inNotes = false; // lines under a notes heading go to the question's notes, not to an answer
+  let pics = []; // pictures from a PDF that come before their question: they go to the next question
   const closeFollow = () => { if (fu && cur) { cur.followUps.push(fu); } fu = null; };
   const closeQuestion = () => { closeFollow(); if (cur) questions.push(cur); cur = null; inFollow = false; inNotes = false; answerOpen = false; };
   const closeAsk = () => { if (ask) { const t = clean(ask.replace(/^\d{1,3}\s*[.)]\s*/, '').replace(BULLET, '')); if (t.length >= 8) askThem.push(t); } ask = null; };
@@ -162,12 +164,24 @@ function parseQA(text) {
   const startQuestion = (num, title, ref = '') => {
     closeQuestion();
     const tag = title.match(TAG);
-    cur = { num, text: clean(title.replace(TAG, '')), ref: clean(ref || (tag ? tag[1] : '')).replace(/\s+/g, ''), section, for: sectionFor(section), lines: [], notes: [], followUps: [] };
+    cur = { num, text: clean(title.replace(TAG, '')), ref: clean(ref || (tag ? tag[1] : '')).replace(/\s+/g, ''), section, for: sectionFor(section), lines: [], notes: [], followUps: [], pictures: pics };
+    pics = [];
     if (num) lastNum = num; sectionFresh = false;
   };
 
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]; const t = l.text;
+
+    // A picture from a PDF (see filetext.js): it stays with the question it sits under, or the next one.
+    const pic = t.match(PICTURE);
+    if (pic) {
+      const n = Number(pic[1]);
+      if (mode !== 'q') continue;
+      const next = lines[i + 1] && lines[i + 1].text;
+      const beforeNext = !cur || (next && (NUMBERED.test(next) || Q_PREFIX.test(next)) && (cur.lines.length || fu));
+      if (beforeNext) pics.push(n); else (fu || cur).pictures = [...((fu || cur).pictures || []), n];
+      continue;
+    }
 
     // A section heading: "Part 3. Technical questions for Shay", "Appendix ...", or a # / ## Markdown heading.
     const sec = t.match(SECTION) || t.match(APPENDIX);
@@ -261,9 +275,9 @@ function parseQA(text) {
 
   const out = questions.map((q) => {
     const answer = paragraphs(q.lines, W, gaps).join('\n\n');
-    const followUps = q.followUps.map((x) => ({ text: x.text, who: x.who, answer: paragraphs(x.lines, W, gaps).join('\n\n') }));
+    const followUps = q.followUps.map((x) => ({ text: x.text, who: x.who, answer: paragraphs(x.lines, W, gaps).join('\n\n'), ...(x.pictures && x.pictures.length ? { pictures: x.pictures } : {}) }));
     const notes = paragraphs(q.notes, W, gaps).join('\n\n');
-    return { num: q.num, text: q.text, ref: q.ref, section: q.section, for: q.for, answer, followUps, ...(notes ? { notes } : {}) };
+    return { num: q.num, text: q.text, ref: q.ref, section: q.section, for: q.for, answer, followUps, ...(notes ? { notes } : {}), ...(q.pictures.length ? { pictures: q.pictures } : {}) };
   }).filter((q) => q.text.length >= 6);
   return { questions: out, askThem, skipped };
 }
@@ -306,4 +320,4 @@ function importSummary(parsed) {
   return { questions: q, answers: a, followUps: f, ask: parsed.askThem.length };
 }
 
-module.exports = { parseQA, pasteLooksLikeQA, importSummary, cuesFrom, readLines, wrapWidth, paragraphs, sectionFor };
+module.exports = { PICTURE, parseQA, pasteLooksLikeQA, importSummary, cuesFrom, readLines, wrapWidth, paragraphs, sectionFor };

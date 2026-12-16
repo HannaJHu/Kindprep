@@ -1433,3 +1433,89 @@ aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: #1F6E6A; }
 :root[data-theme="dark"] aside nav button .ico { --tile: var(--aqua-soft); --tile-ink: var(--aqua); }
 .fucard { margin-left: 20px; border-left: 3px solid var(--accent-soft); }
 .qnotes summary { cursor: pointer; color: var(--muted); }
+
+/* Diagram practice and Screen help */
+.capsign { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); font-size: 13px; font-weight: 600; box-shadow: var(--shadow); pointer-events: none; }
+.capsign[hidden] { display: none; }
+.capsign i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: capblink 1.6s ease-in-out infinite; }
+@keyframes capblink { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .capsign i { animation: none; } }
+.screennote { color: var(--warn); margin: -4px 0 10px 28px; }
+.screenrow input { flex: 1 1 240px; min-width: 0; }
+.screenout { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.shotthumb { width: 160px; max-width: 35%; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.screenanswer { flex: 1; font-size: 16px; line-height: 1.5; white-space: pre-wrap; }
+.diagpic { margin: 10px 0; text-align: center; }
+.diagpic img { max-width: 100%; max-height: 260px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.diagq { font-size: 17px; font-weight: 600; margin: 4px 0; }
+.diagmodel { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--accent-soft); white-space: pre-wrap; line-height: 1.5; }
+
+/* Pictures on question cards and Screen help */
+.screenhead { align-items: center; margin-bottom: 4px; }
+.screenhead h2 { margin: 0; }
+.qpics { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.qpic { margin: 0; display: flex; flex-direction: column; gap: 4px; width: 168px; }
+.qpicopen { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; overflow: hidden; }
+.qpicopen img { display: block; width: 100%; height: 110px; object-fit: contain; background: var(--bg); }
+.qpic figcaption { display: flex; gap: 10px; font-size: 12px; }
+.qpic.missing .qpicopen img { height: 40px; }
+.picsave { margin-top: 10px; }
+
+/* Diagram practice: small picture next to the question, so you don't scroll back up */
+.picqrow { display: flex; gap: 12px; align-items: flex-start; }
+.picqrow > div { flex: 1; min-width: 0; }
+.picqthumb { flex: none; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); cursor: zoom-in; }
+.picqthumb img { display: block; width: 200px; height: 150px; object-fit: contain; }
+@media (max-width: 1100px) { .picqthumb img { width: 160px; height: 120px; } }
+/* Pictures under a question on the Practice page */
+.pracpics { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.pracpics img { max-width: 100%; max-height: 220px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+/* Screen help shortcut shown as a key */
+.screenkey kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--card); font: inherit; font-weight: 600; color: var(--text); }
+/* A picture at full size, over the page */
+.piczoom { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; background: rgba(0, 0, 0, .78); cursor: zoom-out; }
+.piczoom[hidden] { display: none; }
+.piczoom img { max-width: 100%; max-height: calc(100% - 32px); object-fit: contain; background: #fff; border-radius: var(--radius-sm); }
+.piczoom p { color: #fff; margin: 0; }
+#picZoom { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pracpics .qpicopen { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.qpicopen { cursor: zoom-in; }
+#picZoom img, .pracpics .qpicopen img { width: auto; height: auto; }
+.shotzoom { flex: none; max-width: 35%; border: 0; background: none; }
+.shotzoom img.shotthumb { width: 160px; max-width: 100%; height: auto; }
+/* Screen help's on/off switch on Live call looks like the switches in Settings. */
+#screenCard input.switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0;
+  border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background-color .15s ease; outline: none; vertical-align: middle; }
+#screenCard input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: transform .15s ease; }
+#screenCard input.switch:checked { background: var(--accent); }
+#screenCard input.switch:checked::before { transform: translateX(16px); }
+#screenCard input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The pictures already saved in an interview, as small buttons on the Diagrams page. */
+#picSaved { display: block; }
+.pracpicrow { display: flex; flex-wrap: wrap; gap: 6px; max-height: 172px; overflow-y: auto; }
+#picSaved .pracpick { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; width: 96px; height: 72px; overflow: hidden; }
+#picSaved .pracpick img { width: 100%; height: 100%; max-height: none; object-fit: contain; border: 0; }
+#picSaved .pracpick:hover, #picSaved .pracpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The big picture: click it to see it twice as big and scroll around it. */
+.piczoomwrap { max-width: 100%; max-height: calc(100% - 32px); display: flex; align-items: center; justify-content: center; }
+.piczoomwrap img { cursor: zoom-in; }
+.piczoom.big .piczoomwrap { overflow: auto; width: 100%; height: calc(100% - 32px); display: block; }
+.piczoom.big .piczoomwrap img { max-width: none; max-height: none; cursor: zoom-out; }
+/* The question you came back to, for a moment. */
+.card.flashcard { outline: 2px solid var(--accent); outline-offset: 2px; transition: outline-color .4s ease; }
+.piczoom:not(.big) .piczoomwrap img { max-width: calc(100vw - 48px); max-height: calc(100vh - 96px); }
+:root[data-theme="dark"] #screenCard input.switch:not(:checked) { background: #4A4138; }
+:root[data-theme="dark"] #screenCard input.switch::before { background: #F6F1EA; }
+@media (prefers-reduced-motion: reduce) { #screenCard input.switch, #screenCard input.switch::before { transition: none; } }
+:root[data-theme="dark"] .diagmodel { border-left-color: var(--accent); }
+
+/* Undo after removing a question or picture: fixed at the bottom, so it shows wherever you are in the list. */
+.undotoast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: min(640px, calc(100vw - 40px)); padding: 10px 14px; background: var(--card); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow); }
+.undotoast[hidden] { display: none; }
+.undotoast .grow { flex: 1; min-width: 0; }
+.picsave #picSaveState { flex-basis: 100%; order: 5; }
+
+/* Diagram practice: with a question open, the top card shrinks to the picture, so the question is near the top. */
+#picCard.picopen .picintro, #picCard.picopen #picBox, #picCard.picopen .piciv, #picCard.picopen #picSaved, #picCard.picopen .pickrow, #picCard.picopen .picfold, #picCard.picopen .picnote, #picCard.picopen .askrow, #picCard.picopen #picTall { display: none; }
+.screenkey .keyline { display: block; }

@@ -215,7 +215,9 @@ class Interviews {
   // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
   importQA(ivId, parsed, { by = 'From your file', source = 'file' } = {}) {
     const iv = this.get(ivId); if (!iv) return null;
-    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0 };
+    const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0, pictures: 0 };
+    // Pictures from the file (already saved, see main.js) stay with their question. The same picture is not added twice.
+    const pin = (q, list) => { for (const p of list || []) if (p && p.file && !(q.pictures || []).some((x) => x.file === p.file)) { (q.pictures || (q.pictures = [])).push({ file: p.file, from: 'file' }); r.pictures++; } };
     const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
     const sample = (full) => ({ cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: by, at: new Date().toISOString() });
     // Keeps the file's answer, or leaves it as a sample when she already kept a different one.
@@ -250,6 +252,7 @@ class Interviews {
         if (item.section && !q.section) q.section = item.section;
         if (item.for && !q.askedBy) q.askedBy = item.for;
         if (item.notes && !q.notes) q.notes = String(item.notes);
+        pin(q, item.pictures);
         give(q, item.answer, 'answers');
         for (const f of item.followUps || []) {
           const ft = String(f.text || '').trim(); if (ft.length < 4) continue;
@@ -263,6 +266,7 @@ class Interviews {
             iv.questions.splice(at + 1, 0, fq);
           }
           if (f.who && !fq.askedBy) fq.askedBy = String(f.who).trim();
+          pin(fq, f.pictures);
           give(fq, f.answer, 'followUps');
         }
       }
@@ -294,7 +298,100 @@ class Interviews {
     this.save();
     return added;
   }
-  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId); return this.save(); }
+  // Pictures on a question: a diagram, a schematic or a screenshot she adds, or one that came in with a PDF.
+  addPicture(ivId, qId, file) {
+    const q = this.get(ivId)?.questions.find((x) => x.id === qId); if (!q || !file) return this.save();
+    if (!(q.pictures || []).some((x) => x.file === file)) (q.pictures || (q.pictures = [])).push({ file, from: 'mine' });
+    return this.save();
+  }
+  removePicture(ivId, qId, file) {
+    const q = this.get(ivId)?.questions.find((x) => x.id === qId);
+    if (q && q.pictures) { q.pictures = q.pictures.filter((x) => x.file !== file); if (!q.pictures.length) delete q.pictures; }
+    return this.save();
+  }
+  // Practice questions the AI made from a picture: each comes with the picture and a sample answer to check.
+  // Under parentId when they came from a question's picture, otherwise as new questions.
+  // afterId: put them (as their own questions) right after that question and its follow-ups, so they sit next to
+  // the question the picture came from instead of at the end of a long list.
+  addPictureQuestions(ivId, parentId, file, list, afterId = '') {
+    const iv = this.get(ivId); if (!iv) return 0;
+    const parent = parentId ? iv.questions.find((x) => x.id === parentId) : null;
+    const have = new Set(iv.questions.map((q) => `${q.parentId || ''}\n${q.text.toLowerCase().trim()}`));
+    let n = 0; let at = parent ? iv.questions.indexOf(parent) : -1;
+    if (parent) while (at + 1 < iv.questions.length && iv.questions[at + 1].parentId === parent.id) at++;
+    let after = !parent && afterId ? iv.questions.findIndex((x) => x.id === afterId) : -1;
+    if (after >= 0) {
+      const fam = this.family(ivId, afterId); while (after + 1 < iv.questions.length && fam.has(iv.questions[after + 1].id)) after++;
+      // A second Save goes after the first one's questions about the same picture (and their follow-ups), so the order stays.
+      const same = (q) => q && !q.parentId && q.source === 'picture' && (q.pictures || []).some((p) => p.file === file);
+      while (same(iv.questions[after + 1])) { const f2 = this.family(ivId, iv.questions[after + 1].id); after++; while (after + 1 < iv.questions.length && f2.has(iv.questions[after + 1].id)) after++; }
+    }
+    for (const item of list || []) {
+      const text = String(item.q || '').trim(); const full = String(item.answer || '').trim();
+      if (text.length < 6 || have.has(`${parent ? parent.id : ''}\n${text.toLowerCase()}`)) continue;
+      const q = { id: id('q'), text, type: questionType(text), source: 'picture', answer: null, attempts: [], pictures: file ? [{ file, from: 'ai' }] : undefined,
+        ...(item.where ? { notes: `Where to look: ${item.where}` } : {}),
+        ...(full ? { draft: { cues: cuesFrom(full), number: '', storyId: '', full, sources: [], unchecked: [], model: 'From the picture', at: new Date().toISOString() } } : {}) };
+      if (!q.pictures) delete q.pictures;
+      if (parent) { q.parentId = parent.id; iv.questions.splice(++at, 0, q); } else if (after >= 0) iv.questions.splice(++after, 0, q); else iv.questions.push(q);
+      have.add(`${parent ? parent.id : ''}\n${text.toLowerCase()}`); n++;
+    }
+    this.save(); return n;
+  }
+  // A question goes with its follow-ups (and theirs), so none are left behind with no question to practice them under.
+  family(ivId, qId) {
+    const iv = this.get(ivId); const out = new Set([qId]); if (!iv) return out;
+    for (let grew = true; grew;) { grew = false; for (const q of iv.questions) if (q.parentId && out.has(q.parentId) && !out.has(q.id)) { out.add(q.id); grew = true; } }
+    return out;
+  }
+  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) { const gone = this.family(ivId, qId); iv.questions = iv.questions.filter((q) => !gone.has(q.id)); } return this.save(); }
+  // Undo: puts questions back as they were. A question still in the list is replaced by its old copy (Undo for
+  // Remove picture); a missing one goes back right after the question it followed (after), or at its old place.
+  restoreQuestions(ivId, items) {
+    const iv = this.get(ivId); if (!iv || !Array.isArray(items)) return this.save();
+    for (const { q, at, after } of items) {
+      if (!q || !q.id) continue;
+      const i = iv.questions.findIndex((x) => x.id === q.id);
+      // Still there (Undo for Remove picture): only its pictures go back, so an answer kept since stays.
+      if (i >= 0) { // only the missing pictures go back, so one added since stays too
+        const cur = iv.questions[i]; const have = new Set((cur.pictures || []).map((p) => p.file));
+        const back = (q.pictures || []).filter((p) => !have.has(p.file)); if (back.length) cur.pictures = [...(cur.pictures || []), ...back];
+        continue;
+      }
+      const j = after ? iv.questions.findIndex((x) => x.id === after) : -1;
+      const pos = after === null ? 0 : j >= 0 ? j + 1 : Math.min(Math.max(0, Number(at) || 0), iv.questions.length);
+      iv.questions.splice(pos, 0, q);
+    }
+    return this.save();
+  }
+  // Each question with where it was, so Undo can put it back: { q, at, after }.
+  snapshot(ivId, ids) {
+    const iv = this.get(ivId); if (!iv) return [];
+    return iv.questions.map((q, at) => ({ q: JSON.parse(JSON.stringify(q)), at, after: at ? iv.questions[at - 1].id : null })).filter((x) => ids.has(x.q.id));
+  }
+  // The questions Diagram practice made from one picture, and their follow-ups, all at once. Ones she kept an
+  // answer for or practiced stay (with the questions above them). Returns what went, so it can be undone.
+  removePictureQuestions(ivId, file) {
+    const iv = this.get(ivId); if (!iv || !file) return [];
+    const gone = this.pictureQuestionIds(ivId, file);
+    const items = this.snapshot(ivId, gone);
+    iv.questions = iv.questions.filter((q) => !gone.has(q.id));
+    this.save(); return items;
+  }
+  // The same rule is in the question list (interview.js picGone), for the button's count.
+  pictureQuestionIds(ivId, file) {
+    const iv = this.get(ivId); if (!iv || !file) return new Set();
+    const kept = (q) => q.answer?.approved || (q.attempts || []).length;
+    const gone = new Set();
+    for (const q of iv.questions) if (q.source === 'picture' && (q.pictures || []).some((p) => p.file === file)) for (const id of this.family(ivId, q.id)) gone.add(id);
+    const byId = new Map(iv.questions.map((q) => [q.id, q]));
+    // A kept or practiced question stays with the questions above it and its own follow-ups.
+    for (const q of iv.questions) if (gone.has(q.id) && kept(q)) {
+      for (let x = q; x; x = x.parentId ? byId.get(x.parentId) : null) gone.delete(x.id);
+      for (const id of this.family(ivId, q.id)) gone.delete(id);
+    }
+    return gone;
+  }
 
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.
   saveDraft(ivId, qId, draft) {

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body data-group="home">
+<div id="captureSign" class="capsign" role="status" aria-live="polite" hidden><i aria-hidden="true"></i><span id="captureSignText">Screen capture is on</span></div>
 <div id="backdrop" data-photo="background" aria-hidden="true"></div>
 <aside>
   <div class="brand"><svg id="brandHome" class="mark" viewBox="0 0 64 64" role="img" aria-label="Kindprep" title="Home"><rect class="kbar" x="10" y="9" width="11" height="46" rx="3.2"/><path class="kcue" d="M 43.5 9 L 52 9 Q 54.5 9 53.05 11.03 L 40.95 27.97 Q 39.5 30 37 30 L 28.5 30 Q 26 30 27.45 27.97 L 39.55 11.03 Q 41 9 43.5 9 Z"/><path class="kbar" d="M 28.5 34 L 37 34 Q 39.5 34 40.95 36.03 L 53.05 52.97 Q 54.5 55 52 55 L 43.5 55 Q 41 55 39.55 52.97 L 27.45 36.03 Q 26 34 28.5 34 Z"/></svg><b id="brandName" title="Home">Kindprep</b><button id="navToggle" class="navtoggle" title="Collapse the sidebar (Ctrl+B)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg></button></div>
@@ -17,6 +18,7 @@
     <button data-tab="interviews"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>My interviews</span></button>
     <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice</span></button>
     <button data-tab="questions"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Interview questions</span></button>
+    <button data-tab="diagram"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg><span>Diagram practice</span></button>
     <button data-tab="tech" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
     <button data-tab="roast" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
     <div class="navlabel">Calls</div>
@@ -118,6 +120,7 @@
     <div class="card" id="ivNew">
       <h2>Practice for my interview</h2>
       <p class="muted">Two things to start. Everything else is optional.</p>
+      <p class="muted small">Have a PDF of questions and answers? Create the interview first, then click Bring in a PDF of questions and answers.</p>
       <div class="ivrow">
         <label>Company<input id="ivCompany" placeholder="SpaceX"></label>
         <label>Which interview<select id="ivStage"></select></label>
@@ -168,6 +171,7 @@
           <div id="ivPractice">
           <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label><button id="ivSpeak" class="iconbtn speak" title="Read it to me" aria-label="Read the question to me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
           <div id="ivQ" class="ivq">Add or get questions first, in "Interview questions".</div>
+          <div id="ivQPics" class="pracpics" hidden></div>
           <div id="ivQMeta" class="muted small"></div>
           <div class="row">
             <button id="ivRec" class="primary big">Start answering</button>
@@ -300,6 +304,44 @@
     <div class="card"><h2>Your favorites so far</h2><div id="arenaBoard" class="muted">Pick a winner to start keeping score.</div></div>
   </section>
 
+  <section id="tab-diagram" class="tab">
+    <div class="card" id="picCard">
+      <h2>Diagram practice</h2>
+      <p class="muted picintro">Pick a schematic, a board layout, a product drawing or a screenshot. Kindprep asks what an interviewer might ask while pointing at it. Answer first, then see a model answer built from your prep.</p>
+      <p id="picKeyNote" class="screennote small" hidden>Pictures need a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex (your ChatGPT plan). You can still practice a picture from your file: pick it in the row below, type your answer and compare with your file's answer. <button class="linkbtn small" data-keysgo>Add a key in Settings</button> <button class="linkbtn small" data-codexgo>Set up Codex instead</button></p>
+      <p id="picBack" hidden><button id="picBack2" class="linkbtn small">Back to my questions</button> <span id="picBackNote" class="small" role="status"></span></p>
+      <p id="picOther" hidden><button id="picOtherBtn" class="linkbtn small">Use a different picture</button></p>
+      <label class="piciv">Use answers and notes from<select id="picIv" aria-label="Which interview's answers and notes to use"></select></label>
+      <p id="picFactsNote" class="muted small" hidden>Your fact sheet is empty, so model answers will be general. <button id="picFactsGo" class="linkbtn small">Fill in My facts</button></p>
+      <div class="row pickrow"><button id="picPick" class="primary">Pick a picture file</button><span class="muted small">or drag a picture here, or paste a screenshot with Ctrl+V.</span></div>
+      <div id="picSaved" class="pracpics" hidden></div>
+      <details class="small picfold"><summary>iPhone photo or PDF?</summary><p class="muted small">iPhone photos (HEIC): open the photo in the Windows Photos app, click Save as, and pick JPG. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>, and their pictures come in with their questions.</p></details>
+      <div id="picReplace" class="screennote small" role="alertdialog" aria-labelledby="picReplaceText" hidden><p id="picReplaceText"></p><div class="row"><button id="picReplaceSave" class="ghost small">Save them, then use the new picture</button><button id="picReplaceYes" class="ghost small">Use the new picture</button><button id="picReplaceNo" class="ghost small">Keep these questions</button></div><p id="picReplaceErr" class="small" role="status"></p></div>
+      <div id="picBox" class="diagpic" hidden><button id="picZoom" class="qpicopen" title="Show the full picture" aria-label="Show the full picture"><img id="picImg" alt="The picture you picked"></button></div>
+      <p id="picTall" class="muted small" hidden>This picture is very tall, like a phone screenshot. For better questions, crop it to just the diagram (Windows key + Shift + S) and paste that.</p>
+      <label class="picnote">What is it? (optional)<input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
+      <div class="row askrow"><button id="picAsk" class="primary" disabled>Ask me about it</button><button id="picStop" class="ghost" hidden>Stop</button><span id="picState" class="muted small" role="status" aria-live="polite"></span></div>
+    </div>
+    <div class="card" id="picQCard" hidden>
+      <div class="picqrow">
+        <button id="picQThumbBtn" class="qpicopen picqthumb" title="Show the full picture" aria-label="Show the full picture"><img id="picQThumb" alt=""></button>
+        <div class="grow">
+          <p id="picCount" class="muted small"></p>
+          <p id="picQ" class="diagq"></p>
+          <p id="picWhere" class="muted small"></p>
+        </div>
+      </div>
+      <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
+      <p id="picMineNote" class="muted small">Your typed answers stay while you move between questions here. Save keeps the questions and model answers, not what you typed.</p>
+      <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picPrev" class="ghost" hidden>Previous</button><button id="picNext" class="ghost">Next question</button></div>
+      <div class="row"><button id="picMore" class="ghost" hidden>More questions about this picture</button><button id="picStop2" class="ghost" hidden>Stop</button></div>
+      <p id="picCardState" class="muted small"></p>
+      <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
+      <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
+      <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picAddIv" class="linkbtn small" hidden>Add an interview</button><button id="picShowSaved" class="linkbtn small" hidden>Show them in my questions</button><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
+    </div>
+  </section>
+
   <section id="tab-live" class="tab">
     <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p><p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p></div></div>
     <div class="card bankcard">
@@ -308,6 +350,31 @@
       <div class="row bankrow"><label class="inline">Interview<select id="liveIv" aria-label="Which interview this call is for"></select></label><span id="liveIvState" class="muted small"></span></div>
       <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
       <p id="packNote" class="muted small"></p>
+    </div>
+    <div class="card screencard" id="screenCard">
+      <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" class="switch" role="switch"> <span id="screenHelpOnText">Use Screen help</span></label></div>
+      <p class="muted small">They show something on screen and ask about it? Type their question if you like, then click <b id="screenIntroBtn">Capture and answer question</b>. Kindprep takes one screenshot and answers from your own prep. It doesn't listen. For spoken questions, tap Right Ctrl or click Answer now.</p>
+      <details class="small"><summary>What gets sent, and which screen</summary>
+        <p class="muted small">The screenshot, their question and your prep go to your AI. Kindprep doesn't save the screenshot.</p>
+        <p class="muted small">Your prep means your fact sheet, resume, kept answers and notes for the interview picked above.</p>
+        <p class="muted small">With one screen, the button hides Kindprep for a split second, so the screenshot shows your call, not Kindprep. With two screens, the button always takes the screen Kindprep isn't on.</p>
+        <p class="muted small">With two screens, the key takes the other screen if your mouse is on Kindprep.</p>
+        <p class="muted small">A small red sign shows in the top-right corner for a few seconds. If you share that screen, people on the call can see it.</p>
+      </details>
+      <div id="screenReminder" class="screennote" hidden><p class="small">Only use Screen help when AI help is allowed. Ask the interviewer first.</p><div class="row"><button id="screenReminderOk" class="ghost small">Got it, I'll ask first</button><button id="screenReminderOff" class="ghost small">Turn Screen help off</button></div></div>
+      <p id="screenRule" class="muted small" hidden>Use it only if they said AI help is okay.</p>
+      <p id="screenFactsNote" class="muted small" hidden>Your fact sheet is empty and no interview is picked, so answers will be general. <button id="screenFactsGo" class="linkbtn small">Fill in My facts</button></p>
+      <p id="screenKeyMissing" class="screennote small" hidden><span id="screenKeyText">Screen help needs a Claude, Gemini or ChatGPT (OpenAI) API key.</span> <button class="linkbtn small" data-keysgo>Add a key in Settings</button></p>
+      <div id="screenTools">
+        <div class="row screenrow"><input id="screenQ" placeholder="Their question about this screen (optional)" aria-label="Their question, optional" maxlength="600"><button id="screenGo" class="primary">Capture and answer question</button><button id="screenNow" class="ghost" hidden>Answer from this screenshot</button><button id="screenStop" class="ghost" hidden>Stop</button></div>
+        <p class="small screenkey" id="screenKeyNote"></p>
+        <p class="muted small"><span id="screenWhen"></span> <button id="screenAutoStop" class="linkbtn small" hidden>Stop capturing by itself</button></p>
+        <p id="screenState" class="muted small" role="status" aria-live="polite"></p>
+        <div id="screenOut" class="screenout" hidden><button id="screenShotZoom" class="qpicopen shotzoom" title="Show the full screenshot" aria-label="Show the full screenshot"><img id="screenShot" class="shotthumb" alt=""></button><div id="screenAnswer" class="screenanswer"></div></div>
+        <p id="screenShotNo" class="muted small" hidden></p>
+      </div>
+      <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
+      <p class="small"><button id="screenMore" class="linkbtn small">More screen help settings</button></p>
     </div>
     <div class="card preflight" id="pfCard">
       <div class="pfhead"><div class="grow"><h2>Check my setup</h2><p class="muted small">About 3 seconds. Say a few words when it asks. Nothing is saved, and your mic turns off after.</p></div>
@@ -463,7 +530,7 @@
         <button data-sec="keys" role="tab"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2m-5 5 3 3m-6-0 2 2"/></svg>Keys</button>
         <button data-sec="ai" role="tab"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI answers</button>
         <button data-sec="calls" role="tab"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Calls and audio</button>
-        <button data-sec="trigger" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Answer trigger</button>
+        <button data-sec="trigger" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Answer keys and Screen help</button>
         <button data-sec="captions" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h4M14 15h3M7 11h10"/></svg>Captions</button>
         <button data-sec="money" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/></svg>Spending</button>
         <button data-sec="addons" role="tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Add-ons</button>
@@ -497,6 +564,7 @@
       <section class="setsec" data-sec="keys" aria-label="Keys">
         <h2 class="sethead">Keys</h2>
         <p class="setlead">You only need Claude and Deepgram. Keys are locked on this laptop and never shown again.</p>
+        <p class="muted small">Diagram practice and Screen help need Claude, Gemini or ChatGPT (OpenAI). Codex works for Diagram practice only. Gemini and ChatGPT are under More AIs.</p>
         <div class="setgroup">
           <label class="setrow">
             <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span></span>
@@ -616,8 +684,8 @@
         </div>
       </section>
 
-      <section class="setsec" data-sec="trigger" aria-label="Answer trigger">
-        <h2 class="sethead">Answer trigger</h2>
+      <section class="setsec" data-sec="trigger" aria-label="Answer keys and Screen help">
+        <h2 class="sethead">Answer keys and Screen help</h2>
         <p class="setlead">How you ask for an answer during a call.</p>
         <div class="setgroup">
           <label class="setrow">
@@ -641,9 +709,28 @@
             <label class="setrow"><span class="setinfo"><b>Extra key</b><span>Optional. Click the box, then press a key.</span></span><span class="setctl wide"><input id="triggerAccelerator" placeholder="Click, then press a key"></span></label>
             <label class="setrow"><span class="setinfo"><b>Expand my answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
             <label class="setrow"><span class="setinfo"><b>Next match key</b><span>During a call, shows the next saved answer for the same question.</span></span><span class="setctl wide"><input id="nextMatchAccelerator" placeholder="Click, then press keys"></span></label>
-            <label class="setrow"><span class="setinfo"><b>Hide overlay key</b><span>Hides the captions fast.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Stop and hide key</b><span>Stops a Screen help answer and Capture by itself, and hides the captions. Press it again to show the captions.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
           </details>
           <div id="trigNotes" class="muted small setnote"></div>
+        </div>
+        <h3 class="setgtitle">Screen help</h3>
+        <div class="setgroup" id="screenSettings">
+          <label class="setrow">
+            <span class="setinfo"><b>Screen help</b><span>A button on Live call that takes one screenshot and answers from your prep. Use it only where AI help is allowed. To stop it fast, press the Stop and hide key (set under Answer keys).</span></span>
+            <input type="checkbox" id="screenHelp" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>What the button does</b><span>Capture only takes the screenshot and waits. Then click Answer from this screenshot, or press the Screen help key again.</span></span>
+            <span class="setctl wide"><select id="screenMode"><option value="answer">Capture and answer question</option><option value="hold">Capture only, answer when I click</option></select></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Screen help key</b><span>Works during a Live call, from any app like Zoom or Teams. The answer shows in the captions. It doesn't take the key from other apps outside a call.</span></span>
+            <span class="setctl wide"><input id="screenAccelerator" placeholder="Click, then press keys"></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>Off unless you turn it on. Only during a call. Looks every 10 seconds and answers when the screen changes. A red sign shows in the top-right corner, over every app, the whole time. The Stop and hide key turns it off and hides the captions. Press it again to show the captions.</span><span id="screenAutoNote" hidden>Turn on Screen help first.</span></span>
+            <input type="checkbox" id="screenAuto" class="switch" role="switch">
+          </label>
         </div>
       </section>
 
@@ -858,5 +945,6 @@
 <script src="links.js"></script>
 <script src="guide.js"></script>
 <script src="interview.js"></script>
+<script src="vision.js"></script>
 </body>
 </html>

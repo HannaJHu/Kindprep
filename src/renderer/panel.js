@@ -158,6 +158,7 @@ const PAGES = {
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
   tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
+  diagram: { title: 'Diagram practice', group: 'practice', tab: 'Diagram practice' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
@@ -178,14 +179,15 @@ function showTab(name) {
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
   if ((sec === 'home' || sec === 'live') && S && S.addonBrief) renderBrief();
-  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
+  const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.group || name); // its own sidebar button if it has one
+  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   // My facts and My voice each hold a few pages, shown as small tabs at the top.
-  const ORDER = ['practice', 'tech', 'roast', 'facts', 'background', 'library', 'voice', 'learned'];
+  const ORDER = ['practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
   const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
   $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
   $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
@@ -216,8 +218,8 @@ function warn(msg, go = '') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
-const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle'];
+const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'prepFollowUps', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex', 'screenHelp', 'screenAuto'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine', 'buttonStyle', 'screenMode'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
@@ -234,7 +236,7 @@ function fill(s) {
   $('skipSilenceRow').hidden = s.sttEngine !== 'deepgram';
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
-  $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || '';
+  $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || ''; $('screenAccelerator').value = s.screenAccelerator || '';
   const nk = s.nextMatchAccelerator ? ` (${s.nextMatchAccelerator})` : ''; $('nextMatchBtn').title = `Show the next saved answer for this question${nk}`;
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
@@ -258,6 +260,7 @@ function fill(s) {
   renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
   if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
+  if (window.Vision) window.Vision.settings(s); // Screen help and Diagrams follow the settings
 }
 
 // ---------- what I learned (style notes from practice) ----------
@@ -285,7 +288,8 @@ $('resumeText').addEventListener('change', () => save({ resumeText: $('resumeTex
 document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener('change', () => save({ techTopics: [...document.querySelectorAll('#techTopics input:checked')].map((x) => x.value) })));
 const save = (patch) => api.saveSettings(patch).then(fill);
 
-CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
+// Turning Screen help off also turns off Capture by itself, so it never comes back on by surprise.
+CHECKS.forEach((k) => $(k).addEventListener('change', () => save(k === 'screenHelp' ? ($(k).checked ? { screenHelp: true, screenHelpSeen: false } : { screenHelp: false, screenAuto: false }) : { [k]: $(k).checked })));
 SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value, ...(/Model$/.test(k) ? { aiPlan: '' } : {}) }).then(() => { if (k === 'sttEngine') { refreshKeys(); modelState(); } if (/Model$/.test(k)) showPlans(); })));
 // ---------- money-saving switch ----------
 const PLAN_TEXT = { cheapest: 'Free AIs first (Groq, then Gemini).', balanced: 'Claude Haiku: fast, careful, very cheap.', best: 'Claude Sonnet: the most natural answers.' };
@@ -401,13 +405,14 @@ document.querySelectorAll('#tab-settings [data-logo="codex"] svg').forEach((svg,
 
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
-for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator']) {
+for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator', 'screenAccelerator']) {
   $(id).addEventListener('keydown', (e) => {
     e.preventDefault();
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
     if (e.key === 'Backspace' || e.key === 'Delete') { $(id).value = ''; save({ [id]: '' }); return; }
     const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
-    const key = NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    // With Shift, the number keys give ! @ # and so on: use the number itself.
+    const key = /^Digit\d$/.test(e.code || '') ? e.code.slice(5) : NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
     const acc = [...mods, key].join('+');
     $(id).value = acc; save({ [id]: acc });
   });
@@ -1212,12 +1217,25 @@ async function runPreflight() {
     perf.system = 'ok'; perf.sysLevel = Math.round(peak * 1000) / 1000;
     shown.system = { id: 'system', state: 'ok', title: 'Their audio', text: peak >= 0.003 ? 'Works. Sound is playing and the app hears it.' : 'Ready. Nothing is playing now, so there is no level to show.' }; paint();
   })();
+  // Screen help, when it's on: can the AI see a screenshot, and which key works during the call.
+  let scr = Promise.resolve();
+  if (S && S.screenHelp) {
+    shown.screen = waiting('screen', 'Screen help');
+    scr = Promise.all([api.vision.canSee(), api.vision.keyFree ? api.vision.keyFree().catch(() => null) : null]).then(([c, kf]) => {
+      // Another app (Teams, a game bar) may already use the key; then only the button works.
+      const key = (!S.screenAccelerator ? '' : kf && kf.free === false ? ` Another app already uses ${S.screenAccelerator}, so use the button, or pick a new key in Settings, Screen help.` : ` The key ${S.screenAccelerator} works after you click Start call.`)
+        + (kf && kf.panic && kf.panicFree === false ? ` Another app already uses ${kf.panic} (the Stop and hide key). Pick a new Stop key in Settings before the call.` : '');
+      shown.screen = c && c.fast ? { id: 'screen', state: 'ok', title: 'Screen help', text: `Ready. Your AI can read screenshots.${key}` }
+        : { id: 'screen', state: 'warn', title: 'Screen help', text: c && c.any ? 'Codex is too slow for Screen help.' : 'No AI key can read screenshots.', fix: 'Add a Claude, Gemini or ChatGPT (OpenAI) API key in Settings, Keys.' };
+      paint();
+    }, () => { shown.screen = { id: 'screen', state: 'warn', title: 'Screen help', text: 'Could not check this.' }; paint(); });
+  }
   const main = api.preflight().then((r) => {
     if (r && r.ok) for (const x of r.items) shown[x.id] = x;
     else for (const id of ['speech', 'ai', 'key', 'captions']) shown[id] = { ...shown[id], state: 'warn', text: (r && r.error) || 'Could not check this.' };
     paint();
   }, () => {});
-  try { await Promise.all([mic, system, main]); } finally {
+  try { await Promise.all([mic, system, main, scr]); } finally {
     for (const st of opened) st.getTracks().forEach((t) => t.stop()); // never leave the mic or the screen capture on
     pfRunning = false; $('pfRun').disabled = false; $('pfRun').textContent = 'Check again';
   }
