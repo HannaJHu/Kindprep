@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rm', {
   expand: () => ipcRenderer.send('expand'),
   nextMatch: () => ipcRenderer.send('nextMatch'), // 0.8.9: the next saved answer for the same question
   shorter: () => ipcRenderer.send('shorter'),
+  regen: () => ipcRenderer.send('regen'), // 1.0.8: New answer, a completely different answer to the same question
   recap: () => ipcRenderer.send('recap'),
   openLink: (url) => ipcRenderer.send('link:open', url),
   dismiss: () => ipcRenderer.send('overlay:dismiss'),

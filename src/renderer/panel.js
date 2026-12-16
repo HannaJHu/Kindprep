@@ -579,6 +579,7 @@ async function beginCall() {
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
 $('nextMatchBtn').addEventListener('click', () => api.nextMatch());
+$('regenBtn').addEventListener('click', () => api.regen());
 $('recapBtn').addEventListener('click', () => { closeCallMore(); api.recap(); });
 $('shorterBtn').addEventListener('click', () => { closeCallMore(); api.shorter(); });
 // More: What they asked and Shorter sit in a small menu on smaller windows (on wide windows they show in the bar).
@@ -632,7 +633,7 @@ function setLive(on) {
   document.body.classList.toggle('incall', on); // during a call, Answer now and End call stay on every page
   $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on; if (!on) closeCallMore();
   $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
-  if (!on) $('nextMatchBtn').hidden = true;
+  if (!on) { $('nextMatchBtn').hidden = true; $('regenBtn').hidden = true; }
   window.IV?.reload(); // the call's interview shows during the call and is cleared after it
 }
 
@@ -647,6 +648,8 @@ api.onTranscript((t) => {
     const el = document.createElement('div'); el.className = `line ${t.speaker}`;
     el.innerHTML = `<b>${t.speaker === 'me' ? 'You' : 'Them'}</b><span></span>`;
     box.appendChild(el); interim[t.speaker] = el;
+    // 1.0.8: a long call keeps the newest 400 lines on screen (the full transcript is still saved for the report).
+    while (box.childElementCount > 400 && box.firstElementChild !== interim.me && box.firstElementChild !== interim.them) box.firstElementChild.remove();
   }
   const el = interim[t.speaker]; $('transcriptEmpty').hidden = true;
   el.querySelector('span').textContent = t.text; el.classList.toggle('interim', !t.final);
@@ -677,6 +680,8 @@ api.onAnswer((a) => {
   if (a.state === 'clear') { showMatch(null); showType(null); }
   if (a.state === 'head') { headText += a.text; showAnswer(); }
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
+  if (a.state === 'done') $('regenBtn').hidden = !inCall || a.partial === 'recap';
+  if (a.state === 'clear') $('regenBtn').hidden = true;
   if (a.state === 'done') {
     const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
     // A saved answer: the match line above already says where it came from, so it is not repeated here.

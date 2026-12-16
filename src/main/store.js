@@ -21,6 +21,7 @@ const DEFAULTS = {
   followUpDrill: false,      // 0.9.1: Practice asks follow-ups after each answer (off until she turns it on)
   prepFollowUps: true,       // 0.9.1: right after each live answer, get short answers to the likely follow-ups ready (one cheap fast-model call)
   expandAccelerator: 'Ctrl+Shift+E', // key for Expand my answer
+  regenAccelerator: 'Ctrl+Shift+R', // 1.0.8: key for New answer during a call (a completely different answer)
   nextMatchAccelerator: 'Ctrl+Shift+N', // key for Next match: the next saved answer for the same question
   skipSilence: true,         // pause sending audio to Deepgram after 8 s of silence (saves credit)
   aiPlan: '',                // money-saving switch: 'cheapest', 'balanced', 'best', or '' (picked by hand)

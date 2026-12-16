@@ -204,12 +204,16 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') window.rm.hideOverl
 // Add-on chips: Recap and Shorter, small buttons under the answer.
 $('chipRecap').addEventListener('click', () => window.rm.recap());
 $('chipShorter').addEventListener('click', () => window.rm.shorter());
+// 1.0.8: Expand and New answer, always there once an answer is on screen.
+$('chipExpand').addEventListener('click', (e) => { e.stopPropagation(); window.rm.expand(); });
+$('chipNew').addEventListener('click', (e) => { e.stopPropagation(); window.rm.regen(); });
+const showMain = (on) => { $('chipsMain').hidden = !on; };
 const showChips = () => { $('chips').hidden = !(S && S.addonChips) || !answer; };
 window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
+    stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; showMain(false); // a soft hint in the captions until the first words come
     $('heard').textContent = a.heard ? `${a.heardFrom === 'me' ? 'You asked' : 'Heard'}: ${a.heard}` : ''; // 0.9.1: her own words for the question
     if (a.source !== 'recap') { showType(a.qtype); showMatch(a.match); }
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
@@ -223,7 +227,7 @@ window.rm.onAnswer((a) => {
     done = true; markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · Double check ${a.unchecked.join(', ')}` : '';
     timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
-    showChips();
+    showChips(); showMain(a.partial !== 'recap' && Boolean(answer));
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
     if (a.clearMatch) showMatch(null); // a Fresh AI answer that failed: the old saved answer's line goes

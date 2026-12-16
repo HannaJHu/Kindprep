@@ -98,7 +98,7 @@ function setCallKeys(on, notes = null) {
   for (const acc of callKeys) { try { globalShortcut.unregister(acc); } catch { /* not ours */ } }
   callKeys = []; callKeysOn = on;
   if (!on || !current || !handlers) return;
-  for (const [acc, fn] of [[current.nextMatchAccelerator, handlers.onNextMatch], [current.screenHelp && current.screenAccelerator, handlers.onScreen]]) {
+  for (const [acc, fn] of [[current.nextMatchAccelerator, handlers.onNextMatch], [current.regenAccelerator, handlers.onRegen], [current.screenHelp && current.screenAccelerator, handlers.onScreen]]) {
     if (!fn || !acc) continue;
     try { if (globalShortcut.register(acc, fn)) callKeys.push(acc); else notes?.push(`${acc} is used by another app`); }
     catch { notes?.push(`${acc} is not a valid key`); }

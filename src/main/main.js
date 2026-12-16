@@ -113,6 +113,7 @@ function setupTriggers() {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
     onNextMatch: () => nextMatch(),
+    onRegen: () => regenAnswer(),
     // The Stop and hide key: every press stops a Screen help answer and Capture by itself. Only the captions toggle.
     onPanic: () => { ov?.panic(); screenStop(); if (settings.screenAuto) { settings = store.saveSettings({ screenAuto: false }); both('settings', settings); updateSign(); } },
     onScreen: () => screenKey(),
@@ -563,7 +564,51 @@ function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }
 
 // ---------- follow-ups ----------
 // How each answer in this call started, so the next AI answer starts differently.
-function remember(c, text) { if (c && text) c.openers = [...(c.openers || []), claude.openerOf(text)].slice(-6); }
+function remember(c, text) {
+  if (!c || !text) return;
+  c.openers = [...(c.openers || []), claude.openerOf(text)].slice(-6);
+  c.shown = [...(c.shown || []), String(text).slice(0, 1200)].slice(-8); // 1.0.8: what was on screen, so New answer can differ
+}
+
+const repeat = require('./repeat');
+const saidShare = (c, text) => (c ? repeat.saidShare(c.turns.transcript, text) : 0);
+
+// 1.0.8: Expand from her prep. The saved question on screen has follow-ups from her guide or drill (like "How did you know
+// the housing fixed it?"): the first one that wasn't asked or shown yet, and that she hasn't already said, continues the
+// answer, word for word. Instant, no AI call. Returns true when one showed.
+function expandFromPrep() {
+  const c = call; if (!c || !interviews) return false;
+  const parent = c.parentQ || c.lastPreparedQ; if (!parent) return false;
+  let list = []; try { list = interviews.followUpsOf(parent); } catch { list = []; }
+  c.usedFu = c.usedFu || new Set();
+  const asked = c.turns.transcript.filter((t) => t.speaker === 'them').slice(-12).map((t) => t.text.toLowerCase());
+  const pick = list.find((x) => {
+    if (c.usedFu.has(x.question.id)) return false;
+    const full = x.answer.full || (x.answer.cues || []).join(' · '); if (!full) return false;
+    if (repeat.alreadyAsked(asked, x.question.text)) return false; // they already asked it
+    return saidShare(c, full) < 0.6;
+  });
+  if (!pick) return false;
+  c.usedFu.add(pick.question.id);
+  const text = pick.answer.full || (pick.answer.cues || []).join(' · ');
+  c.answering?.abort(); c.answering = null; screenEnd(); ov?.showCaptions();
+  both('answer', { state: 'start', source: 'expand', heard: '', heardFrom: 'them', match: null, qtype: c.match ? c.match.qtype || null : null });
+  const parts = text.split(/(?<=[.!?])\s+/);
+  if (!settings.hideHeadline && parts.length > 1) { both('answer', { state: 'head', text: parts[0] }); both('answer', { state: 'body', text: parts.slice(1).join(' ') }); }
+  else both('answer', { state: 'body', text });
+  c.lastAnswer = text; remember(c, text);
+  both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: `More from your prep · ${pick.question.text}` });
+  perf.log('answer.expand.prep', { n: c.usedFu.size });
+  pushStats();
+  return true;
+}
+
+// 1.0.8: New answer. A completely different answer to the same question, from something not used yet in this call.
+function regenAnswer() {
+  if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
+  if (!(call.match && call.match.heard) && !call.turns.lastThem()) { both('answer', { state: 'error', text: 'Ask for an answer first. Then New answer writes a different one.' }); return; }
+  askAnswer('regen');
+}
 
 // Ready-made follow-ups: right after an answer shows, one cheap call on the fast model writes short answers to the
 // ~6 follow-ups most likely to come about THAT answer. When one comes, the closest shows instantly (no AI wait).
@@ -650,7 +695,7 @@ async function askAnswer(source) {
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
-  if (source !== 'auto' && source !== 'auto-me' && source !== 'next-ai') {
+  if (source !== 'auto' && source !== 'auto-me' && source !== 'next-ai' && source !== 'regen') {
     const c = call; const tap = (c.taps = (c.taps || 0) + 1);
     // Wait for a cut-off question only on the first tap, and not for Expand or Shorter. A second tap answers right away.
     if (!c.waiting && source !== 'expand' && source !== 'shorter') {
@@ -664,7 +709,7 @@ async function askAnswer(source) {
   }
   // 0.9.1: she said the question herself after their last line ("So you're asking what the hardest part was?"):
   // her words are the question for the saved-answer match and the AI (their audio may have been quiet or misheard).
-  const tapped = !['auto', 'auto-me', 'next-ai', 'expand', 'shorter'].includes(source);
+  const tapped = !['auto', 'auto-me', 'next-ai', 'regen', 'expand', 'shorter'].includes(source);
   const mine = tapped ? herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer }) : null;
   let heard = mine ? mine.text : call.turns.lastThem()?.text || '';
   let heardFrom = mine ? 'me' : 'them';
@@ -678,7 +723,9 @@ async function askAnswer(source) {
   // source 'next-ai': "Next match" ran out of saved answers, so write a fresh AI answer to the same question.
   const expand = source === 'expand';
   const shorter = source === 'shorter';
-  const nextAi = source === 'next-ai';
+  const regen = source === 'regen';
+  const nextAi = source === 'next-ai' || regen; // New answer: like a fresh AI answer to the same question, but told to differ
+  if (expand && expandFromPrep()) return; // 1.0.8: Expand continues with a prepared follow-up she hasn't used yet
   const points = settings.addonCueCards && settings.cueMode === 'points';
   if (shorter && !call.lastAnswer) { both('answer', { state: 'error', text: 'There is no answer to shorten yet.' }); return; }
   // A follow-up ("And then what?", "How did you measure that?"): the answer continues from her last answer instead of
@@ -700,9 +747,13 @@ async function askAnswer(source) {
       match: (t) => { asked = t; const m = interviews.matchAnswer(t); return m && fuKind && m.score < FOLLOWUP_MATCH ? null : m; } })
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
-  const prepared = found && found.prepared;
+  let prepared = found && found.prepared;
+  // 1.0.8: no repeats. She already said this saved answer earlier in the call: write a fresh angle instead of showing it again.
+  if (prepared && tapped && settings.avoidRepeats !== false && saidShare(call, prepared.answer.full || (prepared.answer.cues || []).join(' ')) >= 0.6) {
+    perf.log('answer.prepared.repeat', { source }); prepared = null;
+  }
   if (found) { heard = found.heard; heardFrom = found.from === 'me' ? 'me' : 'them'; }
-  if (nextAi && call.match) { heard = call.match.heard; heardFrom = call.match.from === 'me' ? 'me' : 'them'; }
+  if (nextAi && call.match && call.match.heard) { heard = call.match.heard; heardFrom = call.match.from === 'me' ? 'me' : 'them'; }
   if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
   // "Next match": up to 3 saved answers for this question, best first, then a fresh AI answer.
   if (!expand && !shorter && !nextAi && interviews) {
@@ -752,11 +803,13 @@ async function askAnswer(source) {
   if (ctrl.signal.aborted || call?.answering !== ctrl) { if (!call) both('answer', { state: 'clear' }); return; } // the call ended, or a newer answer started
   // Your kept answers that are close to this question come first, so the AI can reuse your words.
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...libNotes];
+  // New answer: her prepared follow-up answers for this question are fresh material too.
+  if (regen && interviews && call.parentQ) { try { for (const x of interviews.followUpsOf(call.parentQ).slice(0, 6)) notes.push({ title: `ME'S PREPARED FOLLOW-UP ANSWER to "${x.question.text}"`, text: x.answer.full || (x.answer.cues || []).join(' · ') }); } catch { /* none */ } }
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const openers = call.openers || [];
   const { head, body } = claude.answer({
     keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu, openers,
-    task: shorter ? claude.shorterTask(call.lastAnswer) : points && !expand ? claude.POINTS_TASK : '',
+    task: shorter ? claude.shorterTask(call.lastAnswer) : regen ? claude.regenTask(call.shown || []) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -2049,6 +2102,7 @@ If the snippets don't answer the question, say so plainly and say what they do m
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('expand', () => askAnswer('expand'));
   ipcMain.on('nextMatch', () => nextMatch());
+  ipcMain.on('regen', () => regenAnswer());
   ipcMain.on('shorter', () => askAnswer('shorter'));
   // A link you clicked in a text box opens in your browser (web links only).
   ipcMain.on('link:open', (_e, url) => { try { const u = new URL(String(url)); if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href); } catch { /* not a link */ } });

@@ -205,6 +205,15 @@ const POINTS_TASK = `Write 3 key points ME can glance at while answering THEM's 
 Each is 3 to 8 words, in ME's words, with the one key number where it fits. If one of ME'S PREPARED ANSWERS fits, take the points from it.
 Put them on one line separated by " · ". No numbering, no label, no quotes, no markdown.`;
 // Shorter (add-on chip): the last answer in 2 or 3 spoken sentences.
+// "New answer" (regenerate): a completely different answer to the same question, built on something she has NOT used yet.
+// shown: the answers already on screen in this call (newest last).
+const regenTask = (shown = []) => `THEM's question is the latest one in the transcript. ME did not like the answers already shown for it:
+${(shown.length ? shown : ['(none)']).map((t, i) => `<<${i + 1}. ${String(t).slice(0, 700)}>>`).join('\n')}
+Write a COMPLETELY DIFFERENT answer ME can say out loud. Use a different project, story, example or angle from ME's facts, files,
+stories and prepared answers (including prepared follow-up answers) than any answer above and anything ME already said in this call.
+It must still truly answer THEM's question. Do not reword an answer above. Different opening words too.
+5 to 8 sentences, about 110 to 180 words, in ME's voice, starting with the answer itself. No label, no quotes, no markdown.`;
+
 const shorterTask = (prev) => `Here is the answer ME was just shown:\n<<${prev}>>\nRewrite it shorter: 2 or 3 spoken sentences, about 35 to 60 words, same facts and numbers, in ME's voice, leading with the point.
 No label, no quotes, no markdown.`;
 
@@ -479,7 +488,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { REPORT_RULES, POINTS_TASK, shorterTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
+module.exports = { REPORT_RULES, POINTS_TASK, shorterTask, regenTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage, track,
 };
