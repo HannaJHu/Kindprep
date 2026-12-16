@@ -528,16 +528,20 @@ $('consentAgain').addEventListener('click', () => save({ consentRemembered: fals
 let starting = false;
 // 1.0.7: their side silent. When she has talked for a while but no sound at all came from their side, their voice is
 // probably going to a speaker or headset Kindprep isn't listening to. Then answers can't hear their questions. Said once.
-const themCheck = { t0: 0, me: 0, them: 0, said: false };
+// sysFailed: their audio could not be captured at all; that already has its own warning, so this one stays quiet.
+// If their sound shows up after the warning (they were just quiet, or she was practicing alone), the warning goes away.
+const THEM_SILENT = 'Kindprep hasn\'t heard any sound from their side yet. If they are talking, their voice may go to a different speaker or headset. In Teams or Zoom, set the speaker to your Windows default.';
+const themCheck = { t0: 0, me: 0, them: 0, said: false, sysFailed: false };
 function themSilentCheck(sp, lv) {
-  if (!inCall || themCheck.said) return;
+  if (!inCall || themCheck.sysFailed) return;
+  if (themCheck.said) { if (sp === 'them' && lv >= 0.03 && warnMsg === THEM_SILENT) warn(''); return; }
   if (!themCheck.t0) themCheck.t0 = performance.now();
   if (sp === 'them' && lv >= 0.03) themCheck.them++;
   if (sp === 'me' && lv >= 0.06) themCheck.me++;
   if (themCheck.them || themCheck.me < 80 || performance.now() - themCheck.t0 < 60000) return;
   themCheck.said = true;
   api.perf('call.themSilent', { s: Math.round((performance.now() - themCheck.t0) / 1000), me: themCheck.me });
-  warn('Kindprep can\'t hear their side of the call. Their voice may go to a different speaker or headset. In Teams or Zoom, set the speaker to your Windows default, or make that speaker the default in Windows sound settings.');
+  warn(THEM_SILENT);
 }
 const callMeter = (sp, lv) => { $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`); themSilentCheck(sp, lv); };
 let startRun = 0; // Cancel (or End call) while a call is still starting bumps this, so the start stops where it is
@@ -562,7 +566,8 @@ async function beginCall() {
     $('transcript').innerHTML = '';
     $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
     $('matchLine').hidden = true; showType(null);
-    const c = await Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+    themCheck.sysFailed = false;
+    const c = await Capture.start(callMeter, { onWarn: (t) => { themCheck.sysFailed = true; warn(t); } }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
     if (c.ok && cancelled()) { Capture.stop(); await api.stopCall(); return; }
     if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs, at: Date.now() }); }
     else {
@@ -620,7 +625,7 @@ $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 
 async function stopCall() { startRun++; Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
-  if (on !== inCall) Object.assign(themCheck, { t0: 0, me: 0, them: 0, said: false });
+  if (on !== inCall) { if (!on && themCheck.said && warnMsg === THEM_SILENT) warn(''); Object.assign(themCheck, { t0: 0, me: 0, them: 0, said: false }); }
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
   $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);

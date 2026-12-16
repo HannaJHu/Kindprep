@@ -418,16 +418,20 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
     return null;
   }
   async function openaiImage() {
-    try {
-      const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST', signal,
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
-        body: JSON.stringify({ model: own('openai') || CATALOG.openai.models[0], instructions: system, max_output_tokens: maxTokens,
-          input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: prompt }] }] }) });
-      await checkOk(res, 'OpenAI');
-      const j = await res.json();
-      const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
-      if (text) return { text, model: 'ChatGPT' };
-    } catch (e) { if (signal?.aborted) throw e; errors.push(`OpenAI: ${e.message}`); }
+    // Her own model first; if it can't read pictures (or sends back nothing), the built-in one tries once more.
+    for (const model of [...new Set([own('openai'), CATALOG.openai.models[0]].filter(Boolean))]) {
+      try {
+        const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST', signal,
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
+          body: JSON.stringify({ model, instructions: system, max_output_tokens: maxTokens,
+            input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: prompt }] }] }) });
+        await checkOk(res, 'OpenAI');
+        const j = await res.json();
+        const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
+        if (text) return { text, model: 'ChatGPT' };
+        errors.push(`OpenAI (${model}): it sent back no text.`);
+      } catch (e) { if (signal?.aborted) throw e; errors.push(`OpenAI (${model}): ${e.message}`); }
+    }
     return null;
   }
   async function codexImage() {

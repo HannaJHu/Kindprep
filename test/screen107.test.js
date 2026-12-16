@@ -175,3 +175,10 @@ test('the mic check listens longer, stops when it hears her, and tells silence f
   assert.match(src, /Bluetooth headset mic/);
   assert.match(src, /call\.themSilent/);
 });
+
+test('old reports that start with "# After-Call Report" keep their question title; summary skips the title line', () => {
+  const { autoTitle, summaryLine } = require('../src/main/callnotes');
+  assert.equal(autoTitle({ report: '# After-Call Report\n\n**Questions they asked**\n1. Why this job? (answered)\n' }), 'Why this job?');
+  assert.equal(autoTitle({ report: '# Buck converter walkthrough with Dad\n\n**Summary**\nGood.' }), 'Buck converter walkthrough with Dad');
+  assert.equal(summaryLine('# Call summary with Dad\n\n**Summary**\nIt went well. More.'), 'It went well.');
+});

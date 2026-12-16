@@ -1265,7 +1265,11 @@ function setupIPC() {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: size.width, height: size.height } });
       // Only the picked screen. With one screen, display_id can be empty on some Windows setups: then the only one.
-      const src = sources.find((x) => String(x.display_id) === String(d.id)) || (all.length < 2 || sources.length === 1 ? sources[0] : null);
+      // Some Windows setups give no display_id for any screen: then the screen in the same place in the list
+      // (still one screen, never an error just because the id is missing).
+      const src = sources.find((x) => String(x.display_id) === String(d.id))
+        || (all.length < 2 || sources.length === 1 ? sources[0] : sources[all.findIndex((x) => x.id === d.id)] || sources[0]);
+      if (src && String(src.display_id) !== String(d.id)) perf.log('screen.noDisplayId', { displays: all.length, sources: sources.length });
       if (!src || src.thumbnail.isEmpty()) throw new Error(process.platform === 'darwin' ? 'Kindprep couldn\'t see the screen. Allow screen recording for Kindprep in System Settings, Privacy.' : 'Kindprep couldn\'t see the screen. Try again. If it keeps happening, restart Kindprep.');
       perf.log('screen.shot', { from, which: settings.screenWhich || 'button', displays: all.length, w: src.thumbnail.getSize().width, h: src.thumbnail.getSize().height, scale: d.scaleFactor });
       return src.thumbnail;
