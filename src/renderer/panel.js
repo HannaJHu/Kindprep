@@ -246,6 +246,7 @@ function fill(s) {
   $('talkCard').hidden = s.echoFilter !== false; // on laptop speakers both voices reach your mic, so talk time would be wrong
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
+  for (const k of ['wordSwaps', 'answerRules']) if (document.activeElement !== $(k)) $(k).value = s[k] || '';
   renderMyWords(s.myWords || []);
   if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
   showSamples(s.voiceSamples || []);
@@ -315,6 +316,7 @@ $('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExp
 $('resetCaptions').addEventListener('click', () => save({ overlay: { x: null, y: null, width: 620, lines: 3, buttonX: null, buttonY: null } }));
 $('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));
 $('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
+for (const k of ['wordSwaps', 'answerRules']) $(k).addEventListener('change', () => save({ [k]: $(k).value.slice(0, 2000) }));
 // ---------- money spent ----------
 const SPEND_NAMES = { claude: 'Claude', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini', groq: 'Groq', deepgram: 'Deepgram (hearing the call)' };
 const money = (n) => (n > 0 && n < 0.01 ? 'under $0.01' : `$${(n || 0).toFixed(2)}`);

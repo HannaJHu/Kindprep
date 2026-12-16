@@ -213,7 +213,23 @@ class Interviews {
   // likely follow-up with its own answer, kept as a follow-up of that question (so a live call shows it when they ask it).
   // Her own answers are kept. If a question already has a different kept answer, nothing is replaced: the file's answer
   // waits next to it as a sample to compare. Bringing in the same file again adds nothing twice.
-  importQA(ivId, parsed, { by = 'From your file', source = 'file' } = {}) {
+  // 1.0.9: how many questions in the file have a different answer than the one she already kept. Then the import can ask
+  // whether the file's newer answers should replace them (the old ones stay in each question's history).
+  changedAnswers(ivId, parsed) {
+    const iv = this.get(ivId); if (!iv) return 0;
+    const low = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+    const tops = new Map(); const fus = new Map();
+    for (const x of iv.questions) { if (x.parentId) fus.set(`${x.parentId}\n${low(x.text)}`, x); else if (!tops.has(low(x.text))) tops.set(low(x.text), x); }
+    const differs = (q, full) => q && q.answer?.approved && String(full || '').trim() && low(q.answer.full) !== low(full);
+    let n = 0;
+    for (const item of (parsed && parsed.questions) || []) {
+      const q = tops.get(low(item.text)); if (differs(q, item.answer)) n++;
+      if (q) for (const f of item.followUps || []) if (differs(fus.get(`${q.id}\n${low(f.text)}`), f.answer)) n++;
+    }
+    return n;
+  }
+
+  importQA(ivId, parsed, { by = 'From your file', source = 'file', replace = false } = {}) {
     const iv = this.get(ivId); if (!iv) return null;
     const r = { questions: 0, answers: 0, followUps: 0, ask: 0, samples: 0, same: 0, pictures: 0 };
     // Pictures from the file (already saved, see main.js) stay with their question. The same picture is not added twice.
@@ -225,6 +241,8 @@ class Interviews {
       full = String(full || '').trim(); if (!full) return;
       if (q.answer?.approved) {
         if (low(q.answer.full) === low(full)) { r.same++; return; }
+        // 1.0.9: she chose the file's newer answers. Her old one goes into the question's history, so nothing is lost.
+        if (replace) { this.keepAnswer(ivId, q.id, { cues: cuesFrom(full), number: '', full, by, keepDraft: true }); r.replaced = (r.replaced || 0) + 1; return; }
         // Only into an empty sample spot, or over an earlier sample from a file. A sample she is editing, or her
         // words from a call, are never replaced.
         if (q.draft && (q.draft.model !== by || q.draft.edited)) return;

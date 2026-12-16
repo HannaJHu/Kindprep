@@ -49,7 +49,24 @@ let call = null; // state of the current call
 const NUDGE_GAP_MS = 120000; // at most one live nudge every 2 minutes
 
 function send(win, ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
-const both = (ch, data) => { send(panel, ch, data); ov?.send(ch, data); };
+const swaps = require('./swaps');
+const sendBoth = (ch, data) => { send(panel, ch, data); ov?.send(ch, data); };
+// 1.0.9: Word swaps on every answer on screen, even while it streams in (see swaps.js).
+const swapper = { head: null, body: null };
+const both = (ch, data) => {
+  if (ch !== 'answer' || !data) return sendBoth(ch, data);
+  const list = swaps.parseSwaps(settings && settings.wordSwaps);
+  if (!list.length) return sendBoth(ch, data);
+  const st = data.state;
+  if (st === 'start') { swapper.head = swaps.streamer(list); swapper.body = swaps.streamer(list); return sendBoth(ch, data); }
+  if (st === 'head' || st === 'body') {
+    if (!swapper[st]) swapper[st] = swaps.streamer(list);
+    if (st === 'body' && swapper.head) { const h = swapper.head.flush(); if (h) sendBoth(ch, { state: 'head', text: h }); }
+    const text = swapper[st].push(data.text || ''); if (text) sendBoth(ch, { ...data, text }); return;
+  }
+  for (const k of ['head', 'body']) { const rest = swapper[k] ? swapper[k].flush() : ''; if (rest) sendBoth(ch, { state: k, text: rest }); }
+  return sendBoth(ch, typeof data.text === 'string' ? { ...data, text: swaps.swapAll(data.text, list) } : data);
+};
 
 function createWindows() {
   const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
@@ -1168,7 +1185,15 @@ function setupIPC() {
         return saved.get(n) ? { file: saved.get(n) } : null;
       }).filter(Boolean);
       for (const q of parsed.questions) { q.pictures = files(q.pictures); for (const f of q.followUps || []) f.pictures = files(f.pictures); }
-      const imported = interviews.importQA(ivId, parsed);
+      // 1.0.9: the file has newer answers for questions she already kept: ask which to use.
+      let replace = false; const changed = interviews.changedAnswers(ivId, parsed);
+      if (changed) {
+        const pick = await dialog.showMessageBox(panel, { type: 'question', buttons: ['Use the new answers', 'Keep my old answers'], defaultId: 0, cancelId: 1,
+          title: 'Newer answers in this file', message: `This file has different answers for ${changed} question${changed === 1 ? '' : 's'} you already kept.`,
+          detail: 'Use the new answers from this file? Your old answers stay in each question\'s history, so you can bring one back.' });
+        replace = pick.response === 0;
+      }
+      const imported = interviews.importQA(ivId, parsed, { replace });
       // Pictures not next to any question (a cover logo, say). Not counted when an AI split the file, since it drops the picture marks.
       const leftOutPictures = parsed.byAI ? 0 : Math.max(0, pics.length - [...saved.values()].filter(Boolean).length);
       const aiDroppedPictures = parsed.byAI ? pics.length : 0; // an AI split loses where the pictures were

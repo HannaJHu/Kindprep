@@ -743,13 +743,14 @@
   });
   // What a file import brought in, in one or two plain sentences.
   function importNote(r, file, skipped, byAI = false, leftOut = 0, aiDropped = 0) {
-    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
+    if (!r.questions && !r.answers && !r.followUps && !r.ask && !r.samples && !r.pictures && !r.replaced) return `Everything in ${file || 'it'} was already here. Nothing new to add.`;
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), r.followUps ? plural(r.followUps, 'follow-up') : ''].filter(Boolean);
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}.`;
     else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
     else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Paste a picture on its question.';
     if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
+    if (r.replaced) m += ` ${plural(r.replaced, 'answer')} now use the file's newer words. Your old ones are in each question's history.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had your own answer, so the file's answer is next to it to compare.`;
     if (byAI && !aiDropped) m += ' The questions weren\'t numbered, so an AI split the file using only its own words. Check the list.';
     if (skipped && skipped.length) m += ` Left out parts that aren't questions (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', and more' : ''}).`;

@@ -679,6 +679,14 @@
               <div class="row wordadd"><input id="myWordsNew" placeholder="Add a word, then press Enter" aria-label="Add a word to My words"><button id="myWordsAdd" class="ghost small">Add</button></div>
             </div>
           </div>
+          <label class="setrow stack">
+            <span class="setinfo"><b>Word swaps</b><span>One per line. Every answer on screen uses the new words, like team captain -> team lead.</span></span>
+            <span class="setctl wide"><textarea id="wordSwaps" rows="3" placeholder="team captain -> team lead"></textarea></span>
+          </label>
+          <label class="setrow stack">
+            <span class="setinfo"><b>Rules for every answer</b><span>The AI always follows these, over your notes and files.</span></span>
+            <span class="setctl wide"><textarea id="answerRules" rows="3" placeholder="Call it a project. Never name the class it was for."></textarea></span>
+          </label>
           <label class="setrow">
             <span class="setinfo"><b>Special words to listen for</b><span>More names and terms, separated by commas. Heard right too, after My words.</span></span>
             <span class="setctl wide"><input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></span>

@@ -9,6 +9,7 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const providers = require('./providers');
 const { promptLine } = require('./mywords');
+const swaps = require('./swaps');
 
 const PRICES = { // USD per million tokens: [input, output, cache read]
   'claude-haiku-5-5': [0.10, 0.50, 0.01],
@@ -117,7 +118,7 @@ ME reads them in a glance and says them out loud. ${role}
 WHAT TO ANSWER
 - Answer the most recent question or request from THEM. The transcript comes from speech-to-text, so words may be
   misheard. Work out what they meant.
-${promptLine(settings.myWords) ? `- ${promptLine(settings.myWords)}\n` : ''}- Use what ME already said earlier in the call. Build on it. Never contradict it.
+${swaps.promptRules(settings) ? `${swaps.promptRules(settings)}\n\n` : ''}${promptLine(settings.myWords) ? `- ${promptLine(settings.myWords)}\n` : ''}- Use what ME already said earlier in the call. Build on it. Never contradict it.
 - If a library note is ME'S PREPARED ANSWER and it fits what THEM asked, use it word for word. Change only the parts the
   question needs, and keep its numbers. ME wrote it and likes it.
 - For ME's own projects, experience, prices and specs, use ONLY the fact sheet, the library notes, the sample answers

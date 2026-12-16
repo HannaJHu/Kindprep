@@ -37,6 +37,8 @@ const DEFAULTS = {
   factSheet: '',                   // your one-page facts: projects, numbers, product info
   voiceSamples: [],                // [{ q, a }] answers you recorded out loud
   keyterms: '',                    // extra words for speech-to-text, comma separated
+  answerRules: '',                // 1.0.9: her own rules for every answer, like "Call it a project, never name the class"
+  wordSwaps: '',                  // 1.0.9: one swap per line, like "team captain -> team lead"; applied to every answer on screen
   myWords: [],                     // My words (0.9): her names and terms, for speech-to-text, question matching and the AI
   backupModel: 'gemini-3.8-flash', // takes over when the main AIs fail or run out of credit
   photos: {},                      // { slot: file name } your own page photos, kept in %APPDATA%\\Kindprep\\photos
