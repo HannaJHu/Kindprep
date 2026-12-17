@@ -13,29 +13,27 @@
   <div class="brand"><svg id="brandHome" class="mark" viewBox="0 0 64 64" role="img" aria-label="Kindprep" title="Home"><rect class="kbar" x="10" y="9" width="11" height="46" rx="3.2"/><path class="kcue" d="M 43.5 9 L 52 9 Q 54.5 9 53.05 11.03 L 40.95 27.97 Q 39.5 30 37 30 L 28.5 30 Q 26 30 27.45 27.97 L 39.55 11.03 Q 41 9 43.5 9 Z"/><path class="kbar" d="M 28.5 34 L 37 34 Q 39.5 34 40.95 36.03 L 53.05 52.97 Q 54.5 55 52 55 L 43.5 55 Q 41 55 39.55 52.97 L 27.45 36.03 Q 26 34 28.5 34 Z"/></svg><b id="brandName" title="Home">Kindprep</b><button id="navToggle" class="navtoggle" title="Collapse the sidebar (Ctrl+B)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg></button></div>
   <nav id="sidenav">
     <button data-tab="home" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
-    <button data-tab="live"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span></button>
-    <div class="navlabel">Practice</div>
+    <button data-tab="live" class="navlive"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span><i class="livering" aria-hidden="true"></i></button>
+    <div class="navlabel">Prepare</div>
     <button data-tab="interviews"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>My interviews</span></button>
-    <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice</span></button>
-    <button data-tab="questions"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Interview questions</span></button>
+    <button data-tab="questions" class="navsub"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Interview questions</span></button>
+    <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice out loud</span></button>
     <button data-tab="diagram"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg><span>Diagram practice</span></button>
     <button data-tab="tech" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
     <button data-tab="roast" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
-    <div class="navlabel">Calls</div>
+    <div class="navlabel">Review</div>
     <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Call reports</span></button>
-    <div class="navlabel">About me</div>
+    <div class="navlabel">You</div>
     <button data-tab="facts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>My facts</span> <i class="dot" id="dotFacts" hidden></i></button>
     <button data-tab="stories"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>My stories</span></button>
     <button data-tab="voice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg><span>My voice</span> <i class="dot" id="dotVoice" hidden></i></button>
-    <div class="navlabel">Tools</div>
+    <div class="navsep" role="separator"></div>
     <button data-tab="arena" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Compare AIs</span></button>
     <button data-tab="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span> <i class="dot" id="dotKeys" hidden></i></button>
   </nav>
   <div class="spacer"></div>
   <div class="sidebtns"><button id="openGuide" class="ghost small">Setup guide</button></div>
-  <div class="sideupdate"><span id="updateState" class="muted small">Checking for updates...</span>
-    <button id="updateInstall" class="primary small" hidden>Update now</button><button id="updateCheck" class="linkbtn small">Check for updates</button></div>
-  <div class="version" id="version"></div>
+  <button id="sideUpdateReady" class="ghost small sideupready" hidden>An update is ready</button>
 </aside>
 
 <div class="content">
@@ -47,10 +45,10 @@
       <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
       <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
       <span id="spend" class="muted small callctl"></span>
-      <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long">&nbsp;my answer</span></button>
       <div class="callmore callctl" id="callMore">
-        <button id="callMoreBtn" class="ghost" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="callMoreList" title="More: what they asked, shorter answer">More<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="callMoreBtn" class="ghost" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="callMoreList" title="More: longer answer, shorter answer, what they asked">More<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="callmorelist" id="callMoreList" role="menu">
+          <button id="expandBtn" class="ghost" role="menuitem" title="A fuller answer to their last question, from all your notes and files (Ctrl+Shift+E)">Longer answer</button>
           <button id="recapBtn" class="ghost" role="menuitem" hidden title="Show what they just asked">What they asked</button>
           <button id="shorterBtn" class="ghost" role="menuitem" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
         </div>
@@ -76,6 +74,15 @@
           <button id="homeStart" class="light big">Start call</button>
           <button id="tipClose" class="iconbtn" title="Hide this">×</button>
         </div>
+        <div class="homeside">
+        <div class="card stats">
+          <div class="stat" id="stWordsTile"><b id="stWords">0</b><span>words you said</span></div>
+          <div class="stat" id="stWpmTile"><b id="stWpm">0</b><span>words per minute</span></div>
+          <div class="stat" id="stStreakTile"><b id="stStreak">0</b><span>day streak</span></div>
+          <div class="statline" id="stLine"><span><b id="stFillers">0</b> filler words per 100</span><span><b id="stKept">0</b> <span id="stKeptWord">answers</span> kept</span></div>
+          <p id="stEmpty" class="statsempty" hidden><b>Your stats show after your first call.</b><span class="muted small">Words, pace and streak fill in as you practice.</span></p>
+        </div>
+      </div>
 
         <div class="card">
           <div class="cardhead"><div class="seg" id="upSeg"><button data-up="upcoming" class="on">Upcoming interviews</button><button data-up="past">Done</button></div>
@@ -95,15 +102,6 @@
         </div>
       </div>
 
-      <div class="homeside">
-        <div class="card stats">
-          <div class="stat" id="stWordsTile"><b id="stWords">0</b><span>words you said</span></div>
-          <div class="stat" id="stWpmTile"><b id="stWpm">0</b><span>words per minute</span></div>
-          <div class="stat" id="stStreakTile"><b id="stStreak">0</b><span>day streak</span></div>
-          <div class="statline" id="stLine"><span><b id="stFillers">0</b> filler words per 100</span><span><b id="stKept">0</b> <span id="stKeptWord">answers</span> kept</span></div>
-          <p id="stEmpty" class="statsempty" hidden><b>Your stats show after your first call.</b><span class="muted small">Words, pace and streak fill in as you practice.</span></p>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -119,7 +117,7 @@
   <section id="tab-interview" class="tab">
     <div id="ivSetup">
     <div class="card" id="ivNew">
-      <h2>Practice for my interview</h2>
+      <h2>Add an interview</h2>
       <p class="muted">Two things to start. Everything else is optional.</p>
       <p class="muted small">Have a PDF of questions and answers? Create the interview first, then click Bring in a PDF of questions and answers.</p>
       <div class="ivrow">
@@ -182,7 +180,7 @@
           </div>
           <div id="ivPointsBox" class="points" hidden></div>
           <details id="ivMine" class="mine" hidden><summary>Peek at my answer</summary><div id="ivMineBody"></div></details>
-          <div class="row"><span class="meter"><i>Mic</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
+          <div class="row"><span class="meter micmeter" title="How loud your mic is. It moves when you talk."><i>Mic level</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
           <div class="drillopt">
             <label class="check"><input type="checkbox" id="ivDrill"> Follow-up drill</label>
             <p class="muted small">After each answer, the AI asks a follow-up like a real interviewer.</p>
@@ -225,9 +223,11 @@
         <div class="card">
           <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
-          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep doc with answers to bring them in too."></textarea></label>
+          <details class="addown" id="ivAddOwn" open><summary>Add my own questions</summary>
+          <label>One per line<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep doc with answers to bring them in too."></textarea></label>
           <div class="row"><button id="ivAddQs" class="ghost">Add these questions</button><button id="ivImportFile" class="ghost" title="A PDF, .md or .txt with numbered questions, their answers and likely follow-ups" aria-describedby="ivImportState">Bring in a PDF of questions and answers</button></div>
           <p id="ivImportState" class="muted small" role="status" aria-live="polite">Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.</p>
+          </details>
         </div>
         <div class="card" id="ivAskCard">
           <h2>Questions I'll ask them</h2>
@@ -235,14 +235,15 @@
           <div class="row"><input id="ivAskNew" placeholder="Add a question to ask, then press Enter"><button id="ivAskSuggest" class="ghost">Suggest questions</button><span id="ivAskState" class="muted small"></span></div>
           <p class="muted small">These show on the Live call page during your call, so you have them ready at the end.</p>
         </div>
+        <div class="card movegen" id="ivMoveGen" hidden></div>
         <div id="ivQList"></div>
         <details class="more" id="ivMore"><summary>More for this interview (notes, rules, PDF)</summary>
         <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Save as PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
-          <div class="row"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span></div>
+          <div class="row savefoot"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span><button id="ivNotesSave" type="button">Save</button></div>
           <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals."></textarea></label>
-          <p id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers in this call all follow these rules.</p></div>
+          <div class="row savefoot"><span id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers for this interview follow these rules.</span><button id="ivRulesSave" type="button">Save</button></div></div>
         </details>
       </div>
 
@@ -278,6 +279,7 @@
           <h2>Paste your resume</h2>
           <p class="muted">A tough recruiter pushes back on one line at a time. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
           <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop." data-attach="resume"></textarea></label>
+          <div class="row savefoot"><span class="muted small">Saves by itself.</span><button id="resumeSave" type="button">Save</button></div>
           <div class="row"><button id="roastGet" class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
         </div>
         <div id="roastList"></div>
@@ -314,7 +316,6 @@
 
   <section id="tab-diagram" class="tab">
     <div class="card" id="picCard">
-      <h2>Diagram practice</h2>
       <p class="muted picintro">Practice the questions they ask while pointing at a schematic, a board or a slide. Answer first, then see a model answer.</p>
       <p id="picKeyNote" class="screennote small" hidden>Pictures need a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex (your ChatGPT plan). You can still practice a picture from your file. Pick it below, type your answer and compare. <button class="linkbtn small" data-keysgo>Add a key in Settings</button> <button class="linkbtn small" data-codexgo>Set up Codex instead</button></p>
       <p id="picBack" hidden><button id="picBack2" class="linkbtn small">Back to my questions</button> <span id="picBackNote" class="small" role="status"></span></p>
@@ -353,16 +354,58 @@
       <label>Your answer<textarea id="picMine" rows="4" placeholder="Type your answer first, then compare."></textarea></label>
       <p id="picMineNote" class="muted small">Your typed answers stay while you move between questions here. Save keeps the questions and model answers, not what you typed.</p>
       <div class="row"><button id="picShow" class="primary">Show the model answer</button><button id="picPrev" class="ghost" hidden>Previous</button><button id="picNext" class="ghost">Next question</button></div>
-      <div class="row"><button id="picMore" class="ghost" hidden>More questions about this picture</button><button id="picStop2" class="ghost" hidden>Stop</button></div>
+      <div class="row picquiet"><button id="picMore" class="linkbtn small" hidden>More questions about this picture</button><button id="picStop2" class="ghost" hidden>Stop</button></div>
       <p id="picCardState" class="muted small"></p>
       <p id="picHint" class="muted small" hidden>Try answering first. It sticks better. Click again to see it anyway.</p>
       <div id="picModel" class="diagmodel" aria-live="polite" hidden></div>
+      <div id="picCheck" class="piccheck" aria-live="polite" hidden></div>
+      <div class="row picsayrow" id="picSayRow" hidden><button id="picSay" class="linkbtn small" title="Saves this question to the list picked above, then opens Practice out loud with it.">Say it out loud with coaching</button><span class="muted small">Saves this question to the list picked above, then opens Practice out loud with it.</span></div>
       <div class="row picsave"><button id="picSave" class="ghost" hidden>Save these questions to my interview</button><span id="picSaveState" class="muted small" role="status" aria-live="polite"></span><button id="picAddIv" class="linkbtn small" hidden>Add an interview</button><button id="picShowSaved" class="linkbtn small" hidden>Show them in my questions</button><button id="picUndo" class="linkbtn small" hidden>Undo save</button></div>
     </div>
   </section>
 
   <section id="tab-live" class="tab">
-    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p><p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p></div></div>
+    <div class="card callsetup bankcard" id="callSetup">
+      <button type="button" id="liveIvChip" class="ivchip" aria-expanded="false" title="Change which interview this call is"></button>
+      <div class="callsetuphead"><h2>Which interview is this call?</h2><span id="liveCallDot" class="livetag" hidden><i class="livedot"></i>Live now</span></div>
+      <div class="row bankrow">
+        <select id="liveIv" aria-label="Which interview this call is for"></select>
+        <div class="seg pickkind" id="liveKind" role="group" aria-label="Real interview or practice"><button type="button" data-kind="real">Real interview</button><button type="button" data-kind="practice">Practice</button></div>
+      </div>
+      <p id="liveIvState" class="muted small pickhint"></p>
+    </div>
+    <div class="card brief" id="liveBrief" hidden></div>
+    <div class="grid livegrid">
+      <div class="card tall">
+        <div class="cardtitle"><h2>Live transcript</h2><span id="transcriptTip" class="muted small" hidden>Click a line to answer it</span></div>
+        <p class="muted small" id="transcriptEmpty">Words show here when the call starts. During the call, click any line to get an answer to it.</p>
+        <div id="transcript" aria-label="Live transcript. Click a line, or press Enter on it, to answer it."></div>
+      </div>
+      <div class="col">
+        <div class="card answercard"><h2>Latest answer</h2><span id="qTypeTag" class="qtag" hidden></span><div id="answer" class="muted">Answers show here and on the captions. Tap Right Ctrl or click the Get answer button on screen.</div><div class="matchrow"><p id="matchLine" class="matchline small" hidden></p><button id="nextMatchBtn" class="linkbtn small" hidden title="Show the next saved answer for this question (Ctrl+Shift+N)">Next match</button><button id="regenBtn" class="linkbtn small" hidden title="A completely different answer to the same question (Ctrl+Shift+R)">New answer</button></div></div>
+        <details class="card livenotes" id="liveNotesCard" hidden><summary><h2>My notes for this call</h2></summary>
+          <div id="liveNotes" class="livenotes"></div>
+        </details>
+        <div class="card" id="liveWordsCard" hidden><h2>Your words</h2>
+          <h3 class="small">Filler words</h3><div id="fillers" class="chips muted">None yet</div>
+          <h3 class="small">Words you repeat</h3><div id="repeats" class="chips muted">None yet</div></div>
+        <div class="card" id="talkCard"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
+        <div class="card" id="liveTipsCard" hidden><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
+      </div>
+    </div>
+    <details class="card livemore" id="liveMore">
+      <summary><span class="livemoretitle">More</span><span class="muted small">Test my mic and sound, help with screen questions, hands-free, fill in missing answers</span></summary>
+      <div class="card preflight" id="pfCard">
+      <div class="pfhead"><div class="grow"><h2>Check my setup</h2><p class="muted small">About 3 seconds. Say a few words when it asks. Nothing is saved, and your mic turns off after.</p></div>
+        <button id="pfRun" class="ghost">Check my setup</button></div>
+      <p id="pfState" class="muted small" role="status" aria-live="polite"></p>
+      <ul id="pfList" class="pflist" hidden></ul>
+    </div>
+      <div class="card" id="livePrepCard" hidden>
+        <h2>Fill missing answers</h2>
+        <p class="muted small">Some questions in this interview have no answer yet. This writes a sample answer for each one, so it shows right away if they ask it.</p>
+        <div class="row"><button id="livePrep" class="ghost">Fill missing answers</button><span id="livePrepState" class="muted small"></span></div>
+      </div>
     <div class="card screencard" id="screenCard">
       <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" class="switch" role="switch"> <span id="screenHelpOnText">Use Screen help</span></label></div>
       <p class="muted small screenlead">They point at something on screen and ask about it? Click <b id="screenIntroBtn">Answer about screen</b>. It floats next to Get answer over Zoom or Teams. Kindprep takes one screenshot and answers their last question.</p>
@@ -387,26 +430,8 @@
       </div>
       <p id="screenOffNote" class="muted small" hidden>Screen help is off, so nothing is captured.</p>
     </div>
-    <div class="card bankcard">
-      <h2>Interview for this call</h2>
-      <p class="muted small">When a question matches one of your saved answers, the captions show your own answer, word for word. Anything else gets a fresh AI answer.</p>
-      <div class="row bankrow"><label class="inline">Interview<select id="liveIv" aria-label="Which interview this call is for"></select></label><span id="liveIvState" class="muted small"></span></div>
-      <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
-      <p id="packNote" class="muted small"></p>
-    </div>
-    <div class="card preflight" id="pfCard">
-      <div class="pfhead"><div class="grow"><h2>Check my setup</h2><p class="muted small">About 3 seconds. Say a few words when it asks. Nothing is saved, and your mic turns off after.</p></div>
-        <button id="pfRun" class="ghost">Check my setup</button></div>
-      <p id="pfState" class="muted small" role="status" aria-live="polite"></p>
-      <ul id="pfList" class="pflist" hidden></ul>
-    </div>
-    <div class="card brief" id="liveBrief" hidden></div>
-    <div class="card" id="liveNotesCard" hidden>
-      <h2>My notes for this call</h2>
-      <div id="liveNotes" class="livenotes"></div>
-    </div>
     <div class="card handsfree">
-      <h2>Hands-free</h2>
+      <h2>Hands-free and captions</h2>
       <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
       <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
       <label class="check"><input type="checkbox" id="prepFollowUps"> Get follow-up answers ready</label>
@@ -421,27 +446,13 @@
       <p class="muted small">Drag the captions by their text, and resize them from the bottom-right corner. Click the × on the captions to close them until the next answer.</p>
       <div class="row"><button id="resetCaptions" class="ghost small">Reset captions to the middle</button></div>
     </div>
-    <div class="card" id="livePrepCard" hidden>
-      <h2>Prepare answers before the call</h2>
-      <p class="muted">Writes a sample answer for every question in your current interview, ahead of time. When they ask one of these in the call, the answer shows instantly.</p>
-      <div class="row"><button id="livePrep" class="ghost">Prepare answers now</button><span id="livePrepState" class="muted small"></span></div>
-    </div>
-    <label class="inline small bankmini" title="Which interview this call is for. You can change it any time during the call."><span>This call</span><select id="liveIvTop" aria-label="Which interview this call is for"></select></label>
-    <div class="grid">
-      <div class="card tall">
-        <h2>Live transcript</h2>
-        <p class="muted small" id="transcriptEmpty">Words show here when the call starts.</p>
-        <div id="transcript"></div>
+      <div class="card chatpick">
+        <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
+        <p id="packNote" class="muted small"></p>
+        <p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p>
       </div>
-      <div class="col">
-        <div class="card"><h2>Latest answer</h2><div class="matchrow"><span id="qTypeTag" class="qtag" hidden></span><p id="matchLine" class="matchline small" hidden></p><button id="nextMatchBtn" class="ghost small" hidden title="Show the next saved answer for this question (Ctrl+Shift+N)">Next match</button><button id="regenBtn" class="ghost small" hidden title="A completely different answer to the same question (Ctrl+Shift+R)">New answer</button></div><div id="answer" class="muted">Tap Right Ctrl, press Ctrl+Shift+Space, or click the Get answer button on screen.</div></div>
-        <div class="card"><h2>Your words</h2>
-          <h3 class="small">Filler words</h3><div id="fillers" class="chips muted">None yet</div>
-          <h3 class="small">Words you repeat</h3><div id="repeats" class="chips muted">None yet</div></div>
-        <div class="card" id="talkCard"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
-        <div class="card"><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
-      </div>
-    </div>
+    </details>
+    <label class="inline small bankmini" hidden title="Which interview this call is for. You can change it any time during the call."><span>This call</span><select id="liveIvTop" aria-label="Which interview this call is for"></select></label>
   </section>
 
   <section id="tab-facts" class="tab">
@@ -452,7 +463,7 @@
       <div class="row"><button id="draftFacts" class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
-      <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
+      <div class="row savefoot"><span id="factsSaved" class="muted small"></span><button id="saveFacts" type="button">Save</button></div>
     </div>
   </section>
 
@@ -533,7 +544,7 @@
     <details class="card more" id="bgFold"><summary><h2>Extra notes (optional)</h2></summary>
       <p class="muted">Your main facts go on the Fact sheet tab. Use this box for extras like product info, prices and FAQs.</p>
       <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..." data-attach="background"></textarea>
-      <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save notes</button><span id="bgSaved" class="muted"></span></div>
+      <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><span id="bgSaved" class="muted"></span><button id="saveBg" type="button">Save</button></div>
     </details>
   </section>
 
@@ -548,7 +559,7 @@
         <button data-sec="keys" role="tab"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2m-5 5 3 3m-6-0 2 2"/></svg>Keys</button>
         <button data-sec="ai" role="tab"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI answers</button>
         <button data-sec="calls" role="tab"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Calls and audio</button>
-        <button data-sec="trigger" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Answer keys and Screen help</button>
+        <button data-sec="trigger" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Shortcuts and screen help</button>
         <button data-sec="captions" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h4M14 15h3M7 11h10"/></svg>Captions</button>
         <button data-sec="money" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/></svg>Spending</button>
         <button data-sec="addons" role="tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Add-ons</button>
@@ -612,7 +623,7 @@
           </details>
           <div class="setrow setfoot">
             <div id="keyTest" class="small setgrow"></div>
-            <div class="setctl"><button id="testKeys" class="ghost">Test my keys</button><button id="saveKeys" class="primary">Save keys</button></div>
+            <div class="setctl"><button id="testKeys" class="ghost">Test my keys</button><button id="saveKeys" type="button">Save</button></div>
           </div>
         </div>
       </section>
@@ -622,7 +633,7 @@
         <p class="setlead">Choose how the app writes your live answers.</p>
         <div class="setgroup">
           <div class="setrow stack">
-            <div class="setinfo"><b>How to spend on live answers</b><p id="aiPlanNote" class="muted small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</p></div>
+            <div class="setinfo"><b>How to spend on live answers</b><div id="aiPlanNote" class="small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</div></div>
             <div class="setctl"><div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div></div>
           </div>
           <details class="setfold"><summary>More AI choices</summary>
@@ -645,7 +656,7 @@
             <div class="setinfo"><b>Codex on this laptop</b><div id="codexState" class="small">Not checked yet.</div></div>
             <div class="setctl"><button id="codexCheck" class="ghost">Check</button><button id="codexSignIn" class="ghost">Sign in with ChatGPT</button><button id="codexTest" class="ghost">Test Codex</button></div>
           </div>
-          <details id="codexHow" class="setfold"><summary>How to install Codex (one time)</summary>
+          <details id="codexHow" class="setfold"><summary>For advanced users. How to install Codex (one time)</summary>
             <ol class="small setsteps">
               <li>If you don't have Node.js yet, install it from nodejs.org first.</li>
               <li>Open PowerShell (press the Windows key, type PowerShell, press Enter).</li>
@@ -673,24 +684,27 @@
             <div class="setctl"><button id="dlModel" class="ghost">Download free speech model</button></div>
           </div>
           <div class="setrow stack" id="myWordsRow">
-            <div class="setinfo"><b>My words</b><span>Names and terms the app should always hear right, like HyperXite. They also help match questions and guide the AI.</span></div>
+            <div class="setinfo"><b>My words</b><span>Names and terms the app should always hear and spell right, like HyperXite. Type one and press Enter.</span></div>
             <div class="setctl wide mywords">
               <div id="myWordsList" class="wordchips" aria-live="polite"></div>
               <div class="row wordadd"><input id="myWordsNew" placeholder="Add a word, then press Enter" aria-label="Add a word to My words"><button id="myWordsAdd" class="ghost small">Add</button></div>
             </div>
           </div>
-          <label class="setrow stack">
-            <span class="setinfo"><b>Word swaps</b><span>One per line. Every answer on screen uses the new words, like team captain -> team lead.</span></span>
-            <span class="setctl wide"><textarea id="wordSwaps" rows="3" placeholder="team captain -> team lead"></textarea></span>
-          </label>
-          <label class="setrow stack">
-            <span class="setinfo"><b>Rules for every answer</b><span>The AI always follows these, over your notes and files.</span></span>
-            <span class="setctl wide"><textarea id="answerRules" rows="3" placeholder="Call it a project. Never name the class it was for."></textarea></span>
-          </label>
-          <label class="setrow">
-            <span class="setinfo"><b>Special words to listen for</b><span>More names and terms, separated by commas. Heard right too, after My words.</span></span>
-            <span class="setctl wide"><input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></span>
-          </label>
+          <div class="setrow stack setfield" id="wordSwapsRow">
+            <div class="setinfo"><b id="wordSwapsLbl">Word swaps</b><span>One swap per line, written old -> new. Every answer on screen uses the new words.</span></div>
+            <textarea id="wordSwaps" rows="5" aria-labelledby="wordSwapsLbl" placeholder="team captain -> team lead&#10;Engineering 7B -> a class project"></textarea>
+            <div class="setfieldfoot"><span class="muted small">Saves by itself.</span><button id="wordSwapsSave" type="button">Save</button></div>
+          </div>
+          <div class="setrow stack setfield" id="answerRulesRow">
+            <div class="setinfo"><b id="answerRulesLbl">Rules for every answer</b><span>The AI always follows these, even over your notes and files. One rule per line.</span></div>
+            <textarea id="answerRules" rows="5" aria-labelledby="answerRulesLbl" placeholder="Call it a project. Never name the class it was for.&#10;Keep answers under 90 seconds."></textarea>
+            <div class="setfieldfoot"><span class="muted small">Saves by itself.</span><button id="answerRulesSave" type="button">Save</button></div>
+          </div>
+          <div class="setrow stack setfield" id="keytermsRow">
+            <div class="setinfo"><b id="keytermsLbl">Older words</b><span>Words saved in an older list. My words above does the same job. Move them there to keep one list.</span></div>
+            <input id="keyterms" aria-labelledby="keytermsLbl" readonly>
+            <div class="setfieldfoot"><button id="keytermsMove" type="button" class="ghost small">Move into My words</button><button id="keytermsSave" type="button" hidden>Save</button></div>
+          </div>
         </div>
         <h3 class="setgtitle">Coaching</h3>
         <div class="setgroup">
@@ -710,9 +724,9 @@
         </div>
       </section>
 
-      <section class="setsec" data-sec="trigger" aria-label="Answer keys and Screen help">
-        <h2 class="sethead">Answer keys and Screen help</h2>
-        <p class="setlead">How you ask for an answer during a call.</p>
+      <section class="setsec" data-sec="trigger" aria-label="Shortcuts and screen help">
+        <h2 class="sethead">Shortcuts and screen help</h2>
+        <p class="setlead">The keys and buttons that ask for an answer during a call.</p>
         <div class="setgroup">
           <label class="setrow">
             <span class="setinfo"><b>Tap Right Ctrl</b><span>Tap it by itself to get an answer.</span></span>
@@ -730,10 +744,10 @@
             <span class="setinfo"><b>Hide the captions when I share my screen</b><span>People on the call won't see them.</span></span>
             <input type="checkbox" id="hideFromShare" class="switch" role="switch">
           </label>
-          <details class="setfold"><summary>Answer keys</summary>
+          <details class="setfold"><summary>More shortcut keys</summary>
             <label class="setrow"><span class="setinfo"><b>Mouse button</b></span><span class="setctl wide"><select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></span></label>
             <label class="setrow"><span class="setinfo"><b>Extra key</b><span>Optional. Click the box, then press a key.</span></span><span class="setctl wide"><input id="triggerAccelerator" placeholder="Click, then press a key"></span></label>
-            <label class="setrow"><span class="setinfo"><b>Expand my answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Longer answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
             <label class="setrow"><span class="setinfo"><b>Next match key</b><span>During a call, shows the next saved answer for the same question.</span></span><span class="setctl wide"><input id="nextMatchAccelerator" placeholder="Click, then press keys"></span></label>
             <label class="setrow"><span class="setinfo"><b>Stop and hide key</b><span>Stops a Screen help answer and Capture by itself, and hides the captions. Press it again to show the captions.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
           </details>
@@ -742,7 +756,7 @@
         <h3 class="setgtitle">Screen help</h3>
         <div class="setgroup" id="screenSettings">
           <label class="setrow">
-            <span class="setinfo"><b>Screen help</b><span>A button on Live call that takes one screenshot and answers from your prep. Use it only where AI help is allowed. To stop it fast, press the Stop and hide key (set under Answer keys).</span></span>
+            <span class="setinfo"><b>Screen help</b><span>A button on the Live call page that takes one screenshot and answers from your prep. Use it only where AI help is allowed. To stop it fast, press the Stop and hide key (under More shortcut keys).</span></span>
             <input type="checkbox" id="screenHelp" class="switch" role="switch">
           </label>
           <label class="setrow">
@@ -751,7 +765,7 @@
           </label>
           <label class="setrow">
             <span class="setinfo"><b>Which screen to look at</b><span>Kindprep takes a picture of one screen. This only matters when you have two or more screens.</span></span>
-            <span class="setctl wide"><select id="screenWhich"><option value="button">The screen the Answer about screen button is on</option><option value="main">My main screen</option><option value="other">My other screen</option></select></span>
+            <span class="setctl wide"><select id="screenWhich"><option value="button">The screen where the button is</option><option value="main">My main screen</option><option value="other">My other screen</option></select></span>
           </label>
           <label class="setrow">
             <span class="setinfo"><b>Screen help key</b><span>Works during a Live call, from any app like Zoom or Teams. The answer shows in the captions. It doesn't take the key from other apps outside a call.</span></span>
@@ -770,7 +784,7 @@
         <div class="setgroup">
           <label class="setrow"><span class="setinfo"><b>Text color</b></span><span class="setctl"><input id="color" type="color" class="swatch"></span></label>
           <label class="setrow"><span class="setinfo"><b>Text size</b></span><span class="setctl range"><input id="fontSize" type="range" min="12" max="48"><span id="fontSizeV" class="setval"></span></span></label>
-          <label class="setrow"><span class="setinfo"><b>Box width</b></span><span class="setctl range"><input id="width" type="range" min="200" max="1400"><span id="widthV" class="setval"></span></span></label>
+          <label class="setrow"><span class="setinfo"><b>Box width (pixels)</b></span><span class="setctl range"><input id="width" type="range" min="200" max="1400"><span id="widthV" class="setval"></span></span></label>
           <label class="setrow"><span class="setinfo"><b>Lines showing at once</b></span><span class="setctl range"><input id="lines" type="range" min="1" max="10"><span id="linesV" class="setval"></span></span></label>
           <label class="setrow"><span class="setinfo"><b>Background darkness</b><span>0 means no box.</span></span><span class="setctl range"><input id="opacity" type="range" min="0" max="0.9" step="0.05"><span id="opacityV" class="setval"></span></span></label>
           <details class="setfold"><summary>Caption lines and button</summary>
@@ -799,12 +813,12 @@
       </section>
 
       <section class="setsec" data-sec="money" aria-label="Spending">
-        <h2 class="sethead">Money spent</h2>
+        <h2 class="sethead">Spending</h2>
         <p class="setlead">Paid AIs and Deepgram, added up by the app. Free choices count as $0. These are close estimates. Your real bill is on each service's website.</p>
         <div class="setgroup">
           <label class="setrow">
             <span class="setinfo"><b>Spending limit per call</b><span>In dollars.</span></span>
-            <span class="setctl"><input id="dailyCapUSD" type="number" min="0" step="0.5" class="setnum"></span>
+            <span class="setctl"><input id="dailyCapUSD" type="number" min="0" step="0.5" class="setnum" aria-label="Spending limit per call, in dollars"><button id="dailyCapSave" type="button">Save</button></span>
           </label>
           <div class="setrow setblock"><div id="spendBox" class="spend"><span class="muted">Nothing spent yet.</span></div></div>
         </div>
@@ -816,7 +830,7 @@
         <p class="setlead">Extra tools for live calls. Each one stays off until you turn it on.</p>
         <div class="setgroup" id="addonsCard">
           <label class="setrow">
-            <span class="setinfo"><b>Cue cards</b><span>Show 3 short key points instead of a full script, so you sound natural. Pick full or points on the Live call page.</span></span>
+            <span class="setinfo"><b>Cue cards</b><span>Show 3 short key points instead of a full script, so you sound natural. Pick full or points under More on the Live call page.</span></span>
             <input type="checkbox" id="addonCueCards" class="switch" role="switch">
           </label>
           <label class="setrow">
@@ -824,11 +838,11 @@
             <input type="checkbox" id="addonChips" class="switch" role="switch">
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Before you join</b><span>A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></span>
+            <span class="setinfo"><b>Before you join</b><span>A small card at the top of Home and the Live call page before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></span>
             <input type="checkbox" id="addonBrief" class="switch" role="switch">
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Round modes</b><span>Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></span>
+            <span class="setinfo"><b>Round modes</b><span>Tell the app if a round is behavioral, technical or a design review, and answers take that shape. You set it on each interview's Interview questions page.</span></span>
             <input type="checkbox" id="addonRoundModes" class="switch" role="switch">
           </label>
         </div>
@@ -839,9 +853,9 @@
         <p class="setlead">Filler words to count, one per line. Only your voice is counted.</p>
         <div class="setgroup">
           <div class="setrow setblock">
-            <textarea id="fillerWords" rows="8" aria-label="Words to count"></textarea>
+            <textarea id="fillerWords" rows="8" aria-label="Words to count, one per line"></textarea>
           </div>
-          <div class="setrow setfoot"><span class="setgrow"></span><div class="setctl"><button id="saveFillers" class="primary">Save words</button></div></div>
+          <div class="setrow setfoot"><span class="setgrow"></span><div class="setctl"><button id="saveFillers" type="button">Save</button></div></div>
         </div>
       </section>
 
@@ -879,6 +893,13 @@
           <div class="setrow">
             <div class="setinfo"><b>Setup guide</b><span>Walks you through keys, facts and your voice again.</span></div>
             <div class="setctl"><button id="guideAgain" class="ghost">Open setup guide</button></div>
+          </div>
+        </div>
+        <h3 class="setgtitle">Updates</h3>
+        <div class="setgroup">
+          <div class="setrow">
+            <div class="setinfo"><b>App version</b><span class="version" id="version"></span><span id="updateState" class="muted small">Checking for updates...</span></div>
+            <div class="setctl sideupdate"><button id="updateInstall" class="primary small" hidden>Update now</button><button id="updateCheck" class="ghost small">Check for updates</button></div>
           </div>
         </div>
         <h3 class="setgtitle">Help us fix it</h3>

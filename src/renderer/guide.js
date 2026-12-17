@@ -98,8 +98,8 @@
     {
       title: "You're ready",
       html: () => `<p class="lead">Here's how to use it on a call.</p>
-        <ol><li>Put on <b>headphones</b>.</li><li>Optional: on the Live call page, pick which interview this call is for. Then click <b>Start call</b>.</li>
-        <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound.</li>
+        <ol><li>Put on <b>headphones</b>.</li><li>Click <b>Start call</b>. Pick which interview this is, and if it is real or practice.</li>
+        <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound. You can also click any line in the Live call transcript to answer it.</li>
         <li>A bold line shows first. Your full answer follows below it. Yellow wavy numbers mean "double check".</li>
         <li>Before a real call, share your screen in a test Zoom. Make sure the captions don't show. Share a <b>window</b>, not your whole screen.</li></ol>
         <p class="muted small">Home shows what's still left to set up.</p>`,

@@ -2,17 +2,62 @@
 const $ = (id) => document.getElementById(id);
 const api = window.rm;
 let S = null; let inCall = false;
-let factsDirty = false; // the fact sheet box has changes that are not saved yet
 
 // ---------- logos ----------
 // Fills every <i data-logo="..."> with the real app logo (logos.js).
 function paintLogos(root = document) { root.querySelectorAll('[data-logo]').forEach((el) => { if (!el.dataset.done) { el.innerHTML = window.Logos ? Logos.logo(el.dataset.logo, Number(el.dataset.size) || 18) : ''; el.dataset.done = '1'; } }); }
 paintLogos();
 
+// ---------- one Save button for every box she types in (1.0.10) ----------
+// Quiet and off when nothing changed. The main button when there are changes. Green "Saved ✓" for 2 seconds after.
+// A box that saves by itself (as you type, or when you click away) still shows "Saved ✓", so she can trust it.
+// read() gives the box's text now; write(text) saves it. reset() says the box now shows what is saved.
+// auto: the one save pattern for text boxes. It saves by itself a moment after you stop typing (and when you click away);
+// the button is only a small note: nothing when saved, "Save now" while you type, then a green "Saved ✓".
+function SaveBtn(btn, { read, write, fields = [], autosave = 0, onBlur = false, label = 'Save', auto = false }) {
+  if (auto && !autosave) autosave = 900;
+  if (auto) onBlur = true;
+  let base = read(); let busy = false; let doneT = 0; let autoT = 0; let again = false;
+  btn.type = 'button'; btn.classList.add('savebtn'); btn.classList.toggle('autonote', auto);
+  const paint = (state) => {
+    btn.dataset.state = state; btn.textContent = state === 'saved' ? 'Saved ✓' : state === 'saving' ? 'Saving...' : auto ? (state === 'dirty' ? 'Save now' : '') : label;
+    btn.disabled = state !== 'dirty';
+    if (auto) { btn.classList.remove('primary'); btn.classList.add('linkbtn', 'small'); btn.classList.remove('ghost'); } else { btn.classList.toggle('primary', state === 'dirty'); btn.classList.toggle('ghost', state !== 'dirty'); }
+    btn.setAttribute('aria-label', state === 'dirty' ? `${label}. You have changes that are not saved.` : state === 'saved' ? 'Saved' : `${label}. Nothing to save.`);
+  };
+  const dirty = () => read() !== base;
+  const update = () => { if (busy) return; if (btn.dataset.state === 'saved' && !dirty()) return; clearTimeout(doneT); paint(dirty() ? 'dirty' : 'clean'); };
+  async function save() {
+    clearTimeout(autoT);
+    if (busy) { again = true; return; }
+    if (!dirty()) { if (btn.dataset.state === 'dirty') paint('clean'); return; }
+    const v = read(); busy = true; paint('saving');
+    try { await write(v); base = v; busy = false; paint('saved'); clearTimeout(doneT); doneT = setTimeout(() => { if (btn.dataset.state === 'saved') paint(dirty() ? 'dirty' : 'clean'); }, 2000); }
+    catch (e) { busy = false; paint('dirty'); warn((e && e.message && !/invoking remote/.test(e.message) ? e.message : '') || 'Could not save. Try again.'); }
+    if (again) { again = false; if (dirty()) save(); }
+  }
+  btn.addEventListener('click', save);
+  for (const f of fields) {
+    f.addEventListener('input', () => { update(); if (autosave) { clearTimeout(autoT); autoT = setTimeout(save, autosave); } });
+    if (onBlur) f.addEventListener('change', save);
+    f.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+  }
+  paint('clean');
+  return { update, save, dirty, reset(v = read()) { base = v; if (!busy && btn.dataset.state !== 'saved') paint(dirty() ? 'dirty' : 'clean'); },
+    flash() { clearTimeout(doneT); paint('saved'); doneT = setTimeout(() => { if (btn.dataset.state === 'saved') paint(dirty() ? 'dirty' : 'clean'); }, 2000); } };
+}
+// A button that adds or saves right away (Add, Save this sample): green "Saved ✓" for 2 seconds, then its own words again.
+function flashSaved(btn, text = 'Saved ✓') {
+  if (!btn) return; const was = btn.dataset.label || btn.textContent; btn.dataset.label = was;
+  btn.classList.add('savedflash'); btn.textContent = text; clearTimeout(btn._flashT);
+  btn._flashT = setTimeout(() => { btn.classList.remove('savedflash'); btn.textContent = was; }, 2000);
+}
+window.SaveBtn = SaveBtn; window.flashSaved = flashSaved;
+
 // ---------- your page photos ----------
 // Each page's banner can show your own photo. The bytes come from %APPDATA%\Kindprep\photos through the main process.
 const PHOTO_SLOTS = [['celebrate', 'Celebration (your own GIF or video when you move on)'], ['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
-  ['learned', 'What the app learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
+  ['learned', 'What the app learned'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
   const key = JSON.stringify(photos); if (key === photoKey) return; photoKey = key;
@@ -154,11 +199,11 @@ addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'a
 const PAGES = {
   home: { title: 'Home' },
   interviews: { title: 'My interviews' },
-  practice: { title: 'Practice', sec: 'interview', sub: 'practice', group: 'practice', tab: 'Say it out loud' },
+  practice: { title: 'Practice out loud', sec: 'interview', sub: 'practice', group: 'practice', tab: 'My questions' },
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
-  tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
-  roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
-  diagram: { title: 'Diagram practice', group: 'practice', tab: 'Diagram practice' },
+  tech: { title: 'Practice out loud', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
+  roast: { title: 'Practice out loud', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
+  diagram: { title: 'Diagram practice' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
@@ -238,20 +283,21 @@ function fill(s) {
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || ''; $('screenAccelerator').value = s.screenAccelerator || '';
   const nk = s.nextMatchAccelerator ? ` (${s.nextMatchAccelerator})` : ''; $('nextMatchBtn').title = `Show the next saved answer for this question${nk}`;
-  $('dailyCapUSD').value = s.dailyCapUSD;
+  if (document.activeElement !== $('dailyCapUSD') && !SB.cap.dirty()) { $('dailyCapUSD').value = s.dailyCapUSD; SB.cap.reset(); }
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
   document.querySelectorAll('#themeSeg [data-theme-pick]').forEach((b) => b.classList.toggle('on', b.dataset.themePick === (s.theme === 'dark' ? 'dark' : 'light')));
   $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveHideHead').checked = Boolean(s.hideHeadline); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
   $('talkCard').hidden = s.echoFilter !== false; // on laptop speakers both voices reach your mic, so talk time would be wrong
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
-  if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
-  for (const k of ['wordSwaps', 'answerRules']) if (document.activeElement !== $(k)) $(k).value = s[k] || '';
+  // Boxes with unsaved changes keep what she typed; the rest show what is saved.
+  for (const k of ['keyterms', 'wordSwaps', 'answerRules']) if (document.activeElement !== $(k) && !SB[k].dirty()) { $(k).value = s[k] || ''; SB[k].reset(); }
+  $('keytermsRow').hidden = !String(s.keyterms || '').trim(); // My words does the same job; this old list shows only when it has words
   renderMyWords(s.myWords || []);
-  if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
+  if (document.activeElement !== $('factSheet') && !SB.facts.dirty()) { $('factSheet').value = s.factSheet || ''; SB.facts.reset(); }
   showSamples(s.voiceSamples || []);
-  if (document.activeElement !== $('background')) $('background').value = s.background || '';
-  if (document.activeElement !== $('fillerWords')) $('fillerWords').value = (s.fillerWords || []).join('\n');
+  if (document.activeElement !== $('background') && !SB.bg.dirty()) { $('background').value = s.background || ''; SB.bg.reset(); }
+  if (document.activeElement !== $('fillerWords') && !SB.fillers.dirty()) { $('fillerWords').value = (s.fillerWords || []).join('\n'); SB.fillers.reset(); }
   for (const k of Object.keys(LOOK)) {
     if (document.activeElement !== $(k)) $(k).value = s.overlay[k];
     const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
@@ -259,7 +305,7 @@ function fill(s) {
   $('showRules').checked = Boolean(s.overlay.showRules);
   applyPhotos(s.photos || {});
   renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
-  if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
+  if (document.activeElement !== $('resumeText') && !SB.resume.dirty()) { $('resumeText').value = s.resumeText || ''; SB.resume.reset(); }
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
   if (window.Vision) window.Vision.settings(s); // Screen help and Diagrams follow the settings
 }
@@ -267,12 +313,13 @@ function fill(s) {
 // ---------- what I learned (style notes from practice) ----------
 function renderLearned(list) {
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#learnedList')) return; // don't redraw while you type
-  $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button class="ghost" data-ldel="${esc(n.id)}">Delete</button></div>`).join('')
+  $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" aria-label="What the app learned" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button data-lsave="1">Save</button><button class="ghost" data-ldel="${esc(n.id)}">Delete</button></div>`).join('')
     : '<p class="muted">Nothing yet. Practice a few questions and this list fills in by itself.</p>';
-  $('learnedList').querySelectorAll('input').forEach((inp) => inp.addEventListener('change', () => {
-    const id = inp.closest('.learned').dataset.id; const text = inp.value.trim();
-    save({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) });
-  }));
+  $('learnedList').querySelectorAll('.learned').forEach((row) => {
+    const inp = row.querySelector('input'); const id = row.dataset.id;
+    SaveBtn(row.querySelector('[data-lsave]'), { read: () => inp.value.trim(), fields: [inp], auto: true,
+      write: (text) => api.saveSettings({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) }).then((s) => { S = s; }) });
+  });
   $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => save({ styleNotes: (S.styleNotes || []).filter((n) => n.id !== b.dataset.ldel) })));
 }
 function renderBest(list) {
@@ -285,9 +332,21 @@ $('learnedAdd').addEventListener('click', () => {
   save({ styleNotes: [...(S.styleNotes || []), { id: `sn-${Date.now().toString(36)}`, text, from: 'added by you', at: new Date().toISOString() }] });
   $('learnedNew').value = '';
 });
-$('resumeText').addEventListener('change', () => save({ resumeText: $('resumeText').value }));
 document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener('change', () => save({ techTopics: [...document.querySelectorAll('#techTopics input:checked')].map((x) => x.value) })));
 const save = (patch) => api.saveSettings(patch).then(fill);
+// The Save buttons for the text boxes in Settings, My facts and Resume roast (see SaveBtn above).
+const tbox = (id, key, opts = {}) => SaveBtn($(opts.btn || `${id}Save`), { read: () => $(id).value, write: (v) => save({ [key]: opts.conv ? opts.conv(v) : v }), fields: [$(id)], auto: true, ...opts });
+const SB = {
+  wordSwaps: tbox('wordSwaps', 'wordSwaps', { conv: (v) => v.slice(0, 2000) }),
+  answerRules: tbox('answerRules', 'answerRules', { conv: (v) => v.slice(0, 2000) }),
+  keyterms: tbox('keyterms', 'keyterms'),
+  resume: tbox('resumeText', 'resumeText', { btn: 'resumeSave' }),
+  cap: tbox('dailyCapUSD', 'dailyCapUSD', { btn: 'dailyCapSave', conv: (v) => Number(v) || 0 }),
+  fillers: tbox('fillerWords', 'fillerWords', { btn: 'saveFillers', conv: (v) => v.split('\n').map((w) => w.trim()).filter(Boolean) }),
+  facts: tbox('factSheet', 'factSheet', { btn: 'saveFacts' }),
+  bg: tbox('background', 'background', { btn: 'saveBg' }),
+};
+$('keyterms').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); SB.keyterms.save(); } });
 
 // Turning Screen help off also turns off Capture by itself, so it never comes back on by surprise.
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save(k === 'screenHelp' ? ($(k).checked ? { screenHelp: true, screenHelpSeen: false } : { screenHelp: false, screenAuto: false }) : { [k]: $(k).checked })));
@@ -299,10 +358,13 @@ async function showPlans() {
   const { plans, chosen } = await api.aiPlans();
   document.querySelectorAll('#aiPlan button').forEach((b) => b.classList.toggle('on', b.dataset.plan === chosen));
   const p = plans[chosen];
-  $('aiPlanNote').textContent = chosen && p && p.smart
-    ? `${PLAN_TEXT[chosen]} Answers from ${p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0]}, ${perAnswerText(p.usd)}. If it runs out of credit, the backup AI answers instead.`
-    : !(plans.cheapest.smart || plans.balanced.smart || plans.best.smart) ? 'Pick one and the app chooses the AIs for you. Add a key in the Keys section to see prices.'
-    : `Pick one and the app chooses the AIs for you. Save money is ${perAnswerText(plans.cheapest.usd)}, Balanced ${perAnswerText(plans.balanced.usd)}, Best answers ${perAnswerText(plans.best.usd)}.`;
+  const priced = plans.cheapest.smart || plans.balanced.smart || plans.best.smart;
+  const NAMES = { cheapest: 'Save money', balanced: 'Balanced', best: 'Best answers' };
+  const now = chosen && p ? `<p class="small"><b>Now using ${NAMES[chosen]}.</b> ${esc(PLAN_TEXT[chosen])}${p.smart ? ` Answers from ${esc(p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0])}.` : ''} If it runs out of credit, the backup AI answers instead.</p>`
+    : '<p class="small"><b>Now using your own mix</b> (set under More AI choices). Pick one below to let the app choose.</p>';
+  const rows = priced ? `<ul class="planprices">${['cheapest', 'balanced', 'best'].map((k) => `<li class="${k === chosen ? 'on' : ''}"><b>${NAMES[k]}</b><span>${esc(perAnswerText(plans[k].usd))}</span></li>`).join('')}</ul>`
+    : '<p class="muted small">Add a key in the Keys section to see prices.</p>';
+  $('aiPlanNote').innerHTML = now + rows;
 }
 document.querySelectorAll('#aiPlan button').forEach((b) => b.addEventListener('click', async () => {
   const r = await api.setAiPlan(b.dataset.plan);
@@ -315,8 +377,6 @@ $('liveHideHead').addEventListener('change', () => save({ hideHeadline: $('liveH
 $('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExpand').checked }));
 $('resetCaptions').addEventListener('click', () => save({ overlay: { x: null, y: null, width: 620, lines: 3, buttonX: null, buttonY: null } }));
 $('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));
-$('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
-for (const k of ['wordSwaps', 'answerRules']) $(k).addEventListener('change', () => save({ [k]: $(k).value.slice(0, 2000) }));
 // ---------- money spent ----------
 const SPEND_NAMES = { claude: 'Claude', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini', groq: 'Groq', deepgram: 'Deepgram (hearing the call)' };
 const money = (n) => (n > 0 && n < 0.01 ? 'under $0.01' : `$${(n || 0).toFixed(2)}`);
@@ -329,7 +389,6 @@ async function showSpending() {
 }
 window.showSpending = showSpending;
 showSpending();
-$('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
 for (const [k, conv] of Object.entries(LOOK)) {
   $(k).addEventListener('input', () => {
     const v = $(`${k}V`); if (v) v.textContent = $(k).value;
@@ -338,7 +397,6 @@ for (const [k, conv] of Object.entries(LOOK)) {
 }
 $('showRules').addEventListener('change', () => save({ overlay: { showRules: $('showRules').checked } }));
 $('resetPos').addEventListener('click', () => save({ overlay: { x: null, y: null, buttonX: null, buttonY: null } }));
-$('saveFillers').addEventListener('click', () => save({ fillerWords: $('fillerWords').value.split('\n').map((w) => w.trim()).filter(Boolean) }));
 
 // ---------- Settings layout: a list of sections on the left, one section on the right (like macOS and Linear) ----------
 const SET_SECS = [...document.querySelectorAll('#setNav [data-sec]')].map((b) => b.dataset.sec);
@@ -435,25 +493,27 @@ async function refreshKeys() {
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
   warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On this laptop (free)" in Settings.' : '', 'settings');
 }
-$('saveKeys').addEventListener('click', async () => {
-  for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']]) {
-    const v = $(id).value.trim(); if (!v) continue;
-    const r = await api.setKey(name, v);
-    if (!r.ok) warn(r.error || 'Could not save key.');
-    $(id).value = '';
-  }
-  refreshKeys();
-});
+// Save keys: on when a key box has something in it. The boxes empty after saving (keys are never shown again).
+const KEY_BOXES = [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']];
+const keysBtn = SaveBtn($('saveKeys'), { read: () => KEY_BOXES.map(([, id]) => $(id).value.trim()).join(''), fields: KEY_BOXES.map(([, id]) => $(id)),
+  write: async () => {
+    let bad = '';
+    for (const [name, id] of KEY_BOXES) {
+      const v = $(id).value.trim(); if (!v) continue;
+      const r = await api.setKey(name, v);
+      if (!r.ok) bad = r.error || 'Could not save key.'; else $(id).value = '';
+    }
+    refreshKeys(); if (bad) throw new Error(bad);
+  } });
+keysBtn.reset('');
+for (const [, id] of KEY_BOXES) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); keysBtn.save(); } });
 
 // ---------- background ----------
-$('saveBg').addEventListener('click', async () => {
-  await save({ background: $('background').value });
-  $('bgSaved').textContent = 'Saved'; setTimeout(() => { $('bgSaved').textContent = ''; }, 2000);
-});
+
 $('bgFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   const text = await f.text();
-  $('background').value = `${$('background').value}\n\n--- ${f.name} ---\n${text}`.trim();
+  $('background').value = `${$('background').value}\n\n--- ${f.name} ---\n${text}`.trim(); SB.bg.update();
 });
 
 // ---------- my files ----------
@@ -635,6 +695,9 @@ function setLive(on) {
   document.body.classList.toggle('incall', on); // during a call, Answer now and End call stay on every page
   $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on; if (!on) closeCallMore();
   $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
+  $('transcript').classList.toggle('canask', on); $('transcriptTip').hidden = !on; // lines answer when clicked only during a call
+  $('transcript').querySelectorAll('.line').forEach((l) => lineAskable(l, on));
+  $('liveCallDot').hidden = true; // the top bar already says Live
   if (!on) { $('nextMatchBtn').hidden = true; $('regenBtn').hidden = true; }
   window.IV?.reload(); // the call's interview shows during the call and is cleared after it
 }
@@ -648,7 +711,8 @@ api.onTranscript((t) => {
   const box = $('transcript'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   if (!interim[t.speaker]) {
     const el = document.createElement('div'); el.className = `line ${t.speaker}`;
-    el.innerHTML = `<b>${t.speaker === 'me' ? 'You' : 'Them'}</b><span></span>`;
+    el.innerHTML = `<b>${t.speaker === 'me' ? 'You' : 'Them'}</b><span></span><i class="askchip" aria-hidden="true">Answer this</i>`;
+    lineAskable(el, inCall);
     box.appendChild(el); interim[t.speaker] = el;
     // 1.0.8: a long call keeps the newest 400 lines on screen (the full transcript is still saved for the report).
     while (box.childElementCount > 400 && box.firstElementChild !== interim.me && box.firstElementChild !== interim.them) box.firstElementChild.remove();
@@ -659,8 +723,23 @@ api.onTranscript((t) => {
   if (atBottom) box.scrollTop = box.scrollHeight;
 });
 
+// 1.0.10: during a call, click a line (or Tab to it and press Enter) to get an answer to exactly that line.
+function lineAskable(el, on) {
+  if (on) { el.tabIndex = 0; el.setAttribute('role', 'button'); el.title = 'Answer this line'; }
+  else { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('title'); }
+}
+function askLine(el) {
+  if (!inCall || !el) return;
+  const text = (el.querySelector('span')?.textContent || '').trim(); if (!text) return;
+  $('transcript').querySelectorAll('.line.asked').forEach((x) => x.classList.remove('asked')); el.classList.add('asked');
+  Promise.resolve(api.answerLine(text)).catch((e) => warn(e?.message || 'Could not answer that line.'));
+}
+$('transcript').addEventListener('click', (e) => { const el = e.target.closest('.line'); if (el && !(getSelection && String(getSelection()).length > 2)) askLine(el); });
+$('transcript').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('line')) { e.preventDefault(); askLine(e.target); } });
+
 api.onStats((s) => {
   const f = Object.entries(s.filler).sort((a, b) => b[1] - a[1]);
+  if (f.length || s.repeated.length) $('liveWordsCard').hidden = false; // the filler card shows once there is something in it
   $('fillers').innerHTML = f.length ? f.map(([w, n]) => `<span class="chip ${n >= 5 ? 'hot' : ''}">${esc(w)} ${n}</span>`).join('') : 'None yet';
   $('repeats').innerHTML = s.repeated.length ? s.repeated.map(([w, n]) => `<span class="chip">${esc(w)} ${n}</span>`).join('') : 'None yet';
   const total = s.talkMs.me + s.talkMs.them; const me = total ? Math.round((s.talkMs.me / total) * 100) : 0;
@@ -709,7 +788,7 @@ function showMatch(m) {
     : m.followUp && m.ready === 'kept' ? 'A follow-up. Your kept answer from the Follow-up drill.'
     : m.followUp && m.ready ? 'A follow-up. This answer was made ready during your last one.'
     : m.followUp ? `${m.viaNext ? 'New AI answer. ' : ''}A follow-up, so the answer builds on your last one.`
-    : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.'}`;
+    : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest saved question (${m.pct}% match) ${q(m.question)}` : 'No saved answers to match yet.'}`;
   const btn = $('nextMatchBtn');
   btn.hidden = !inCall || !(m.matched || m.total || m.ready);
   if (m.ready) { btn.textContent = 'Fresh AI answer'; return; }
@@ -728,13 +807,13 @@ api.onNudge((n) => {
   const el = document.createElement('div'); el.className = 'tip';
   el.textContent = `${n.nudge}${n.line ? ` · Try: ${n.line}` : ''}`;
   if ($('tips').querySelector('.muted')) $('tips').innerHTML = '';
-  $('tips').prepend(el);
+  $('tips').prepend(el); $('liveTipsCard').hidden = false;
 });
 
 let sttWarned = false;
 api.onStatus((st) => {
   if (st.keyHeard) { $('trigNotes').textContent = `Your answer key works. Heard it at ${new Date(st.keyHeard).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}.${inCall ? '' : ' Start a call to get answers.'}`; if (!inCall) warn('Your answer key works. Start a call first to get answers.'); return; }
-  if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
+  if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'Your shortcut keys work.' : '');
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
   if (st.catalog) buildModelMenus(st.catalog);
   if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so Kindprep switched to current ones: ${st.modelChanges.join(', ')}.`);
@@ -1039,18 +1118,14 @@ $('dlModel').addEventListener('click', async () => {
 modelState();
 
 // ---------- my facts ----------
-$('factSheet').addEventListener('input', () => { factsDirty = true; $('factsSaved').textContent = 'Not saved yet'; });
-$('saveFacts').addEventListener('click', async () => {
-  factsDirty = false; await save({ factSheet: $('factSheet').value });
-  $('factsSaved').textContent = 'Saved'; setTimeout(() => { $('factsSaved').textContent = ''; }, 2000);
-});
+
 $('draftFacts').addEventListener('click', async () => {
   if ($('factSheet').value.trim() && !confirm('Replace what is in the box with a new draft? (It is not saved until you click Save.)')) return;
   $('draftFacts').disabled = true; $('factsState').textContent = 'Reading your library. This takes about 30 to 60 seconds...';
   const r = await api.draftFacts();
   $('draftFacts').disabled = false;
   if (!r.ok) { $('factsState').textContent = ''; warn(r.error); return; }
-  $('factSheet').value = r.text; factsDirty = true;
+  $('factSheet').value = r.text; SB.facts.update();
   $('factsState').textContent = 'Draft ready. Check every number, then click Save.';
 });
 
@@ -1101,7 +1176,7 @@ $('vSave').addEventListener('click', () => {
   const q = $('vqCustom').value.trim() || $('vq').value;
   save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
   if (vHeard) offerMyWords(vHeard, a); vHeard = '';
-  $('vText').value = ''; vSaveState(); $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
+  $('vText').value = ''; vSaveState(); $('vqCustom').value = ''; $('vState').textContent = 'Saved. Record another, or you are done.'; flashSaved($('vSave'));
 });
 
 // ---------- Ask your calls (Call reports) ----------
@@ -1158,7 +1233,12 @@ function addMyWords(words) {
   }
   return save({ myWords: cur.slice(0, 100) });
 }
-$('myWordsAdd').addEventListener('click', () => { const v = $('myWordsNew').value; if (!v.trim()) { $('myWordsNew').focus(); return; } addMyWords(v.split(',')); $('myWordsNew').value = ''; $('myWordsNew').focus(); });
+$('keytermsMove').addEventListener('click', async () => {
+  const words = $('keyterms').value.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+  if (words.length) await addMyWords(words);
+  $('keyterms').value = ''; await save({ keyterms: '' });
+});
+$('myWordsAdd').addEventListener('click', () => { const v = $('myWordsNew').value; if (!v.trim()) { $('myWordsNew').focus(); return; } addMyWords(v.split(',')).then(() => flashSaved($('myWordsAdd'))); $('myWordsNew').value = ''; $('myWordsNew').focus(); });
 $('myWordsNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('myWordsAdd').click(); } });
 // "Add HyperXite to My words?" after she fixes a misheard word (a saved answer, or a sample's transcript).
 const wordsSkipped = new Set(); let offerTimer = null;
@@ -1287,7 +1367,7 @@ window.runPreflight = runPreflight;
 $('pfRun').addEventListener('click', runPreflight);
 // The small "Check my setup" link in the Start call picker: closes it (the mic it opened turns off) and runs the check.
 for (const [btn, dlg] of [['consentCheck', 'consent'], ['callPickCheck', 'callPickDlg']]) {
-  $(btn).addEventListener('click', () => { $(dlg).close(); showTab('live'); $('pfCard').scrollIntoView({ block: 'start' }); setTimeout(runPreflight, 150); });
+  $(btn).addEventListener('click', () => { $(dlg).close(); showTab('live'); $('liveMore').open = true; $('pfCard').scrollIntoView({ block: 'start' }); setTimeout(runPreflight, 150); });
 }
 
 // ---------- home: what's ready and what's left ----------
@@ -1298,11 +1378,11 @@ function readiness() {
   const status = NavStatus.readiness(S, KEYS, CATALOG, keysLoaded);
   if (!status) return [];
   return [
-    { ok: status.ai, title: 'AI key', text: status.ai ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
+    { ok: status.ai, title: 'AI key', text: status.ai ? 'The AI that writes your answers is ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
     { ok: status.speech, title: 'Speech-to-text', text: S.sttEngine !== 'deepgram' ? 'Free speech-to-text on this laptop.' : status.speech ? 'Deepgram hears the call.' : 'Add a Deepgram key, or switch to free speech-to-text in Settings.', tab: 'settings' },
     { ok: status.facts, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
     { ok: status.voice, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
-    { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Import the export .zip when the email arrives.', tab: 'library', optional: true },
+    { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Bring in your Claude chats so answers can use your notes. Claude emails you a download link.', tab: 'library', optional: true },
     { ok: PRACTICED > 0 || Object.keys(S.arenaWins || {}).length > 0, title: 'Practice one question', text: 'Answer a question out loud and get one thing to fix.', tab: 'practice', optional: true },
   ];
 }
@@ -1324,7 +1404,7 @@ function refreshHome() {
   const status = NavStatus.readiness(S, KEYS, CATALOG, keysLoaded);
   if (!status) return;
   NavStatus.paint($('dotKeys'), status.settings, 'Settings',
-    'your answer AIs and speech-to-text are ready.', 'finish setting up an answer AI and speech-to-text.');
+    'the answer AI and speech-to-text are ready.', 'finish setting up the answer AI and speech-to-text.');
   NavStatus.paint($('dotFacts'), status.facts, 'My facts',
     'your fact sheet has at least 200 characters.', 'add 200 characters to your fact sheet and save it.');
   NavStatus.paint($('dotVoice'), status.voice, 'My voice',
@@ -1418,10 +1498,10 @@ $('testKeys').addEventListener('click', async () => {
 
 // ---------- Codex with your ChatGPT plan ----------
 function showCodex(r, extra = '') {
-  const line = !r.found ? 'Not installed on this laptop yet. Open "How to install Codex" below.'
+  const line = !r.found ? 'Not installed on this laptop. That is fine. Codex is optional, for advanced users.'
     : r.signedIn ? `✓ Installed and signed in. ${r.msg && r.msg !== 'Signed in.' ? r.msg : ''}` : 'Installed, but not signed in. Click Sign in with ChatGPT.';
   $('codexState').innerHTML = `<span style="color:${r.found && r.signedIn ? 'var(--good)' : 'var(--warn)'}">${esc(line)}</span>${extra ? `<div class="muted">${esc(extra)}</div>` : ''}`;
-  $('codexHow').open = !r.found;
+  // The install steps stay folded (for advanced users). The status line above says where to look.
 }
 $('codexCheck').addEventListener('click', async () => { $('codexState').textContent = 'Checking...'; showCodex(await api.codexStatus()); });
 $('codexSignIn').addEventListener('click', async () => {
@@ -1438,11 +1518,13 @@ $('codexTest').addEventListener('click', async () => {
 function showUpdate(u) {
   $('updateState').textContent = u.status === 'ready' ? 'An update is ready.' : (u.message && u.message.length < 40 ? u.message : '');
   $('updateInstall').hidden = u.status !== 'ready';
+  $('sideUpdateReady').hidden = u.status !== 'ready';
   $('version').textContent = `Version ${u.current}${u.status === 'ready' ? ` (${u.latest} ready)` : ''}`;
 }
 $('updateCheck').addEventListener('click', async () => { $('updateState').textContent = 'Checking for updates...'; showUpdate(await api.updateCheck()); });
 $('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; await api.updateInstall(); });
 api.updateState().then(showUpdate);
+$('sideUpdateReady').addEventListener('click', () => { showTab('settings'); setSection('help'); });
 
 // ---------- Home: upcoming interviews, recent activity, stats (like Wispr Flow's home) ----------
 let upMode = 'upcoming';
@@ -1459,6 +1541,13 @@ function renderStats(st) {
   $('stWordsTile').hidden = none; $('stLine').hidden = none; $('stEmpty').hidden = !none;
   $('stWpmTile').hidden = none || !(st.wpm > 0); $('stStreakTile').hidden = none || !(st.streak > 0);
 }
+// "ASP (Advanced Sterilization Products) Manufacturing..." → "ASP". Long names are cut. Same rule as the call picker.
+function shortCompany(c) {
+  const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
+  if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];
+  return t.length > 40 ? `${t.slice(0, 38).trim()}...` : t || String(c || '');
+}
+const isToday = (w) => Boolean(w) && new Date(w).toDateString() === new Date().toDateString();
 async function refreshHomeExtras() {
   const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
   PRACTICED = st.practiceTries || 0;
@@ -1469,12 +1558,12 @@ async function refreshHomeExtras() {
   const closed = (x) => ['done', 'rejected', 'offer'].includes(x.status);
   const done = (x) => closed(x) || past(x);
   const at = (x) => (x.when ? +new Date(x.when) : Infinity);
-  const list = iv.interviews.filter((x) => (upMode === 'past' ? done(x) : !done(x))).sort((a, b) => at(a) - at(b));
+  const list = iv.interviews.filter((x) => !x.general && (upMode === 'past' ? done(x) : !done(x))).sort((a, b) => at(a) - at(b));
   $('upList').innerHTML = list.length ? list.map((x) => {
     const p = iv.progress[x.id] || {};
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
-      <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
-      ${upMode === 'past' ? '' : `<button class="primary" data-join="${x.id}">Join call</button>`}<button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
+      <span class="grow"><div class="t" title="${esc(x.company)}">${esc(shortCompany(x.company))}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
+      ${upMode === 'past' ? '' : `<button class="${isToday(x.when) ? 'primary' : 'ghost'}" data-join="${x.id}" title="Same as Start call, with this interview already picked">Join call</button>`}<button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
   }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
   $('upList').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => window.IV && window.IV.joinCall(b.dataset.join)));
   $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));

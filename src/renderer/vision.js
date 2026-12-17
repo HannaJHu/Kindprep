@@ -105,18 +105,27 @@
   let ownUrl = ''; // Blob URL made for a picked or pasted picture. Saved pictures keep theirs in the cache.
 
   // Which interview's prep to use, and where Save puts the questions.
+  // Same short name as the call picker: "ASP Advanced Sterilization Products" → "ASP".
+  const shortCo = (c) => {
+    const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
+    if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];
+    return t.length > 28 ? `${t.slice(0, 26).trim()}...` : t || String(c || '');
+  };
   async function fillIv(prefer) {
     let st = null; try { st = await api.iv.state(); } catch { return; }
-    const list = (st && st.interviews) || [];
-    const want = prefer || $('picIv').value || liveNow() || st.activeInterview || '';
+    // About me first (pictures, projects and technical questions fit every interview), then each interview.
+    const all = (st && st.interviews) || [];
+    const list = [...all.filter((x) => x.general), ...all.filter((x) => !x.general)];
+    const gen = list.find((x) => x.general);
+    const want = prefer || $('picIv').value || liveNow() || (gen && gen.id) || st.activeInterview || '';
     const stage = (x) => (st.stages && st.stages[x.stage]) || '';
     $('picIv').innerHTML = list.length
-      ? list.map((x) => `<option value="${esc(x.id)}">${esc(x.company)}${stage(x) ? ` · ${esc(stage(x))}` : ''}</option>`).join('')
+      ? list.map((x) => `<option value="${esc(x.id)}">${x.general ? 'About me (every interview)' : `${esc(shortCo(x.company))}${stage(x) ? ` · ${esc(stage(x))}` : ''}`}</option>`).join('')
       : '<option value="">No interview yet (uses your fact sheet)</option>';
     if (list.some((x) => x.id === want)) $('picIv').value = want;
     saveLabel(); factsNote(); savedPics(list.find((x) => x.id === $('picIv').value)); keyCheck();
   }
-  const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent : ''; };
+  const ivName = () => { const o = $('picIv').selectedOptions[0]; return o && o.value ? o.textContent.replace(/ \(every interview\)$/, '') : ''; };
   function saveLabel() {
     if (D.saved) return;
     const n = ivName();
@@ -316,6 +325,8 @@
     $('picWhere').textContent = q.where ? `Look at ${q.where}` : '';
     $('picWhere').hidden = !q.where;
     $('picMine').value = q.mine || ''; $('picModel').hidden = true; $('picModel').textContent = ''; $('picHint').hidden = true;
+    $('picCheck').hidden = true; $('picCheck').innerHTML = ''; $('picSayRow').hidden = true; $('picShow').textContent = 'Show the model answer';
+    answered(false);
     $('picNext').textContent = D.i + 1 < D.list.length ? 'Next question' : 'Back to question 1'; $('picNext').hidden = D.list.length < 2;
     $('picSave').hidden = !D.list.some((x) => !x.own); // the file's own question is already in the list
     $('picBack').hidden = !D.from; $('picBack2').textContent = D.from && D.from.strip ? 'Show its question in the list' : 'Back to my questions'; D.nudged = false; $('picBackNote').textContent = '';
@@ -323,6 +334,15 @@
     $('picMore').hidden = !picKey(); // more questions are added after these, right here
     $('picPrev').hidden = D.i === 0;
     $('picMineNote').hidden = D.list.length < 2 && !D.list.some((x) => !x.own);
+  }
+  // After the model answer shows, Next question is the one main button. Check my answer, More questions and Say it out loud stay quiet.
+  // Say it out loud sits in the quiet row with More questions.
+  { const quiet = document.querySelector('#picQCard .picquiet'); if (quiet && $('picSay').parentElement !== quiet) quiet.appendChild($('picSay')); }
+  function answered(on) {
+    const many = !$('picNext').hidden;
+    $('picShow').classList.toggle('primary', !on || !many); $('picShow').classList.toggle('ghost', on && many);
+    $('picNext').classList.toggle('primary', on && many); $('picNext').classList.toggle('ghost', !(on && many));
+    if (!on) $('picSay').hidden = true;
   }
   $('picMine').addEventListener('input', () => { const q = D.list[D.i]; if (q) q.mine = $('picMine').value; }); // kept while she moves between questions
   $('picQThumbBtn').addEventListener('click', () => zoom(D.url));
@@ -334,6 +354,50 @@
     $('picHint').hidden = true;
     $('picModel').textContent = q.answer || (q.own ? 'Your file has no answer for this question yet. Click More questions about this picture for ones with model answers.' : 'The AI gave no model answer for this one. Try the next question.');
     $('picModel').hidden = false;
+    showCheck(q, $('picMine').value);
+    $('picSay').hidden = !$('picIv').value; // say it out loud needs an interview (or About me) to save the question to
+    answered(true);
+  });
+  // Quick feedback on a typed answer: which key words of the model answer she used, and which she left out.
+  // Made right here from the words. Nothing is sent anywhere for it.
+  const STOP = new Set('about above after again against because before being below between could doing during each first from further have having here into itself just more most other over same should some such than that their them then there these they this those through under until very were what when where which while will with would your yours also make made like used uses using into onto only both well'.split(' '));
+  function keyTerms(text) {
+    const seen = new Map();
+    for (const m of String(text || '').matchAll(/[A-Za-z][A-Za-z0-9\-]{3,}|\d+(?:\.\d+)?\s?(?:%|[a-zA-Z]{1,3})?/g)) {
+      const w = m[0].trim(); const k = w.toLowerCase(); if (STOP.has(k) || (k.length < 6 && !/\d|[A-Z]{2}/.test(w))) continue;
+      if (!seen.has(k)) seen.set(k, { w, n: 0 }); seen.get(k).n += 1 + (/[A-Z]{2}|\d/.test(w) ? 1 : 0);
+    }
+    return [...seen.values()].sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.w);
+  }
+  function showCheck(q, mine) {
+    const box = $('picCheck'); const said = String(mine || '').toLowerCase().trim();
+    if (!q.answer || !said) { box.hidden = !q.answer; box.innerHTML = q.answer ? '<p class="small"><b>Your turn.</b> Type your answer above, then click Check my answer to see which key points you hit.</p>' : ''; $('picShow').textContent = 'Check my answer'; return; }
+    const terms = keyTerms(q.answer); if (!terms.length) { box.hidden = true; return; }
+    const stem = (w) => w.toLowerCase().replace(/(ing|ed|es|s)$/, '');
+    const hit = terms.filter((t) => said.includes(stem(t))); const miss = terms.filter((t) => !hit.includes(t));
+    const chips = (list, cls) => list.map((t) => `<span class="chip ${cls}">${esc(t)}</span>`).join('');
+    const verdict = !miss.length ? 'You hit every key point. Nice work.' : hit.length >= miss.length ? 'Good start. Add the missing points and say it again.' : 'Read the model answer, then try again in your own words.';
+    box.innerHTML = `<p class="small"><b>${esc(verdict)}</b></p>${hit.length ? `<p class="small checkline">You said ${chips(hit, 'good')}</p>` : ''}${miss.length ? `<p class="small checkline">Try to mention ${chips(miss, 'hot')}</p>` : ''}<p class="muted small">A quick word check, not an AI grade. Next question, or More questions about this picture, keeps you going.</p>`;
+    box.hidden = false; $('picShow').textContent = 'Check my answer';
+  }
+  // Say it out loud with coaching: save this question (with the picture) to the picked interview, then practice it there.
+  $('picSay').addEventListener('click', async () => {
+    const q = D.list[D.i]; const ivId = $('picIv').value; if (!q || !ivId) return;
+    const b = $('picSay'); b.disabled = true; const t = b.textContent; b.textContent = 'Opening...';
+    try {
+      let qId = q.own && D.from && D.from.ivId === ivId ? D.from.qId : ''; let st = null;
+      if (!qId) {
+        const image = D.file ? { file: D.file } : D.image;
+        const r = await api.vision.saveQuestions(ivId, image, [q], null, D.from && D.from.ivId === ivId ? D.from.qId : '');
+        if (!r || !r.ok) { $('picSaveState').textContent = (r && r.error) || 'Could not save that question. Try again.'; return; }
+        if (r.file) D.file = r.file; q.saved = true; st = r.state;
+        const iv = ((st && st.interviews) || []).find((x) => x.id === (r.ivId || ivId));
+        qId = (r.ids || [])[0] || (iv && (iv.questions.find((x) => x.text.toLowerCase().trim() === q.q.toLowerCase().trim()) || {}).id) || '';
+      }
+      if (!qId) { $('picSaveState').textContent = 'Could not find that question. Try Save first.'; return; }
+      window.RM.showTab('practice');
+      if (window.IV && window.IV.practiceNew) window.IV.practiceNew(ivId, qId, st);
+    } finally { b.disabled = false; b.textContent = t; }
   });
   $('picPrev').addEventListener('click', () => { if (D.i > 0) { D.i -= 1; showQ(); $('picMine').focus(); } });
   $('picNext').addEventListener('click', () => { D.i = D.i + 1 < D.list.length ? D.i + 1 : 0; showQ(); $('picMine').focus(); });

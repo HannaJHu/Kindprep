@@ -16,7 +16,7 @@
   let techIv = ''; // the interview whose job description "Matched to this interview" uses
   let WR = { list: [], chosen: '' }; // the AIs you can pick to write sample answers
   async function loadWriters() { try { WR = await api.iv.writers(); } catch { /* keep the old list */ } render(); }
-  const writerSelect = () => `<select class="writerpick" title="Which AI writes the sample answer"><option value="">Automatic (free AI first)</option>${WR.list.map((w) => `<option value="${esc(w.id)}" ${w.id === WR.chosen ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}${WR.chosen && !WR.list.some((w) => w.id === WR.chosen) ? `<option value="${esc(WR.chosen)}" selected>${esc(WR.chosen)} (no key yet)</option>` : ''}</select>`;
+  const writerSelect = () => `<select class="writerpick" title="Which AI writes the sample answer"><option value="">Let the app pick (free ones first)</option>${WR.list.map((w) => `<option value="${esc(w.id)}" ${w.id === WR.chosen ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}${WR.chosen && !WR.list.some((w) => w.id === WR.chosen) ? `<option value="${esc(WR.chosen)}" selected>${esc(WR.chosen)} (no key yet)</option>` : ''}</select>`;
 
   const iv = () => ST && ST.interviews.find((x) => x.id === ST.activeInterview);
   // The interview of the call going on now ('' when none, or Just practice).
@@ -25,18 +25,27 @@
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const warn = (m) => window.RM && window.RM.warn(m);
   const go = (name) => window.showTab && window.showTab(name);
+  // 1.0.10: the About me bank (general: true) is used by every interview. It is never a call pick, has no date or rounds.
+  const isGen = (x) => Boolean(x && x.general);
+  const realIvs = () => (ST ? ST.interviews.filter((x) => !x.general) : []);
+  const ivLabel = (x) => (isGen(x) ? 'About me' : `${shortCo(x.company)} · ${SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage}`);
+  const PEN = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12 2.5 13l1-3.1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  // A small green "Saved ✓" next to something that just saved and redrew (an edited question, a kept answer).
+  function savedChip(sel) { setTimeout(() => { const el = document.querySelector(sel); if (!el) return; const c = document.createElement('span'); c.className = 'savedchip'; c.textContent = 'Saved ✓'; c.setAttribute('role', 'status'); el.appendChild(c); setTimeout(() => c.remove(), 2000); }, 30); }
+  let genAsked = false; // asked the main process once to make the About me bank
 
   function render(state) {
     if (state) ST = state;
     if (!ST) return;
     // Practice your current interview, unless you picked another set yourself.
-    if (!psetChosen || !setObj(pset)) pset = ST.activeInterview || (ST.interviews[0] || {}).id || 'tech';
+    if (!ST.interviews.some(isGen) && !genAsked) { genAsked = true; api.iv.general().then((st) => st && render(st)).catch(() => {}); }
+    if (!psetChosen || !setObj(pset)) pset = ST.activeInterview || (realIvs()[0] || ST.interviews[0] || {}).id || 'tech';
     if (!$('ivStage').options.length) $('ivStage').innerHTML = Object.entries(ST.stages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); // once, so Edit details keeps your pick
     // Back to My interviews, then your most recent open interviews to jump between.
-    const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status));
+    const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status) && (!isGen(x) || x.id === ST.activeInterview));
     const recent = [...open.filter((x) => x.id === ST.activeInterview), ...open.filter((x) => x.id !== ST.activeInterview)].slice(0, 4);
     $('ivList').innerHTML = ST.interviews.length ? `<button class="ghost small ivback" data-back="1">← My interviews</button>${recent.length ? '<span class="muted small ivrecent">Recent</span>' : ''}`
-      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('') : '';
+      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(ivLabel(x))}</button>`).join('') : '';
     $('ivList').querySelector('[data-back]')?.addEventListener('click', () => { if (formOnList()) cancelNew(); window.RM.showTab('interviews'); });
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
       editing = false; $('ivCreate').textContent = 'Create interview';
@@ -49,24 +58,36 @@
     $('ivNotesCard').hidden = !cur || editing;
     $('ivQList').hidden = editing; // a new interview has no questions yet: don't show the old one's
     if (cur) {
-      $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
+      const g = isGen(cur);
+      $('ivTitle').textContent = g ? 'About me' : `${shortCo(cur.company)}${cur.role ? `, ${cur.role}` : ''}`;
+      $('ivTitle').title = g ? '' : `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
+      // About me has no rounds, date, call or company questions. Its questions are used in every interview.
+      for (const id of ['ivRound', 'ivEdit', 'ivAskCard', 'ivGuess']) $(id).hidden = g;
+      $('ivStartCall').hidden = g;
+      if (g) $('ivTechJD').hidden = true;
+      $('ivRoundTypeWrap').hidden = g || !(window.RM && window.RM.S && window.RM.S.addonRoundModes);
+      $('ivGuessState').hidden = g;
+      renderMoveGen(cur);
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
       $('ivRoundType').value = cur.roundType || '';
       $('ivPdfTop').hidden = !cur.questions.length;
-      const short = String(cur.company || '').split(/\s*\(/)[0].trim();
-      $('ivPaste').placeholder = `${short ? `Why ${short}?` : 'Why this company?'}\nTell me about a time you failed.\nOr paste a whole prep guide (### Q: blocks) to bring in its answers too.`;
+      const short = shortCo(cur.company);
+      $('ivPaste').placeholder = g ? 'Tell me about yourself.\nWalk me through a project on your resume.\nOr paste a whole prep guide to bring in its answers too.'
+        : `${short ? `Why ${short}?` : 'Why this company?'}\nTell me about a time you failed.\nOr paste a whole prep guide to bring in its answers too.`;
+      if ($('sub-questions').dataset.gen !== String(g)) { $('sub-questions').dataset.gen = String(g); $('ivAddOwn').open = !g; }
+      $('sub-questions').classList.toggle('isgen', g);
       renderQuestions(cur, $('ivQList'), cur.id);
       const live = liveNow() === cur.id;
       $('ivLiveNow').innerHTML = live ? '<i class="livedot"></i>Live now' : 'This call is happening now';
       $('ivLiveNow').title = live ? 'This call is for this interview' : ST.inCall ? 'Switch the call to this interview' : 'Start a call for this interview';
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivStartCall').textContent = live ? 'This call is for this interview' : ST.inCall ? 'Use this interview for my call' : 'Start a call for this interview';
-      $('ivStartCall').disabled = live; $('ivStartCall').classList.toggle('islive', live);
+      $('ivStartCall').disabled = live; $('ivStartCall').classList.toggle('islive', live); if (g) $('ivStartCall').hidden = true;
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       renderRound(cur); renderAsk(cur);
-      if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
-      if (document.activeElement !== $('ivRules') && $('ivRules').dataset.iv !== cur.id) { $('ivRules').value = cur.rules || ''; $('ivRules').dataset.iv = cur.id; }
-    } else $('ivQList').innerHTML = '';
+      if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; notesSB.reset(); }
+      if (document.activeElement !== $('ivRules') && $('ivRules').dataset.iv !== cur.id) { $('ivRules').value = cur.rules || ''; $('ivRules').dataset.iv = cur.id; rulesSB.reset(); }
+    } else { $('ivQList').innerHTML = ''; $('ivMoveGen').hidden = true; }
     renderDrill('tech'); renderDrill('roast');
     renderCards(); renderLivePick();
     renderPractice();
@@ -74,7 +95,7 @@
   }
 
   const plural = (n, w) => `${n || 0} ${w}${n === 1 ? '' : 's'}`;
-  function progressText(stage, p) { return `${ST.stages[stage] || stage} · ${plural(p.questions, 'question')} · ${plural(p.kept, 'answer')} kept · ${plural(p.tries, 'practice try')}`.replace('practice trys', 'practice tries'); }
+  function progressText(stage, p) { return `${stage ? `${ST.stages[stage] || stage} · ` : 'Used in every interview · '}${plural(p.questions, 'question')} · ${plural(p.kept, 'answer')} kept · ${plural(p.tries, 'practice try')}`.replace('practice trys', 'practice tries'); }
   function target(q) { return (ST.targets[q.type] || ST.targets.general); }
 
   // ---------- which part of the page shows ----------
@@ -98,7 +119,7 @@
   function question() { return practiceSet()?.questions.find((q) => q.id === currentQ); }
 
   function renderPractice() {
-    const sets = [...ST.interviews.map((x) => [x.id, `${x.company} · ${ST.stages[x.stage] || x.stage}`]), ['tech', 'Tech questions'], ['roast', 'Resume roast']];
+    const sets = [...ST.interviews.filter(isGen).map((x) => [x.id, 'About me (every interview)']), ...realIvs().map((x) => [x.id, ivLabel(x)]), ['tech', 'Tech questions'], ['roast', 'Resume roast']];
     const opt = ([id, name]) => `<option value="${id}">${esc(name)}${(setObj(id)?.questions.length || 0) ? '' : ' (no questions yet)'}</option>`;
     $('ivSet').innerHTML = `${ST.interviews.length ? `<optgroup label="My interviews">${sets.filter(([id]) => !DRILL_NAMES[id]).map(opt).join('')}</optgroup>` : ''}<optgroup label="Other practice">${sets.filter(([id]) => DRILL_NAMES[id]).map(opt).join('')}</optgroup>`;
     $('ivSet').value = pset;
@@ -465,15 +486,19 @@
       const type = TYPE_NAMES[q.type] || q.type;
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       const odds = oddsTags(q, set);
-      return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
+      const qhead = qEditing[q.id] ? `<div class="qedit" data-qe="${esc(q.id)}"><input class="qeditin" value="${esc(qEditing[q.id].text)}" aria-label="The question" maxlength="600"><button data-qsave="${esc(q.id)}">Save</button><button class="ghost" data-qcancel="${esc(q.id)}">Cancel</button><span class="muted small">Enter saves. Esc cancels.</span></div>`
+        : `<b class="qtext">${esc(q.text)}</b><button class="qpen" data-qedit="${esc(q.id)}" title="Edit the question" aria-label="Edit the question">${PEN}<span>Edit</span></button>`;
+      return `<div class="card${q.parentId ? ' fucard' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow">${qhead}${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button>${(q.pictures || []).length ? '' : `<button class="linkbtn small" data-picadd="${q.id}" title="Add a diagram, schematic or screenshot file to this question">Add a picture</button><button class="linkbtn small" data-picpaste="${q.id}" title="Copy a screenshot first (Windows key + Shift + S), then click">Paste a picture</button>`}<button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
+        <div class="row qacts" style="margin:0">${!a && !d ? `<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>Write a sample answer</button>` : ''}<button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button>
+          <details class="dotmenu"><summary aria-label="More for this question" title="More">⋯</summary><div class="dotlist">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}${a || d ? `<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>Write a new sample</button>` : ''}${(q.pictures || []).length ? '' : `<button class="ghost" data-picadd="${q.id}" data-picone="1" title="Adds the screenshot you copied (Windows key + Shift + S). Nothing copied? You pick a file.">Add a picture</button>`}<button class="ghost qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button></div></details><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
         ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="ghost small" data-picprac="${q.id}" data-file="${esc(p.file)}">Practice in Diagram practice</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove picture</button>`}${firstWith(p.file) === q.id && madeFrom(p.file) ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">${q.source === 'picture' ? `Remove the ${plural(madeFrom(p.file), 'question')} made from this picture` : `Remove the ${plural(madeFrom(p.file), 'new picture question')}`}</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
-        ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
+        ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}
+        ${consultSt[q.id] ? consultHtml(q) : ''}</div>`;
     }).join('') : set.questions.length ? `<p class="muted qnone">${qFilter === 'kept' ? 'No kept answers yet.' : qFilter === 'pics' ? 'No questions with pictures yet.' : 'Every question has an answer you kept.'}</p>` : '';
     if (set.questions.length) {
       const n = { all: set.questions.length, need: set.questions.filter((q) => !isKept(q)).length, kept: set.questions.filter(isKept).length, pics: set.questions.filter(hasPic).length };
@@ -510,7 +535,12 @@
     // Pictures on questions: add one, remove one, or practice with it on the Diagrams page.
     box.querySelectorAll('[data-picadd],[data-picpaste]').forEach((b) => b.addEventListener('click', async () => {
       if (b.disabled) return; b.disabled = true; // a double-click opens one file window, not two
-      let r; try { r = await api.iv.addPicture(setId, b.dataset.picadd || b.dataset.picpaste, b.dataset.picpaste ? { clipboard: true } : undefined); } catch { r = { ok: false, error: 'Kindprep couldn\'t add that picture. Try another one.' }; } finally { b.disabled = false; }
+      let r; try {
+        if (b.dataset.picone) { // one button: the copied screenshot if there is one, else pick a file
+          r = await api.iv.addPicture(setId, b.dataset.picadd, { clipboard: true });
+          if (r && !r.ok && /^No picture to paste/.test(r.error || '')) r = await api.iv.addPicture(setId, b.dataset.picadd);
+        } else r = await api.iv.addPicture(setId, b.dataset.picadd || b.dataset.picpaste, b.dataset.picpaste ? { clipboard: true } : undefined);
+      } catch { r = { ok: false, error: 'Kindprep couldn\'t add that picture. Try another one.' }; } finally { b.disabled = false; }
       if (r && r.ok) { render(r.state); return; }
       if (r && r.error) { const m = box.querySelector(`[data-picmsg="${CSS.escape(b.dataset.picadd || b.dataset.picpaste)}"]`); if (m) m.textContent = r.error; else window.RM.warn(r.error); } // the message shows next to this question's buttons
     }));
@@ -538,12 +568,22 @@
     box.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => { delete editQ[b.dataset.cancel]; render(); }));
     box.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', async () => { delete fresh[b.dataset.drop]; render(await api.iv.dropDraft(setId, b.dataset.drop)); }));
     // Save what you typed in a sample answer right away, so nothing is lost if you leave before keeping it.
-    box.querySelectorAll('.ed[data-kind="draft"]').forEach((ed) => ed.querySelectorAll('textarea, input').forEach((el) => el.addEventListener('change', async () => {
-      const q = set.questions.find((x) => x.id === ed.dataset.q); const was = q?.draft?.full || '';
-      const f = edFields(ed);
-      const st = await api.iv.editDraft(setId, ed.dataset.q, f); if (st) ST = st;
-      if (el.classList.contains('dfull') && was && f.full) window.offerMyWords?.(was, f.full); // she fixed a misheard word: offer My words
-    })));
+    box.querySelectorAll('.ed[data-kind="draft"]').forEach((ed) => {
+      const fields = [...ed.querySelectorAll('textarea, input')];
+      window.SaveBtn(ed.querySelector('[data-dsave]'), { read: () => JSON.stringify(edFields(ed)), fields, auto: true,
+        write: async () => {
+          const q = set.questions.find((x) => x.id === ed.dataset.q); const was = q?.draft?.full || '';
+          const f = edFields(ed);
+          const st = await api.iv.editDraft(setId, ed.dataset.q, f); if (st) ST = st;
+          if (was && f.full && was !== f.full) window.offerMyWords?.(was, f.full); // she fixed a misheard word: offer My words
+        } });
+    });
+    // Your kept answer being edited: Save my answer turns on once something changed.
+    box.querySelectorAll('.ed[data-kind="kept"]').forEach((ed) => {
+      const b = ed.querySelector('[data-keep]'); const base = JSON.stringify(edFields(ed)); b.classList.add('savebtn');
+      const sync = () => { const dirty = JSON.stringify(edFields(ed)) !== base; b.disabled = !dirty; b.classList.toggle('primary', dirty); b.classList.toggle('ghost', !dirty); };
+      ed.addEventListener('input', sync); sync();
+    });
     box.querySelectorAll('[data-keep]').forEach((b) => b.addEventListener('click', async () => {
       const ed = b.closest('.ed'); const id = ed.dataset.q; const q = set.questions.find((x) => x.id === id);
       const f = edFields(ed); if (!f.full && !f.cues.length) { warn('Write your answer first.'); return; }
@@ -552,6 +592,7 @@
       if (!f.cues.length) f.cues = cueLines(f.full);
       delete editQ[id]; delete fresh[id];
       render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept', by: ed.dataset.kind === 'kept' ? 'Me' : (q?.draft?.model || 'AI sample') }));
+      savedChip(`[data-qcard="${CSS.escape(id)}"] .keptline`);
     }));
     // Rewrite key points: an AI sums up the full answer into short cue lines.
     box.querySelectorAll('[data-recue]').forEach((b) => b.addEventListener('click', async () => {
@@ -571,13 +612,147 @@
         const a = q.answer; render(await api.iv.keep(setId, id, { cues: r.cues, number: a.number || r.number || '', storyId: a.storyId || '', full: a.full, keepDraft: true }));
       }
     }));
+    wireQuestionTools(set, box, setId);
+  }
+  // ---------- 1.0.10: edit a question's words, and Ask AI to change an answer ----------
+  const qEditing = {}; // qId -> { text } while its words are being edited
+  const consultSt = {}; // qId -> { fb, busy, res: { full, why, question }, err }
+  function consultHtml(q) {
+    const c = consultSt[q.id]; const r = c.res;
+    return `<div class="consult" data-cq="${esc(q.id)}">
+      <label>What would you like changed?<textarea class="cfb" rows="2" placeholder="Shorter. Say team lead, not captain. Don't name the class.">${esc(c.fb || '')}</textarea></label>
+      <div class="row"><button class="${r ? 'ghost' : 'primary'}" data-cgo="${esc(q.id)}" ${c.busy ? 'disabled' : ''}>${c.busy ? 'Rewriting...' : r ? 'Ask again' : 'Ask AI'}</button><button class="ghost" data-cclose="${esc(q.id)}">Close</button><span class="muted small" role="status">${c.err ? esc(c.err) : c.busy ? 'About 10 to 20 seconds.' : ''}</span></div>
+      ${r ? `<div class="consultres"><p class="small consultlbl">New version${r.model ? ` · by ${esc(r.model)}` : ''}</p><p class="fullans">${esc(r.full)}</p>
+        ${r.why ? `<p class="muted small">What changed. ${esc(r.why)}</p>` : ''}
+        ${r.question && r.question.trim() !== q.text.trim() ? `<label class="check small"><input type="checkbox" class="cqchange" checked> Also change the question to "${esc(r.question)}"</label>` : ''}
+        <div class="row"><button class="primary" data-cuse="${esc(q.id)}">Use it</button><button class="ghost" data-cdiscard="${esc(q.id)}">Discard</button></div></div>` : ''}
+    </div>`;
+  }
+  function wireQuestionTools(set, box, setId) {
+    const qOf = (id) => set.questions.find((x) => x.id === id);
+    box.querySelectorAll('[data-qedit]').forEach((b) => b.addEventListener('click', () => {
+      const q = qOf(b.dataset.qedit); if (!q) return; qEditing[q.id] = { text: q.text }; render();
+      const inp = document.querySelector(`[data-qe="${CSS.escape(q.id)}"] .qeditin`); if (inp) { inp.focus(); inp.select(); }
+    }));
+    box.querySelectorAll('.qedit').forEach((row) => {
+      const id = row.dataset.qe; const inp = row.querySelector('.qeditin'); const btn = row.querySelector('[data-qsave]'); const q = qOf(id);
+      const sb = window.SaveBtn(btn, { read: () => inp.value.trim(), fields: [inp],
+        write: async (text) => { if (!text) throw new Error('Type the question first.'); const st = await api.iv.editQuestion(setId, id, text); delete qEditing[id]; render(st); savedChip(`[data-qcard="${CSS.escape(id)}"] .qrow > .grow`); } });
+      sb.reset(q ? q.text : '');
+      inp.addEventListener('input', () => { if (qEditing[id]) qEditing[id].text = inp.value; });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); if (!sb.dirty()) { delete qEditing[id]; render(); } else sb.save(); }
+        if (e.key === 'Escape') { e.preventDefault(); delete qEditing[id]; render(); const p = document.querySelector(`[data-qedit="${CSS.escape(id)}"]`); if (p) p.focus(); }
+      });
+    });
+    box.querySelectorAll('[data-qcancel]').forEach((b) => b.addEventListener('click', () => { delete qEditing[b.dataset.qcancel]; render(); }));
+    // Ask AI to change it: she says what she wants, the AI writes a new version, she picks Use it or Discard.
+    box.querySelectorAll('[data-consult]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.consult; consultSt[id] = consultSt[id] || { fb: '' }; render();
+      const t = document.querySelector(`[data-cq="${CSS.escape(id)}"] .cfb`); if (t) { t.focus(); t.closest('.consult').scrollIntoView({ block: 'nearest' }); }
+    }));
+    box.querySelectorAll('.consult .cfb').forEach((t) => {
+      const id = t.closest('.consult').dataset.cq;
+      t.addEventListener('input', () => { if (consultSt[id]) consultSt[id].fb = t.value; });
+      t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || !e.shiftKey)) { e.preventDefault(); t.closest('.consult').querySelector('[data-cgo]').click(); } });
+    });
+    box.querySelectorAll('[data-cclose],[data-cdiscard]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.cclose || b.dataset.cdiscard; if (b.dataset.cdiscard && consultSt[id]) { delete consultSt[id].res; } else delete consultSt[id]; render(); }));
+    box.querySelectorAll('[data-cgo]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.cgo; const c = consultSt[id]; const q = qOf(id); if (!c || !q) return;
+      c.fb = (b.closest('.consult').querySelector('.cfb').value || '').trim();
+      if (!c.fb) { c.err = 'Say what you would like changed first.'; render(); return; }
+      const ed = document.querySelector(`.ed[data-q="${CSS.escape(id)}"] .dfull`);
+      const current = (ed && ed.value.trim()) || q.answer?.full || q.draft?.full || '';
+      c.busy = true; c.err = ''; render();
+      let r; try { r = await api.iv.consult(setId, id, c.fb, current); } catch (e) { r = { ok: false, error: e?.message }; }
+      c.busy = false;
+      if (!r || r.ok === false || !r.full) { c.err = (r && r.error) || 'The AI could not rewrite it. Try again.'; render(); return; }
+      c.res = { full: r.full, why: r.why || '', question: r.question || '', model: r.model || '' }; render();
+    }));
+    box.querySelectorAll('[data-cuse]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.cuse; const c = consultSt[id]; const q = qOf(id); if (!c || !c.res || !q) return;
+      const change = b.closest('.consult').querySelector('.cqchange'); const newQ = change && change.checked ? c.res.question : '';
+      b.disabled = true;
+      try {
+        const full = c.res.full; const cues = cueLines(full);
+        let st;
+        if (q.answer?.approved && !q.draft) st = await api.iv.keep(setId, id, { cues, number: q.answer.number || '', storyId: q.answer.storyId || '', full, by: 'Me with AI', keepDraft: true });
+        else st = await api.iv.editDraft(setId, id, { cues, number: q.draft?.number || q.answer?.number || '', full });
+        if (newQ) st = await api.iv.editQuestion(setId, id, newQ);
+        delete consultSt[id]; delete editQ[id]; if (!q.answer?.approved || q.draft) fresh[id] = true;
+        render(st); savedChip(`[data-qcard="${CSS.escape(id)}"] .qrow > .grow`);
+      } catch (e) { b.disabled = false; warn(e?.message || 'Could not save it. Try again.'); }
+    }));
+  }
+  // ---------- 1.0.10: Move general questions to About me ----------
+  const genSug = { key: '', ids: [], busy: false }; const genSkip = {}; let genOpen = ''; let genDone = null;
+  const GENERIC = new Set('intern internship interns engineer engineering engineers manufacturing team teams company role work job jobs project projects the and for with you your this that about time tell what why how would could have from into over their they them our are was were will can more most some any each than then also just like make made good best great new skills skill experience problem problems process processes design data people working student students school class classes years year week weeks summer full part hiring manager round final screen recruiter interview interviews question questions answer answers'.split(' '));
+  function specificWords(cur) {
+    const out = new Set(); const words = (t) => String(t || '').toLowerCase().match(/[a-z0-9][a-z0-9+&-]{2,}/g) || [];
+    const add = (w) => { out.add(w.replace(/s$/, '')); if (w.length >= 7) out.add(w.slice(0, 7)); };
+    for (const w of [...words(cur.company), ...words(cur.role)]) if (!GENERIC.has(w)) add(w);
+    const counts = new Map(); for (const w of words([cur.posting, cur.notes].join(' '))) if (w.length >= 6 && !GENERIC.has(w)) counts.set(w, (counts.get(w) || 0) + 1);
+    for (const [w, n] of counts) if (n >= 2) add(w);
+    return out;
+  }
+  function renderMoveGen(cur) {
+    const box = $('ivMoveGen');
+    if (!cur || isGen(cur) || editing) { box.hidden = true; return; }
+    if (genDone && genDone.ivId === cur.id) {
+      box.hidden = false;
+      box.innerHTML = `<div class="movegenhead"><div class="grow"><b>Moved to About me ✓</b><p class="muted small">${esc(genDone.text)}</p></div><button class="ghost" data-mg-about>Open About me</button><button class="ghost" data-mg-ok>OK</button></div>`;
+      box.querySelector('[data-mg-ok]').addEventListener('click', () => { genDone = null; render(); });
+      box.querySelector('[data-mg-about]').addEventListener('click', async () => { const g = ST.interviews.find(isGen); genDone = null; if (g) { pset = g.id; psetChosen = false; render(await api.iv.setActive(g.id)); go('questions'); } });
+      return;
+    }
+    const key = `${cur.id}:${cur.questions.map((q) => `${q.id}${q.text.length}`).join(',')}`;
+    if (genSug.key !== key && !genSug.busy) {
+      genSug.busy = true;
+      Promise.resolve(api.iv.suggestGeneral(cur.id)).then((ids) => { genSug.ids = Array.isArray(ids) ? ids : []; }).catch(() => { genSug.ids = []; })
+        .finally(() => { genSug.key = key; genSug.busy = false; const c = iv(); if (c && c.id === cur.id) renderMoveGen(c); });
+    }
+    const ids = genSug.key === key ? genSug.ids.filter((id) => cur.questions.some((q) => q.id === id)) : [];
+    if (!ids.length || genSkip[cur.id]) { box.hidden = true; return; }
+    box.hidden = false;
+    const n = ids.length; const word = plural(n, 'question');
+    if (genOpen !== cur.id) {
+      box.innerHTML = `<div class="movegenhead"><div class="grow"><b>Move general questions to About me</b><p class="muted small">${esc(word)} here fit every interview. Moving them means one fix updates every interview.</p></div><button class="primary" data-mg-open>Review ${esc(word)}</button><button class="ghost" data-mg-skip>Not now</button></div>`;
+      box.querySelector('[data-mg-open]').addEventListener('click', () => { genOpen = cur.id; renderMoveGen(cur); });
+      box.querySelector('[data-mg-skip]').addEventListener('click', () => { genSkip[cur.id] = true; renderMoveGen(cur); });
+      return;
+    }
+    const qs = ids.map((id) => cur.questions.find((q) => q.id === id)).filter(Boolean);
+    // Tick only questions with no words from this company: its name, role, or the topic words its notes repeat
+    // (a sterilizer question stays here). She can still tick the others.
+    const own = specificWords(cur);
+    const plain = (q) => !(q.text.toLowerCase().match(/[a-z0-9][a-z0-9+&-]{2,}/g) || []).some((w) => !GENERIC.has(w) && (own.has(w) || own.has(w.replace(/s$/, '')) || (w.length >= 7 && own.has(w.slice(0, 7)))));
+    box.innerHTML = `<div class="movegenhead"><div class="grow"><b>Move general questions to About me</b><p class="muted small">These fit every interview. Moving them means one fix updates every interview. Uncheck any that are only for ${esc(String(cur.company).split('(')[0].trim())}.</p></div></div>
+      <ul class="movelist">${qs.map((q) => `<li><label class="check small"><input type="checkbox" value="${esc(q.id)}" ${plain(q) ? 'checked' : ''}> ${esc(q.text)}${q.answer?.approved ? ' <span class="muted">· answer kept</span>' : ''}</label></li>`).join('')}</ul>
+      <div class="row"><button class="primary" data-mg-go>Move ${esc(word)}</button><button class="ghost" data-mg-cancel>Cancel</button><span class="muted small">Their answers and practice tries move too.</span></div>`;
+    const go2 = box.querySelector('[data-mg-go]');
+    const count = () => { const k = box.querySelectorAll('.movelist input:checked').length; go2.textContent = `Move ${plural(k, 'question')}`; go2.disabled = !k; };
+    box.querySelectorAll('.movelist input').forEach((c) => c.addEventListener('change', count));
+    count();
+    box.querySelector('[data-mg-cancel]').addEventListener('click', () => { genOpen = ''; renderMoveGen(cur); });
+    go2.addEventListener('click', async () => {
+      const pick = [...box.querySelectorAll('.movelist input:checked')].map((c) => c.value); if (!pick.length) return;
+      go2.disabled = true; go2.textContent = 'Moving...';
+      try {
+        const r = await api.iv.moveToGeneral(cur.id, pick);
+        genOpen = ''; genSug.key = '';
+        genDone = { ivId: cur.id, text: `${plural(r.moved + r.merged, 'question')} now live in About me${r.merged ? `. ${plural(r.merged, 'one')} was already there, so the answers were joined and nothing was lost` : ''}. Every interview uses them.` };
+        render(r.state);
+      } catch (e) { go2.disabled = false; count(); warn(e?.message || 'Could not move them. Try again.'); }
+    });
   }
   // Earlier kept versions of an answer, newest first, with a button to bring one back.
   function historyHtml(q) {
     const when = (t) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'earlier');
-    return `<details class="history"><summary>Earlier versions (${q.history.length})</summary>${q.history.map((h, i) => `<div class="hist">
+    const hist = q.history.map((h, i) => [h, i]).filter(([h]) => h.full || (h.cues || []).length); // an edited question also leaves its old words here
+    if (!hist.length) return '';
+    return `<details class="history"><summary>Earlier versions (${hist.length})</summary>${hist.map(([h, i]) => `<div class="hist">
       <div class="muted small">${esc(when(h.keptAt))}${h.by ? ` · ${esc(h.by)}` : ''}</div>
-      <p class="fullans">${esc(h.full || h.cues.join(' · '))}</p>
+      <p class="fullans">${esc(h.full || (h.cues || []).join(' · '))}</p>
       <button class="ghost" data-restore="${q.id}|${i}">Use this version again</button></div>`).join('')}</details>`;
   }
   const edFields = (ed) => ({ cues: ed.querySelector('.dcues').value.split('\n').map((x) => x.trim()).filter(Boolean), number: ed.querySelector('.dnum').value.trim(), full: ed.querySelector('.dfull').value.trim() });
@@ -588,7 +763,7 @@
       <p class="muted small" style="margin:12px 0 4px">Key points</p>
       <ul class="cues">${cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number <b>${esc(a.number)}</b></p>` : ''}
       ${a.full ? `<details><summary>Full answer</summary><p class="fullans">${esc(a.full)}</p></details>` : ''}
-      <div class="row"><button class="ghost" data-edit="${q.id}">Edit this</button><button class="ghost" data-recue="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Rewrite key points</button></div></details>`;
+      <div class="row"><button class="ghost" data-edit="${q.id}">Edit this</button><button class="ghost" data-consult="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Ask AI to change it</button><button class="ghost" data-recue="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Rewrite key points</button></div></details>`;
   }
   // An answer you can change: a new AI sample (kind "draft") or your kept answer (kind "kept").
   function editorHtml(q, d, kind) {
@@ -597,13 +772,13 @@
     const body = `<div class="ed" data-q="${q.id}" data-kind="${kind}">
       <label>Full answer${kept ? ' (write it the way you would say it)' : ''}<textarea class="dfull" rows="9">${esc(d.full || '')}</textarea></label>
       <label>Key points (what you glance at, one per line)<textarea class="dcues" rows="5">${esc((d.cues || []).join('\n'))}</textarea></label>
-      <label>Key number<input class="dnum" value="${esc(d.number || '')}"></label>
+      <label>Key number <span class="muted small">(optional)</span><input class="dnum" value="${esc(d.number || '')}" placeholder="The one number to remember, like 2.3% or 40 hours"></label>
       ${!kept && (d.unchecked || []).length ? `<p class="small" style="color:var(--warn)">Check these numbers, they're not in your notes: ${d.unchecked.map(esc).join(', ')}</p>` : ''}
       ${!kept && (d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}
-      <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>
-        <button class="ghost" data-recue="${q.id}">Rewrite key points</button>
+      <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>${kept ? '' : `<button data-dsave="${q.id}">Save</button>`}
+        <button class="ghost" data-consult="${q.id}">Ask AI to change it</button><button class="ghost" data-recue="${q.id}">Rewrite key points</button>
         ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one. Pick the AI at the top of the list.">Write another one</button>${hasKept || d.fromCall ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
-        <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : d.fromCall ? 'From the call transcript, so words and names may be wrong. Not used in live calls until you keep it.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
+        <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : d.fromCall ? 'From the call transcript, so words and names may be wrong. Not used in live calls until you keep it.' : `Written by ${esc(d.model || 'AI')}. Your changes save by themselves.`}</span></div></div>`;
     return kept ? `<div class="kept">${body}</div>` : `<details class="draftbox" ${fresh[q.id] || !hasKept ? 'open' : ''} style="margin-top:10px"><summary>${title}</summary>${body}</details>`;
   }
   async function draft(setId, qId) {
@@ -700,25 +875,16 @@
     btn.disabled = false; btn.textContent = label;
     if (!r.ok) warn(r.error);
   };
-  // My notes for this interview: saved a moment after you stop typing.
-  let notesTimer = null;
-  $('ivNotes').addEventListener('input', () => {
-    const id = $('ivNotes').dataset.iv; if (!id) return;
-    $('ivNotesSaved').textContent = 'Saving...'; clearTimeout(notesTimer);
-    notesTimer = setTimeout(async () => {
-      const st = await api.iv.save({ id, notes: $('ivNotes').value }); if (st) { ST = st; const c = ST.interviews.find((x) => x.id === id); if (c) c.notes = $('ivNotes').value; }
-      $('ivNotesSaved').textContent = 'Saved. Sample answers and coaching read these notes too.';
-    }, 700);
-  });
-  let rulesTimer = null;
-  $('ivRules').addEventListener('input', () => {
-    const id = $('ivRules').dataset.iv; if (!id) return;
-    $('ivRulesSaved').textContent = 'Saving...'; clearTimeout(rulesTimer);
-    rulesTimer = setTimeout(async () => {
-      const st = await api.iv.save({ id, rules: $('ivRules').value }); if (st) { ST = st; }
-      $('ivRulesSaved').textContent = 'Saved. Sample answers, coaching and live answers in this call all follow these rules.';
-    }, 700);
-  });
+  // My notes and rules for this interview: saved a moment after you stop typing (and the Save button shows it).
+  // The interview they belong to is the one that was open when you typed.
+  const ivBox = (box, key) => {
+    let forId = '';
+    box.addEventListener('input', () => { forId = box.dataset.iv || ''; });
+    return window.SaveBtn($(`${box.id}Save`), { read: () => box.value, fields: [box], auto: true, autosave: 700,
+      write: async (v) => { const id = forId || box.dataset.iv; if (!id) return; const st = await api.iv.save({ id, [key]: v }); if (st) { ST = st; } } });
+  };
+  const notesSB = ivBox($('ivNotes'), 'notes');
+  const rulesSB = ivBox($('ivRules'), 'rules');
   // Likely technical questions: open Tech questions matched to this interview, and write a set right away.
   $('ivTechJD').addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
@@ -748,7 +914,7 @@
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}.`;
     else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
-    else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Paste a picture on its question.';
+    else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Add a picture on its question.';
     if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
     if (r.replaced) m += ` ${plural(r.replaced, 'answer')} now use the file's newer words. Your old ones are in each question's history.`;
     if (r.samples) m += ` ${plural(r.samples, 'question')} already had your own answer, so the file's answer is next to it to compare.`;
@@ -782,8 +948,9 @@
     const set = (ST.drills || {})[kind]; const box = $(`${kind}List`);
     $(`${kind}Practice`).disabled = !(set && set.questions.length);
     if (kind === 'tech') {
-      if (!ST.interviews.some((x) => x.id === techIv)) techIv = [liveNow(), ST.activeInterview, ST.interviews[0]?.id].find((id) => ST.interviews.some((x) => x.id === id)) || '';
-      $('techIv').innerHTML = ST.interviews.length ? ST.interviews.map((x) => `<option value="${x.id}" ${x.id === techIv ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('') : '<option value="">No interviews yet</option>';
+      const R = realIvs();
+      if (!R.some((x) => x.id === techIv)) techIv = [liveNow(), ST.activeInterview, R[0]?.id].find((id) => R.some((x) => x.id === id)) || '';
+      $('techIv').innerHTML = R.length ? R.map((x) => `<option value="${x.id}" ${x.id === techIv ? 'selected' : ''}>${esc(ivLabel(x))}</option>`).join('') : '<option value="">No interviews yet</option>';
     }
     if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Get tech questions' : 'Roast my resume'}".</div>`; return; }
     renderQuestions(set, box, kind);
@@ -808,15 +975,19 @@
     const list = ST.stories || [];
     $('ivStories').innerHTML = list.map((s) => `<div class="card story" data-st="${s.id}">
       <div class="qrow"><div class="grow"><h3>${esc(s.title)}</h3><div class="qsrc">${[...(s.tags || []), s.kept && '✓ Kept'].filter(Boolean).map(esc).join(' · ')}</div></div>
-      <div class="row" style="margin:0"><button class="${s.kept ? 'ghost' : 'primary'}" data-skeep="${s.id}">${s.kept ? 'Save changes' : 'Keep this story'}</button><button class="linkbtn small" data-sdel="${s.id}">Remove</button></div></div>
+      <div class="row" style="margin:0"><button class="${s.kept ? 'ghost' : 'primary'}" data-skeep="${s.id}">${s.kept ? 'Save' : 'Keep this story'}</button><button class="linkbtn small" data-sdel="${s.id}">Remove</button></div></div>
       ${['situation', 'task', 'action', 'result'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)}<textarea data-f="${k}" rows="2">${esc(s[k])}</textarea></label>`).join('')}
       <label>Key number<input data-f="number" value="${esc(s.number || '')}"></label>
       ${(s.sources || []).length ? `<details><summary>Where the facts came from</summary>${s.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}</div>`).join('');
-    // A kept story: "Save changes" turns into the main button once you change something.
-    $('ivStories').querySelectorAll('.story').forEach((box) => box.addEventListener('input', () => {
-      const b = box.querySelector('[data-skeep]'); if (b) { b.classList.remove('ghost'); b.classList.add('primary'); }
-    }));
-    $('ivStories').querySelectorAll('[data-skeep]').forEach((b) => b.addEventListener('click', async () => {
+    // A kept story: Save turns into the main button once you change something, then says Saved ✓.
+    const sFields = (box) => { const s = {}; box.querySelectorAll('[data-f]').forEach((f) => { s[f.dataset.f] = f.value.trim(); }); return s; };
+    $('ivStories').querySelectorAll('.story').forEach((box) => {
+      const b = box.querySelector('[data-skeep]'); if (!b || !list.find((x) => x.id === b.dataset.skeep)?.kept) return;
+      b.dataset.kept = '1';
+      window.SaveBtn(b, { read: () => JSON.stringify(sFields(box)), fields: [...box.querySelectorAll('[data-f]')], auto: true,
+        write: async () => { const st = await api.iv.saveStory({ id: b.dataset.skeep, kept: true, ...sFields(box) }); if (st) ST = st; } });
+    });
+    $('ivStories').querySelectorAll('[data-skeep]:not([data-kept])').forEach((b) => b.addEventListener('click', async () => {
       const box = b.closest('.story'); const s = { id: b.dataset.skeep, kept: true };
       box.querySelectorAll('[data-f]').forEach((f) => { s[f.dataset.f] = f.value.trim(); });
       render(await api.iv.saveStory(s));
@@ -832,12 +1003,16 @@
   });
 
   // ---------- My interviews: every interview, searchable, with a date and calendar buttons ----------
+  const sameDay = (w) => Boolean(w) && new Date(w).toDateString() === new Date().toDateString();
+  // "⋯" menus: close when you click anywhere else.
+  document.addEventListener('click', (e) => { document.querySelectorAll('details.dotmenu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.dotmenu[open]').forEach((d) => { d.open = false; }); });
   const whenText = (w) => (w ? new Date(w).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No date yet');
   function renderCards() {
     if (!ST) return;
     const term = $('ivSearch').value.trim().toLowerCase();
     const at = (x) => (x.when ? +new Date(x.when) : Infinity);
-    const list = ST.interviews.filter((x) => !term || [x.company, x.role, ST.stages[x.stage], x.notes, x.interviewer].join(' ').toLowerCase().includes(term))
+    const list = realIvs().filter((x) => !term || [x.company, x.role, ST.stages[x.stage], x.notes, x.interviewer].join(' ').toLowerCase().includes(term))
       .sort((a, b) => ((a.status === 'done' || a.status === 'rejected') - (b.status === 'done' || b.status === 'rejected')) || at(a) - at(b));
     $('ivCards').innerHTML = list.length ? list.map((x) => {
       const p = ST.progress[x.id] || {};
@@ -846,12 +1021,26 @@
       const ready = p.questions ? Math.round(100 * (p.kept || 0) / p.questions) : 0;
       const ring = `<div class="ringwrap" title="${ready}% of questions have an answer you kept"><div class="ring"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)" ${ready ? '' : 'hidden'}/></svg><b>${ready}%</b></div><span class="ringlbl">answers ready</span></div>`;
       return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}">${ring}<div class="grow">
-          <div class="t">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}<button class="ivlink" data-openq="${x.id}" title="Open this interview"><b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}<span class="arrow" aria-hidden="true">→</span></button> ${badge}</div>
+          <div class="t">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}<button class="ivlink" data-openq="${x.id}" title="Open this interview"><b title="${esc(x.company)}">${esc(shortCo(x.company))}</b>${x.role ? `, ${esc(x.role)}` : ''}<span class="arrow" aria-hidden="true">→</span></button> ${badge}</div>
           <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
-          <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
-            <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-join="${x.id}" ${['done', 'rejected', 'offer'].includes(x.status) ? 'hidden' : ''}>Join call</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="linkbtn small" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="${x.status === 'done' ? 'ghost' : 'linkbtn small'} doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done' : 'Mark as done'}</button>`}</div></div>`;
-    }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
+        </div>
+        <div class="ivcardbtns"><button class="ghost" data-openp="${x.id}">Practice</button><button class="${sameDay(x.when) ? 'primary' : 'ghost'}" data-join="${x.id}" title="Same as Start call, with this interview already picked" ${['done', 'rejected', 'offer'].includes(x.status) ? 'hidden' : ''}>Join call</button>
+          <details class="dotmenu"><summary aria-label="More for this interview" title="More">⋯</summary><div class="dotlist">
+            <label class="small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
+            <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'hidden'}>Add to Google Calendar</button>
+            <button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>
+            ${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done. Open it again' : 'Mark as done'}</button>`}
+          </div></details></div></div>`;
+    }).join('') : `<p class="muted">${realIvs().length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
+    // About me: pinned first. Questions about you, your resume, projects and diagrams, used in every interview.
+    const g = ST.interviews.find(isGen);
+    if (g && (!term || 'about me every interview'.includes(term) || g.questions.some((q) => q.text.toLowerCase().includes(term)))) {
+      const p = ST.progress[g.id] || {};
+      $('ivCards').insertAdjacentHTML('afterbegin', `<div class="ivcard aboutme"><span class="aboutico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.8 19.5c1.2-3.6 4-5.2 7.2-5.2s6 1.6 7.2 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><div class="grow">
+          <div class="t"><button class="ivlink" data-openq="${g.id}" title="Open About me"><b>About me</b><span class="arrow" aria-hidden="true">→</span></button> <i class="ivbadge pin">Pinned</i></div>
+          <div class="muted small">Used in every interview · ${plural(p.questions, 'question')} · ${p.kept || 0} answers kept</div></div>
+        <div class="ivcardbtns"><button class="ghost" data-openq="${g.id}">Open</button><button class="ghost" data-openp="${g.id}">Practice</button></div></div>`);
+    }
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
     $('ivCards').querySelectorAll('[data-openp]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openp, 'practice')));
@@ -877,7 +1066,7 @@
     go('live');
     if (ST && ST.inCall) {
       const x = ST.interviews.find((i) => i.id === id);
-      render(await api.iv.setLive(id, 'real'));
+      render(await api.iv.setPick(id, 'real', x ? x.stage : ''));
       if (x) warn(`This call is now your ${x.company} interview.`);
       return;
     }
@@ -892,61 +1081,77 @@
   const SHORT_STAGE = { recruiter: 'Recruiter screen', behavioral: 'Behavioral', technical: 'Technical', final: 'Final round' };
   const savedCount = (x) => (x.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
   const isOpen = (x) => !['done', 'rejected', 'offer'].includes(x.status);
-  const saved = (n) => `${n} saved answer${n === 1 ? '' : 's'}`;
-  const stageOf = (x) => SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage;
-  const shortCo = (c) => String(c || '').split('(')[0].trim() || c;
+  // "ASP Advanced Sterilization Products" → "ASP". "SpaceX (Starlink)" → "SpaceX". Long names are cut.
+  const shortCo = (c) => {
+    const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
+    if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];
+    return t.length > 28 ? `${t.slice(0, 26).trim()}...` : t || String(c || '');
+  };
+  const STAGE_ORDER = ['recruiter', 'behavioral', 'technical', 'final'];
+  // The rounds you can pick for an interview: its past rounds and the one it is on now.
+  const roundsOf = (x) => { const r = [...(x.rounds || []).map((y) => y.stage), x.stage].filter((k) => k && ST.stages[k]); return [...new Set(r)].sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b)); };
+  const roundName = (k) => SHORT_STAGE[k] || ST.stages[k] || k;
+  const hasGeneral = () => ST.interviews.some((x) => isGen(x) && x.questions.length);
+  // One option per interview per round, then Just practice. Value "ivId|stage" ("|" for Just practice).
+  function pickOptions(p) {
+    const list = realIvs().filter((x) => isOpen(x) || x.id === p.ivId);
+    return [...list.flatMap((x) => roundsOf(x).map((k) => `<option value="${esc(`${x.id}|${k}`)}" ${p.ivId === x.id && p.stage === k ? 'selected' : ''}>${esc(`${shortCo(x.company)} · ${roundName(k)}`)}</option>`)),
+      `<option value="|" ${p.ivId ? '' : 'selected'}>Just practice · any answers</option>`].join('');
+  }
   // The pick shown now: the call's (during a call), else the default for the next Start call.
   function currentPick() {
     const has = (id) => ST.interviews.some((x) => x.id === id);
     const p = ST.inCall ? ST.callPick : ST.lastCallPick;
-    return p && p.ivId && has(p.ivId) ? { ivId: p.ivId, kind: p.kind === 'practice' ? 'practice' : 'real' } : { ivId: '', kind: 'practice' };
+    if (!(p && p.ivId && has(p.ivId))) return { ivId: '', kind: 'practice', stage: '' };
+    const x = ST.interviews.find((i) => i.id === p.ivId);
+    const stage = p.stage && roundsOf(x).includes(p.stage) ? p.stage : x.stage;
+    return { ivId: p.ivId, kind: p.kind === 'practice' ? 'practice' : 'real', stage };
   }
-  const pickName = (p) => { const x = ST.interviews.find((i) => i.id === p.ivId); return x ? `${shortCo(x.company)} · ${stageOf(x)} · ${p.kind === 'real' ? 'real interview' : 'practice'}` : 'Just practice, any bank'; };
   function pickHint(p) {
     const x = ST.interviews.find((i) => i.id === p.ivId);
-    if (!x) return 'Answers can come from any bank. The call is saved as practice.';
+    if (!x) return 'Answers can come from any of your interviews. The call is saved as practice.';
     const co = shortCo(x.company); const n = savedCount(x);
-    return `${p.kind === 'real' ? `Saved as a real ${co} interview.` : `Saved as ${co} practice.`} Questions about you and ${co} use only ${co} answers${n ? '' : ' (none saved yet)'}. Other questions can use any bank.`;
+    return `Uses answers from ${co}${hasGeneral() ? ' and About me' : ''}${n || hasGeneral() ? '' : ' (no answers saved yet)'}. ${p.kind === 'real' ? 'Saved as a real interview.' : 'Saved as practice.'}`;
   }
   // The radio list for the Start call question (in the "Before you start" check, or on its own).
   function renderCallPick(box) {
     if (!ST) return;
-    const want = preselect && ST.interviews.some((x) => x.id === preselect) ? { ivId: preselect, kind: 'real' } : currentPick();
-    const list = ST.interviews.filter((x) => isOpen(x) || x.id === want.ivId);
-    const name = `${box.id}-iv`;
-    box.innerHTML = `<h3 class="pickq">Which interview is this?</h3>
-      <div class="pickrows" role="radiogroup" aria-label="Which interview is this?">
-      ${list.map((x) => `<label class="pickrow"><input type="radio" name="${name}" value="${esc(x.id)}" ${x.id === want.ivId ? 'checked' : ''}><span><b class="pickname" title="${esc(x.company)}">${esc(shortCo(x.company))}</b><small class="pickmeta">${esc(stageOf(x))} · ${esc(saved(savedCount(x)))}</small></span></label>`).join('')}
-      <label class="pickrow"><input type="radio" name="${name}" value="" ${want.ivId ? '' : 'checked'}><span><b class="pickname">Just practice</b><small class="pickmeta">Any bank · saved as practice</small></span></label></div>
-      <div class="seg pickkind" role="group" aria-label="Real interview or practice"><button type="button" data-kind="real">Real interview</button><button type="button" data-kind="practice">Practice</button></div>
+    const pre = preselect && realIvs().find((x) => x.id === preselect);
+    const want = pre ? { ivId: pre.id, kind: 'real', stage: pre.stage } : currentPick();
+    const id = `${box.id}-iv`;
+    box.innerHTML = `<label class="pickq" for="${id}">Which interview is this?</label>
+      <div class="row pickline"><select id="${id}" class="pickselect">${pickOptions(want)}</select>
+      <div class="seg pickkind" role="group" aria-label="Real interview or practice"><button type="button" data-kind="real">Real interview</button><button type="button" data-kind="practice">Practice</button></div></div>
       <p class="muted small pickhint"></p>`;
     box.dataset.kind = want.kind;
     const sync = () => {
-      const ivId = box.querySelector('input:checked')?.value || '';
+      const ivId = box.querySelector('select').value.split('|')[0];
       box.querySelector('.pickkind').hidden = !ivId;
-      box.querySelectorAll('.pickkind button').forEach((b) => b.classList.toggle('on', b.dataset.kind === box.dataset.kind));
+      box.querySelectorAll('.pickkind button').forEach((b) => { b.classList.toggle('on', b.dataset.kind === box.dataset.kind); b.setAttribute('aria-pressed', String(b.dataset.kind === box.dataset.kind)); });
       box.querySelector('.pickhint').textContent = pickHint(readPick(box));
     };
-    box.querySelectorAll('input').forEach((r) => r.addEventListener('change', () => { if (r.value && !box.dataset.touched) box.dataset.kind = 'real'; sync(); }));
+    box.querySelector('select').addEventListener('change', (e) => { if (e.target.value.split('|')[0] && !box.dataset.touched) box.dataset.kind = 'real'; sync(); });
     box.querySelectorAll('.pickkind button').forEach((b) => b.addEventListener('click', () => { box.dataset.kind = b.dataset.kind; box.dataset.touched = '1'; sync(); }));
     delete box.dataset.touched;
     sync();
   }
-  function readPick(box) { const ivId = box.querySelector('input:checked')?.value || ''; return { ivId, kind: ivId ? (box.dataset.kind === 'practice' ? 'practice' : 'real') : 'practice' }; }
+  function readPick(box) { const [ivId = '', stage = ''] = (box.querySelector('select')?.value || '|').split('|'); return { ivId, stage, kind: ivId ? (box.dataset.kind === 'practice' ? 'practice' : 'real') : 'practice' }; }
   // Start call: save the answer to "Which interview is this?" (it holds for this call only).
-  async function applyCallPick(box) { const p = readPick(box); preselect = ''; render(await api.iv.setLive(p.ivId, p.kind)); return p; }
+  async function applyCallPick(box) { const p = readPick(box); preselect = ''; render(await api.iv.setPick(p.ivId, p.kind, p.stage)); return p; }
 
   // Live call page: the same choice as a dropdown (#liveIv on the page, #liveIvTop in the call bar).
   // During a call it switches this call's interview. Before a call it changes what Start call suggests.
+  $('liveIvChip').addEventListener('click', () => { const open = $('callSetup').classList.toggle('open'); $('liveIvChip').setAttribute('aria-expanded', String(open)); });
   function renderLivePick() {
     const p = currentPick();
-    const opts = [...ST.interviews.filter((x) => isOpen(x) || x.id === p.ivId).flatMap((x) => ['real', 'practice'].map((k) => {
-      const v = `${x.id}|${k}`; const label = `${shortCo(x.company)} · ${stageOf(x)} · ${k === 'real' ? 'real interview' : 'practice'}`;
-      return `<option value="${esc(v)}" title="${esc(`${x.company} · ${ST.stages[x.stage] || x.stage} (${saved(savedCount(x))})`)}" ${p.ivId === x.id && p.kind === k ? 'selected' : ''}>${esc(label)}</option>`;
-    })), `<option value="|practice" title="Any interview's saved answers" ${p.ivId ? '' : 'selected'}>Just practice, any bank</option>`].join('');
+    const opts = pickOptions(p);
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
-    for (const id of ['liveIv', 'liveIvTop']) { const o = $(id).selectedOptions[0]; $(id).title = o ? o.title : ''; }
-    $('liveIvState').textContent = ST.inCall ? `This call is ${pickName(p)}. ${pickHint(p)}` : `Start call asks which interview it is. It will suggest this one. ${pickHint(p)}`;
+    $('liveKind').hidden = !p.ivId;
+    $('liveKind').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.kind === p.kind); b.setAttribute('aria-pressed', String(b.dataset.kind === p.kind)); });
+    $('liveIvState').textContent = ST.inCall ? pickHint(p) : `${pickHint(p)} You can change it when you start the call.`;
+    { const o = $('liveIv').selectedOptions[0]; const chip = $('liveIvChip');
+      chip.innerHTML = `<span class="muted">This call</span> <b>${esc(o ? o.textContent : 'Just practice')}</b>${p.ivId ? ` · ${p.kind === 'real' ? 'Real interview' : 'Practice'}` : ''} <span class="chipchange">Change</span>`;
+      if (!ST.inCall) { $('callSetup').classList.remove('open'); chip.setAttribute('aria-expanded', 'false'); } }
     const cur = ST.interviews.find((x) => x.id === p.ivId);
     $('livePrepCard').hidden = !cur || !(cur.questions || []).some((q) => !q.answer?.approved && (!q.draft?.cues?.length || q.draft.fromCall));
     // Your notes, rules and questions to ask, right where you are during the call (only the interview picked for it).
@@ -954,9 +1159,15 @@
     const parts = L ? [L.notes && `<h3>Notes</h3><p>${esc(L.notes).replace(/\n/g, '<br>')}</p>`, L.rules && `<h3>Rules for my answers</h3><p>${esc(L.rules).replace(/\n/g, '<br>')}</p>`,
       (L.askThem || []).length && `<h3>Questions to ask them</h3><ol>${L.askThem.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ol>`].filter(Boolean) : [];
     $('liveNotesCard').hidden = !parts.length;
-    $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
+    $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(shortCo(L.company))}</p>${parts.join('')}` : '';
   }
-  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { const [ivId, kind] = $(id).value.split('|'); render(await api.iv.setLive(ivId, kind)); });
+  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => {
+    const [ivId, stage] = $(id).value.split('|'); const was = currentPick();
+    render(await api.iv.setPick(ivId, ivId ? (was.ivId ? was.kind : 'real') : 'practice', stage));
+  });
+  $('liveKind').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
+    const p = currentPick(); if (!p.ivId) return; render(await api.iv.setPick(p.ivId, b.dataset.kind, p.stage));
+  }));
   $('ivNewFromList').addEventListener('click', () => window.IV.startNew());
 
   // ---------- new interview ----------
