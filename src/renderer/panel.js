@@ -73,6 +73,8 @@ async function applyPhotos(photos = {}) {
     });
   }
   document.body.classList.toggle('has-backdrop', Boolean(photoUrls.background));
+  // Home banner: Add your photo, or Change photo and Remove once one is picked.
+  $('homePhotoText').textContent = photoUrls.home ? 'Change photo' : 'Add your photo'; $('homePhotoRemove').hidden = !photoUrls.home;
   renderPhotoList(photos);
 }
 // ---------- cheer squad picker ----------
@@ -187,7 +189,7 @@ function setNavMini(on) {
   document.body.classList.toggle('navmini', on);
   const t = $('navToggle'); t.title = on ? 'Expand the sidebar (Ctrl+B)' : 'Collapse the sidebar (Ctrl+B)'; t.setAttribute('aria-label', t.title);
   // In icon-only mode each button shows its name when you hover over it.
-  document.querySelectorAll('#sidenav button').forEach((b) => { b.title = on ? (b.querySelector('span')?.textContent || '') : ''; });
+  document.querySelectorAll('#sidenav button[data-tab]').forEach((b) => { b.title = on ? (b.querySelector('span')?.textContent || '') : ''; });
   try { localStorage.setItem('rmNavMini', on ? '1' : '0'); } catch { /* ignore */ }
 }
 $('navToggle').addEventListener('click', () => setNavMini(!document.body.classList.contains('navmini')));
@@ -198,9 +200,9 @@ addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'a
 
 const PAGES = {
   home: { title: 'Home' },
-  interviews: { title: 'My interviews' },
+  interviews: { title: 'My interviews', group: 'interviews', tab: 'Interviews' },
   practice: { title: 'Practice out loud', sec: 'interview', sub: 'practice', group: 'practice', tab: 'My questions' },
-  questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
+  questions: { title: 'My interviews', sec: 'interview', sub: 'questions', group: 'interviews', tab: 'Questions' },
   tech: { title: 'Practice out loud', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice out loud', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
   diagram: { title: 'Diagram practice' },
@@ -216,23 +218,42 @@ const PAGES = {
   settings: { title: 'Settings' },
 };
 const ALIAS = { interview: 'practice' };
+// One short name per interview round, used everywhere a round is shown (picker, My interviews, Diagram practice, Home).
+const SHORT_STAGE = { recruiter: 'Recruiter screen', behavioral: 'Behavioral', technical: 'Technical', final: 'Final round' };
+window.shortStage = (k, stages) => SHORT_STAGE[k] || (stages && stages[k]) || k || '';
 const DESC = { facts: "What's true about you. The AI only says what is here.", voice: 'How you talk, so answers sound like you.', stories: '8 to 10 real stories that answer most questions.' };
 var page = 'home'; // var: warn() may read it before this line runs
-document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('#sidenav button[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+// My interviews: pointing at it (or Tab onto it) shows its two parts to the right, Interviews and Questions.
+// The same two parts are also tabs at the top of the page, so this is only a shortcut.
+(() => {
+  const btn = $('navIv'); const fly = $('navIvFly'); let t = 0;
+  const place = () => { const r = btn.getBoundingClientRect(); fly.style.top = `${Math.round(r.top - 6)}px`; fly.style.left = `${Math.round(r.right + 8)}px`; };
+  const open = () => { clearTimeout(t); place(); fly.classList.add('open'); };
+  const close = (now) => { clearTimeout(t); if (now) fly.classList.remove('open'); else t = setTimeout(() => fly.classList.remove('open'), 220); };
+  for (const el of [btn, fly]) { el.addEventListener('mouseenter', open); el.addEventListener('mouseleave', () => close()); }
+  btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) open(); });
+  fly.addEventListener('focusin', open);
+  for (const el of [btn, fly]) el.addEventListener('focusout', (e) => { if (!fly.contains(e.relatedTarget) && e.relatedTarget !== btn) close(true); });
+  btn.addEventListener('click', () => close(true));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fly.classList.contains('open')) { const back = fly.contains(document.activeElement); close(true); if (back) btn.focus(); } });
+  fly.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { close(true); showTab(b.dataset.go); }));
+})();
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
-  if ((sec === 'home' || sec === 'live') && S && S.addonBrief) renderBrief();
+  if (sec === 'live') renderBrief();
   const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.group || name); // its own sidebar button if it has one
-  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
+  document.querySelectorAll('#sidenav button[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
+  document.querySelectorAll('#navIvFly [data-go]').forEach((x) => x.classList.toggle('on', x.dataset.go === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   // My facts and My voice each hold a few pages, shown as small tabs at the top.
-  const ORDER = ['practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
+  const ORDER = ['interviews', 'questions', 'practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
   const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
   $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
   $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
@@ -675,23 +696,29 @@ function showAddons(s) {
   $('ivRoundTypeWrap').hidden = !s.addonRoundModes;
   if (lastBrief !== Boolean(s.addonBrief)) { lastBrief = Boolean(s.addonBrief); renderBrief(s); }
 }
-// Before you join: a calm summary card for the interview that is next (or picked for this call).
+// Before you join (add-on): a calm summary card on the Live call page, for the interview picked in
+// "Which interview is this call?". Just practice shows no card. It changes as soon as the pick changes.
+let briefRun = 0;
 async function renderBrief(s = S) {
-  const boxes = [$('homeBrief'), $('liveBrief')];
-  if (!s || !s.addonBrief) { boxes.forEach((b) => { b.hidden = true; }); return; }
+  const run = ++briefRun;
+  const box = $('liveBrief'); $('homeBrief').hidden = true; // Home has no Before you join card
+  const pick = (window.IV && window.IV.livePick) ? window.IV.livePick() : null;
+  if (!s || !s.addonBrief || !pick || !pick.ivId) { box.hidden = true; return; }
   let b = null; try { b = await api.iv.brief(); } catch { b = null; }
-  if (!b) { boxes.forEach((x) => { x.hidden = true; }); return; }
+  if (run !== briefRun) return; // a newer pick already drew the card
+  if (!b || b.id !== pick.ivId) { box.hidden = true; return; }
+  const stage = (window.IV.roundName && pick.stage) ? window.IV.roundName(pick.stage) : b.stage;
   const when = b.when ? new Date(b.when).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   const list = (items) => `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
-  const html = `<h2>Before you join</h2>
-    <p class="brieftop"><b>${esc(b.company)}</b> · ${esc(b.stage)}${b.interviewer ? ` · with ${esc(b.interviewer)}` : ''}${when ? ` · ${esc(when)}` : ''}</p>
+  box.innerHTML = `<h2>Before you join</h2>
+    <p class="brieftop"><b title="${esc(b.company)}">${esc(shortCompany(b.company))}</b> · ${esc(stage)}${b.interviewer ? ` · with ${esc(b.interviewer)}` : ''}${when ? ` · ${esc(when)}` : ''}</p>
     <div class="briefgrid">
       ${b.tips.length ? `<div><h3>From last time</h3>${list(b.tips)}</div>` : ''}
       ${b.stories.length ? `<div><h3>Your top stories</h3>${list(b.stories.map((x) => x.number ? `${x.title} (${x.number})` : x.title))}</div>` : ''}
       ${b.askThem.length ? `<div><h3>Ask them</h3>${list(b.askThem)}</div>` : ''}
     </div>
     <p class="muted small">Breathe. Lead with the point. You know this.</p>`;
-  boxes.forEach((x) => { x.innerHTML = html; x.hidden = false; });
+  box.hidden = false;
 }
 
 $('expandBtn').disabled = true;
@@ -701,6 +728,7 @@ $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 async function stopCall() { startRun++; Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
   if (on !== inCall) { if (!on && themCheck.said && warnMsg === THEM_SILENT) warn(''); Object.assign(themCheck, { t0: 0, me: 0, them: 0, said: false }); }
+  if (on !== inCall) clearTheirLines();
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
   $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
@@ -733,7 +761,17 @@ api.onTranscript((t) => {
   el.querySelector('span').textContent = t.text; el.classList.toggle('interim', !t.final);
   if (t.final) interim[t.speaker] = null;
   if (atBottom) box.scrollTop = box.scrollHeight;
+  if (t.final && t.speaker === 'them' && inCall && String(t.text || '').trim()) shareTheirLine(t.text.trim());
 });
+// 1.0.11: the captions can answer one of their last 3 lines. They read them from this laptop's local storage
+// (the captions are another window). Cleared when a call starts and when it ends.
+let theirLines = [];
+function shareTheirLine(text) {
+  theirLines = [...theirLines, text.slice(0, 400)].slice(-3);
+  try { localStorage.setItem('rmTheirLines', JSON.stringify({ at: Date.now(), lines: theirLines })); } catch { /* storage off: no list on the captions */ }
+}
+function clearTheirLines() { theirLines = []; try { localStorage.removeItem('rmTheirLines'); } catch { /* ignore */ } }
+clearTheirLines(); // a crash mid-call never leaves old lines behind
 
 // 1.0.10: during a call, click a line (or Tab to it and press Enter) to get an answer to exactly that line.
 function lineAskable(el, on) {
@@ -1423,6 +1461,9 @@ function refreshHome() {
     'three or more samples are saved.', 'save three voice samples.');
   NavStatus.paint($('dotLib'), items[4].ok, 'Claude chats and folders',
     'chats are imported.', 'no chats are imported yet.');
+  // The same to-do in plain words at the top of the page the dot points to.
+  $('keysTodo').hidden = status.settings; $('factsTodo').hidden = status.facts; $('voiceTodo').hidden = status.voice;
+  { const n = (S.voiceSamples || []).length; $('voiceTodoText').textContent = `To do. Record and save ${3 - Math.min(n, 3)} more ${3 - n === 1 ? 'answer' : 'answers'} below (${n} of 3 saved). The amber dot next to My voice goes away when that's done.`; }
 }
 $('homeStart').addEventListener('click', () => $('callBtn').click());
 $('openGuide').addEventListener('click', () => { if (S && S.setupHidden) save({ setupHidden: false }); if (window.Guide) window.Guide.open(0); });
@@ -1574,7 +1615,7 @@ async function refreshHomeExtras() {
   $('upList').innerHTML = list.length ? list.map((x) => {
     const p = iv.progress[x.id] || {};
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
-      <span class="grow"><div class="t" title="${esc(x.company)}">${esc(shortCompany(x.company))}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
+      <span class="grow"><div class="t" title="${esc(x.company)}">${esc(shortCompany(x.company))}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(window.shortStage(x.stage, iv.stages))} · ${p.kept || 0} of ${p.questions || 0} answers ready${p.tries ? ` · ${p.tries} practice ${p.tries === 1 ? 'try' : 'tries'}` : ''}</div></span>
       ${upMode === 'past' ? '' : `<button class="${isToday(x.when) ? 'primary' : 'ghost'}" data-join="${x.id}" title="Same as Start call, with this interview already picked">Join call</button>`}<button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
   }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
   $('upList').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => window.IV && window.IV.joinCall(b.dataset.join)));
@@ -1586,8 +1627,10 @@ document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('cl
   upMode = b.dataset.up; document.querySelectorAll('#upSeg button').forEach((x) => x.classList.toggle('on', x === b)); refreshHomeExtras();
 }));
 $('homeNewIv').addEventListener('click', () => { window.IV && window.IV.startNew(); });
-try { if (localStorage.getItem('rmTipHidden') === '1') $('homeTip').hidden = true; } catch { /* ignore */ }
-$('tipClose').addEventListener('click', () => { $('homeTip').hidden = true; try { localStorage.setItem('rmTipHidden', '1'); } catch { /* ignore */ } });
+// The Home banner always shows now: it holds your own photo and the Start call button (the old × is gone).
+$('homePhoto').addEventListener('click', async () => { const r = await api.photoPick('home'); if (r && r.error) warn(r.error); });
+$('homePhotoRemove').addEventListener('click', () => api.photoClear('home'));
+$('keysTodoGo').addEventListener('click', () => setSection('keys', true));
 $('themeBtn').addEventListener('click', () => save({ theme: (S && S.theme === 'dark') ? 'light' : 'dark' }));
 document.querySelectorAll('#themeSeg [data-theme-pick]').forEach((b) => b.addEventListener('click', () => save({ theme: b.dataset.themePick })));
 $('guideAgain').addEventListener('click', () => $('openGuide').click());

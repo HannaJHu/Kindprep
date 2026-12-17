@@ -15,8 +15,11 @@
     <button data-tab="home" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
     <button data-tab="live" class="navlive"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span><i class="livering" aria-hidden="true"></i></button>
     <div class="navlabel">Prepare</div>
-    <button data-tab="interviews"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>My interviews</span></button>
-    <button data-tab="questions" class="navsub"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Interview questions</span></button>
+    <button data-tab="interviews" id="navIv" aria-describedby="navIvHint"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>My interviews</span><span class="navchev" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><span id="navIvHint" hidden>Has two parts, Interviews and Questions. Press Tab to pick one.</span>
+    <div class="navfly" id="navIvFly" role="group" aria-label="Go to a part of My interviews">
+      <button type="button" class="navflyitem" data-go="interviews"><b>Interviews</b><span>Your list, dates and rounds</span></button>
+      <button type="button" class="navflyitem" data-go="questions"><b>Questions</b><span>Questions and answers for one interview</span></button>
+    </div>
     <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice out loud</span></button>
     <button data-tab="diagram"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg><span>Diagram practice</span></button>
     <button data-tab="tech" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
@@ -46,9 +49,9 @@
       <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
       <span id="spend" class="muted small callctl"></span>
       <div class="callmore callctl" id="callMore">
-        <button id="callMoreBtn" class="ghost" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="callMoreList" title="More: longer answer, shorter answer, what they asked">More<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="callMoreBtn" class="ghost" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="callMoreList" title="More: expand, shorter answer, what they asked">More<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="callmorelist" id="callMoreList" role="menu">
-          <button id="expandBtn" class="ghost" role="menuitem" title="A fuller answer to their last question, from all your notes and files (Ctrl+Shift+E)">Longer answer</button>
+          <button id="expandBtn" class="ghost" role="menuitem" title="Say more: the next part of your prep they haven't heard yet, or a fuller answer from your notes and files. Same as Expand on the captions (Ctrl+Shift+E)">Expand</button>
           <button id="recapBtn" class="ghost" role="menuitem" hidden title="Show what they just asked">What they asked</button>
           <button id="shorterBtn" class="ghost" role="menuitem" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
         </div>
@@ -65,43 +68,48 @@
   <section id="tab-home" class="tab on">
     <div class="homegrid">
       <div class="homemain">
-        <div class="hero art" id="homeTip" data-art="home" data-photo="home">
+        <div class="hero art homehero" id="homeTip" data-art="home" data-photo="home">
           <div class="herotext">
             <h2>Ready for your <span class="ombre">next call</span>?</h2>
             <p>Put on headphones and click Start call. Answers show up by themselves when they ask a question.</p>
             <div class="works"><span>Works with</span><i data-logo="zoom"></i><i data-logo="meet"></i><i data-logo="teams"></i><i data-logo="discord"></i></div>
           </div>
           <button id="homeStart" class="light big">Start call</button>
-          <button id="tipClose" class="iconbtn" title="Hide this">×</button>
+          <div class="photoctl">
+            <button id="homePhoto" class="photobtn" type="button" title="Pick your own picture for this banner. It stays on this laptop."><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 17l-5-5-9 8"/></svg><span id="homePhotoText">Add your photo</span></button>
+            <button id="homePhotoRemove" class="photobtn" type="button" title="Go back to the plain banner" hidden>Remove</button>
+          </div>
+          <button id="tipClose" class="iconbtn" title="Hide this" hidden>×</button>
         </div>
-        <div class="homeside">
-        <div class="card stats">
-          <div class="stat" id="stWordsTile"><b id="stWords">0</b><span>words you said</span></div>
-          <div class="stat" id="stWpmTile"><b id="stWpm">0</b><span>words per minute</span></div>
-          <div class="stat" id="stStreakTile"><b id="stStreak">0</b><span>day streak</span></div>
-          <div class="statline" id="stLine"><span><b id="stFillers">0</b> filler words per 100</span><span><b id="stKept">0</b> <span id="stKeptWord">answers</span> kept</span></div>
-          <p id="stEmpty" class="statsempty" hidden><b>Your stats show after your first call.</b><span class="muted small">Words, pace and streak fill in as you practice.</span></p>
-        </div>
-      </div>
 
-        <div class="card">
-          <div class="cardhead"><div class="seg" id="upSeg"><button data-up="upcoming" class="on">Upcoming interviews</button><button data-up="past">Done</button></div>
-            <span class="grow"></span><button id="homeNewIv" class="ghost">+ New interview</button></div>
-          <div id="upList" class="uplist"></div>
+        <div class="homeside">
+          <div class="card stats">
+            <div class="stat" id="stWordsTile"><b id="stWords">0</b><span>words you said</span></div>
+            <div class="stat" id="stWpmTile"><b id="stWpm">0</b><span>words per minute</span></div>
+            <div class="stat" id="stStreakTile"><b id="stStreak">0</b><span>day streak</span></div>
+            <div class="statline" id="stLine"><span><b id="stFillers">0</b> filler words per 100</span><span><b id="stKept">0</b> <span id="stKeptWord">answers</span> kept</span></div>
+            <p id="stEmpty" class="statsempty" hidden><b>Your stats show after your first call.</b><span class="muted small">Words, pace and streak fill in as you practice.</span></p>
+          </div>
+        </div>
+
+        <div class="homecols">
+          <div class="card homeup">
+            <div class="cardhead"><div class="seg" id="upSeg"><button data-up="upcoming" class="on">Upcoming interviews</button><button data-up="past">Done</button></div>
+              <span class="grow"></span><button id="homeNewIv" class="ghost">+ New interview</button></div>
+            <div id="upList" class="uplist"></div>
+          </div>
+          <div class="card homerecent">
+            <div class="cardhead"><h2>Recent activity</h2></div>
+            <div id="recentList" class="recent muted">Nothing yet. Practice a question or start a call.</div>
+          </div>
         </div>
         <div class="card brief" id="homeBrief" hidden></div>
-
-        <div class="card">
-          <div class="cardhead"><h2 style="margin:0">Recent activity</h2></div>
-          <div id="recentList" class="recent muted">Nothing yet. Practice a question or start a call.</div>
-        </div>
 
         <div class="card" id="setupCard">
           <div class="cardhead"><h2 id="setupTitle" style="margin:0">Your setup</h2><span class="grow"></span><button id="setupHide" class="ghost small" hidden>Hide this</button></div>
           <div id="readiness" class="steps"></div>
         </div>
       </div>
-
     </div>
   </section>
 
@@ -459,6 +467,7 @@
     <div class="hero art slim" data-art="facts" data-photo="facts"><div class="herotext"><h2>Only what's true about you.</h2><p>Your projects, numbers and products.</p></div></div>
     <div class="card">
       <h2>My fact sheet</h2>
+      <p class="todonote" id="factsTodo" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span>To do. Write at least 200 characters about you, then click Save. The amber dot next to My facts goes away when that's done.</span></p>
       <p class="muted">This is the most important page. Without it, answers are generic.</p>
       <div class="row"><button id="draftFacts" class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Lines marked [check] need you to confirm they're true.</p>
@@ -470,6 +479,7 @@
   <section id="tab-voice" class="tab">
     <div class="card">
       <h2>My voice</h2>
+      <p class="todonote" id="voiceTodo" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span id="voiceTodoText">To do. Record and save 3 answers below. The amber dot next to My voice goes away when that's done.</span></p>
       <p class="muted">Answer a few questions out loud. The app writes down exactly what you say, and answers will copy how you talk. Three to five answers is enough.</p>
       <label>Question<select id="vq">
         <option>Tell me about yourself.</option>
@@ -551,6 +561,7 @@
   <section id="tab-settings" class="tab">
     <div class="setlayout" id="setLayout">
     <div class="hero art slim sethero" data-art="settings" data-photo="settings"><div class="herotext"><h2>Make it yours.</h2><p>Keys, AIs, captions and your own photos.</p></div></div>
+    <p class="todonote" id="keysTodo" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span>To do. Add your keys in Keys, so the AI can write answers and hear the call. The amber dot next to Settings goes away when that's done.</span> <button type="button" class="linkbtn small" id="keysTodoGo">Open Keys</button></p>
     <div class="setwrap">
     <nav class="setnav" id="setNav" aria-label="Settings sections">
       <input type="search" id="setSearch" class="setsearch" placeholder="Search settings" aria-label="Search settings">
@@ -692,7 +703,7 @@
           </div>
           <div class="setrow stack setfield" id="wordSwapsRow">
             <div class="setinfo"><b id="wordSwapsLbl">Word swaps</b><span>One swap per line, written old -> new. Every answer on screen uses the new words.</span></div>
-            <textarea id="wordSwaps" rows="5" aria-labelledby="wordSwapsLbl" placeholder="team captain -> team lead&#10;Engineering 7B -> a class project"></textarea>
+            <textarea id="wordSwaps" rows="5" aria-labelledby="wordSwapsLbl" placeholder="team captain -> team lead&#10;Engineering 7B -> a project"></textarea>
             <div class="setfieldfoot"><span class="muted small">Saves by itself.</span><button id="wordSwapsSave" type="button">Save</button></div>
           </div>
           <div class="setrow stack setfield" id="answerRulesRow">
@@ -747,7 +758,7 @@
           <details class="setfold"><summary>More shortcut keys</summary>
             <label class="setrow"><span class="setinfo"><b>Mouse button</b></span><span class="setctl wide"><select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></span></label>
             <label class="setrow"><span class="setinfo"><b>Extra key</b><span>Optional. Click the box, then press a key.</span></span><span class="setctl wide"><input id="triggerAccelerator" placeholder="Click, then press a key"></span></label>
-            <label class="setrow"><span class="setinfo"><b>Longer answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Expand key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
             <label class="setrow"><span class="setinfo"><b>Next match key</b><span>During a call, shows the next saved answer for the same question.</span></span><span class="setctl wide"><input id="nextMatchAccelerator" placeholder="Click, then press keys"></span></label>
             <label class="setrow"><span class="setinfo"><b>Stop and hide key</b><span>Stops a Screen help answer and Capture by itself, and hides the captions. Press it again to show the captions.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
           </details>
@@ -838,7 +849,7 @@
             <input type="checkbox" id="addonChips" class="switch" role="switch">
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Before you join</b><span>A small card at the top of Home and the Live call page before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></span>
+            <span class="setinfo"><b>Before you join</b><span>A small card on the Live call page for the interview you pick for the call, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></span>
             <input type="checkbox" id="addonBrief" class="switch" role="switch">
           </label>
           <label class="setrow">

@@ -28,7 +28,7 @@
   // 1.0.10: the About me bank (general: true) is used by every interview. It is never a call pick, has no date or rounds.
   const isGen = (x) => Boolean(x && x.general);
   const realIvs = () => (ST ? ST.interviews.filter((x) => !x.general) : []);
-  const ivLabel = (x) => (isGen(x) ? 'About me' : `${shortCo(x.company)} · ${SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage}`);
+  const ivLabel = (x) => (isGen(x) ? 'About me' : `${shortCo(x.company)} · ${window.shortStage(x.stage, ST.stages)}`);
   const PEN = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12 2.5 13l1-3.1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   // A small green "Saved ✓" next to something that just saved and redrew (an edited question, a kept answer).
   function savedChip(sel) { setTimeout(() => { const el = document.querySelector(sel); if (!el) return; const c = document.createElement('span'); c.className = 'savedchip'; c.textContent = 'Saved ✓'; c.setAttribute('role', 'status'); el.appendChild(c); setTimeout(() => c.remove(), 2000); }, 30); }
@@ -44,8 +44,9 @@
     // Back to My interviews, then your most recent open interviews to jump between.
     const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status) && (!isGen(x) || x.id === ST.activeInterview));
     const recent = [...open.filter((x) => x.id === ST.activeInterview), ...open.filter((x) => x.id !== ST.activeInterview)].slice(0, 4);
-    $('ivList').innerHTML = ST.interviews.length ? `<button class="ghost small ivback" data-back="1">← My interviews</button>${recent.length ? '<span class="muted small ivrecent">Recent</span>' : ''}`
-      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(ivLabel(x))}</button>`).join('') : '';
+    // (The Interviews and Questions tabs at the top of the page go back to the list.)
+    $('ivList').innerHTML = ST.interviews.length ? `${recent.length > 1 ? '<span class="muted small ivrecent">Switch to</span>' : ''}`
+      + (recent.length > 1 ? recent : []).map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(ivLabel(x))}</button>`).join('') : '';
     $('ivList').querySelector('[data-back]')?.addEventListener('click', () => { if (formOnList()) cancelNew(); window.RM.showTab('interviews'); });
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
       editing = false; $('ivCreate').textContent = 'Create interview';
@@ -95,7 +96,7 @@
   }
 
   const plural = (n, w) => `${n || 0} ${w}${n === 1 ? '' : 's'}`;
-  function progressText(stage, p) { return `${stage ? `${ST.stages[stage] || stage} · ` : 'Used in every interview · '}${plural(p.questions, 'question')} · ${plural(p.kept, 'answer')} kept · ${plural(p.tries, 'practice try')}`.replace('practice trys', 'practice tries'); }
+  function progressText(stage, p) { return `${stage ? `${window.shortStage(stage, ST.stages)} · ` : 'Used in every interview · '}${plural(p.questions, 'question')} · ${plural(p.kept, 'answer')} kept · ${plural(p.tries, 'practice try')}`.replace('practice trys', 'practice tries'); }
   function target(q) { return (ST.targets[q.type] || ST.targets.general); }
 
   // ---------- which part of the page shows ----------
@@ -813,7 +814,7 @@
     const rounds = cur.rounds || [];
     const done = cur.status === 'rejected' || cur.status === 'offer';
     // Oldest first, like a path: Recruiter ✓ → Technical ✓ → Final (now)
-    const name = (st) => esc(ST.stages[st] || st);
+    const name = (st) => esc(window.shortStage(st, ST.stages));
     const steps = rounds.map((r) => `<span class="rstep ${r.outcome}" title="${name(r.stage)} ${STATUS[r.outcome]}">${name(r.stage)} ${r.outcome === 'rejected' ? '✗' : '✓'}</span>`);
     if (!done) steps.push(`<span class="rstep now">${name(cur.stage)} (now)</span>`);
     if (cur.status === 'offer') steps.push('<span class="rstep offer">Offer 🎉</span>');
@@ -1017,7 +1018,7 @@
     $('ivCards').innerHTML = list.length ? list.map((x) => {
       const p = ST.progress[x.id] || {};
       const roundNo = (x.rounds || []).filter((r) => r.outcome === 'next').length + 1;
-      const badge = x.status === 'offer' ? '<i class="ivbadge offer">Offer 🎉</i>' : x.status === 'rejected' ? '<i class="ivbadge closed">Didn\'t move on</i>' : x.status === 'done' ? '<i class="ivbadge closed">Done</i>' : `<i class="ivbadge">Round ${roundNo} · ${esc(ST.stages[x.stage] || x.stage)}</i>`;
+      const badge = x.status === 'offer' ? '<i class="ivbadge offer">Offer 🎉</i>' : x.status === 'rejected' ? '<i class="ivbadge closed">Didn\'t move on</i>' : x.status === 'done' ? '<i class="ivbadge closed">Done</i>' : `<i class="ivbadge">Round ${roundNo} · ${esc(window.shortStage(x.stage, ST.stages))}</i>`;
       const ready = p.questions ? Math.round(100 * (p.kept || 0) / p.questions) : 0;
       const ring = `<div class="ringwrap" title="${ready}% of questions have an answer you kept"><div class="ring"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)" ${ready ? '' : 'hidden'}/></svg><b>${ready}%</b></div><span class="ringlbl">answers ready</span></div>`;
       return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}">${ring}<div class="grow">
@@ -1078,7 +1079,6 @@
   // ---------- which interview is this call ----------
   // One question at Start call. The answer decides the Q&A bank, whether the call is saved as a real interview,
   // the notes and rules on Live call, and where the call's questions are saved. It ends with the call.
-  const SHORT_STAGE = { recruiter: 'Recruiter screen', behavioral: 'Behavioral', technical: 'Technical', final: 'Final round' };
   const savedCount = (x) => (x.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
   const isOpen = (x) => !['done', 'rejected', 'offer'].includes(x.status);
   // "ASP Advanced Sterilization Products" → "ASP". "SpaceX (Starlink)" → "SpaceX". Long names are cut.
@@ -1090,7 +1090,7 @@
   const STAGE_ORDER = ['recruiter', 'behavioral', 'technical', 'final'];
   // The rounds you can pick for an interview: its past rounds and the one it is on now.
   const roundsOf = (x) => { const r = [...(x.rounds || []).map((y) => y.stage), x.stage].filter((k) => k && ST.stages[k]); return [...new Set(r)].sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b)); };
-  const roundName = (k) => SHORT_STAGE[k] || ST.stages[k] || k;
+  const roundName = (k) => window.shortStage(k, ST.stages);
   const hasGeneral = () => ST.interviews.some((x) => isGen(x) && x.questions.length);
   // One option per interview per round, then Just practice. Value "ivId|stage" ("|" for Just practice).
   function pickOptions(p) {
@@ -1160,6 +1160,7 @@
       (L.askThem || []).length && `<h3>Questions to ask them</h3><ol>${L.askThem.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ol>`].filter(Boolean) : [];
     $('liveNotesCard').hidden = !parts.length;
     $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(shortCo(L.company))}</p>${parts.join('')}` : '';
+    if (window.renderBrief) window.renderBrief(); // Before you join follows this pick (none for Just practice)
   }
   for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => {
     const [ivId, stage] = $(id).value.split('|'); const was = currentPick();
@@ -1217,6 +1218,9 @@
   // Used by the sidebar and the Home screen.
   window.IV = {
     sub,
+    // The Live call pick ({ ivId, kind, stage }; ivId '' is Just practice) and the short round names, for Before you join.
+    livePick: () => (ST ? currentPick() : null),
+    roundName: (k) => (ST ? roundName(k) : k),
     // Leaving Practice while answering: the answer stops and is still coached (the mic never stays on in the background).
     leavePractice: () => { if (recording) $('ivRec').click(); if (drillRec) $('ivDrillRec').click(); },
     // Which interview the Relevant notes box belongs to: the one you're editing, or '' for a new one.

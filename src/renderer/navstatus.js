@@ -28,13 +28,13 @@
     };
   }
 
+  // A dot shows only when something needs doing (amber). Done or fine shows no dot at all.
   function paint(element, ready, label, readyText, todoText) {
     const message = `${label}: ${ready ? readyText : todoText}`;
     element.className = `dot ${ready ? 'ok' : 'todo'}`;
-    element.title = message;
-    element.setAttribute('role', 'img');
-    element.setAttribute('aria-label', message);
-    element.hidden = false;
+    element.title = ready ? '' : `To do. ${message}`;
+    if (ready) { element.removeAttribute('role'); element.removeAttribute('aria-label'); } else { element.setAttribute('role', 'img'); element.setAttribute('aria-label', `To do. ${message}`); }
+    element.hidden = ready;
   }
 
   return { readiness, paint };

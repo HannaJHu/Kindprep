@@ -42,14 +42,15 @@ test('My facts and My voice turn ready at their setup targets', () => {
   assert.equal(ready.settings, true);
 });
 
-test('status dots expose green-ready and amber-needs-setup meaning', () => {
-  const el = { setAttribute(name, value) { this[name] = value; } };
+test('status dots show only when something needs doing', () => {
+  const el = { setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; } };
   NavStatus.paint(el, true, 'My voice', 'three samples are saved.', 'save three samples.');
-  assert.equal(el.className, 'dot ok');
-  assert.equal(el.hidden, false);
-  assert.equal(el.title, 'My voice: three samples are saved.');
-  assert.equal(el['aria-label'], el.title);
+  assert.equal(el.hidden, true);
+  assert.equal(el.title, '');
+  assert.equal(el['aria-label'], undefined);
   NavStatus.paint(el, false, 'My voice', 'three samples are saved.', 'save three samples.');
   assert.equal(el.className, 'dot todo');
-  assert.equal(el.title, 'My voice: save three samples.');
+  assert.equal(el.hidden, false);
+  assert.equal(el.title, 'To do. My voice: save three samples.');
+  assert.equal(el['aria-label'], el.title);
 });

@@ -84,3 +84,14 @@ body { padding: var(--margin); }
 #qType[hidden] { display: none; }
 #qType[data-type="followUp"] { border-color: rgba(255,209,102,.85); color: #ffe7a8; }
 #matchText:empty { flex: 1 1 0; }
+
+/* 1.0.11: Their last lines. A small chip on the bottom line, and a short list under the captions (the headline never moves). */
+#chipLines[hidden] { display: none; }
+#chipLines { flex: 0 0 auto; }
+#linesPop { margin-top: 8px; max-width: 520px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px;
+  background: rgba(20, 16, 12, .78); border: 1px solid rgba(255, 255, 255, .25); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+#linesPop[hidden] { display: none; }
+#linesPop .lineshead { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .8); padding: 0 6px 2px; }
+#linesPop .lineitem { font: 500 14px/1.35 "Segoe UI", system-ui, sans-serif; color: #fff; text-align: left; background: transparent; border: 0; border-radius: 8px;
+  padding: 6px 8px; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#linesPop .lineitem:hover, #linesPop .lineitem:focus-visible { background: rgba(37, 127, 123, .55); outline: none; }

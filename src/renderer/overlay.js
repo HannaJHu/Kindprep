@@ -198,7 +198,7 @@ window.rm.onOverlayLive((r) => {
 view.addEventListener('dblclick', () => window.rm.dismiss());
 // The X closes the captions until the next answer.
 $('closeX').addEventListener('click', (e) => { e.stopPropagation(); window.rm.hideOverlay(); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape') window.rm.hideOverlay(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('linesPop').hidden) { $('linesPop').hidden = true; $('chipLines').setAttribute('aria-expanded', 'false'); $('chipLines').focus(); return; } window.rm.hideOverlay(); });
 
 // ---------- events from the app ----------
 // Add-on chips: Recap and Shorter, small buttons under the answer.
@@ -253,6 +253,30 @@ window.rm.onNudge((n) => {
   nudge.classList.add('show'); clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => nudge.classList.remove('show'), n.line ? 9000 : 5000);
 });
+
+// 1.0.11: Their last lines. The Kindprep window keeps the last 3 things they said during a call (in this laptop's
+// local storage, cleared when the call ends). Click the chip, then a line, to answer that line, like clicking it in Live call.
+// The list opens under the captions, so the headline never moves.
+const linesBtn = $('chipLines'); const linesPop = $('linesPop');
+function theirLines() { try { const v = JSON.parse(localStorage.getItem('rmTheirLines') || 'null'); return v && Array.isArray(v.lines) ? v.lines.filter((x) => typeof x === 'string' && x.trim()) : []; } catch { return []; } }
+function closeLines() { linesPop.hidden = true; linesBtn.setAttribute('aria-expanded', 'false'); }
+function showLinesChip() { const n = theirLines().length; linesBtn.hidden = !n; if (!n) closeLines(); else if (!linesPop.hidden) fillLines(); }
+function fillLines() {
+  linesPop.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'lineshead'; head.textContent = 'Click a line to answer it'; linesPop.appendChild(head);
+  for (const text of theirLines().slice(-3).reverse()) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lineitem'; b.setAttribute('role', 'menuitem'); b.textContent = text; b.title = text;
+    b.addEventListener('click', (e) => { e.stopPropagation(); closeLines(); window.rm.answerLine(text); });
+    linesPop.appendChild(b);
+  }
+}
+linesBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!linesPop.hidden) { closeLines(); return; }
+  fillLines(); linesPop.hidden = false; linesBtn.setAttribute('aria-expanded', 'true'); linesPop.querySelector('.lineitem')?.focus();
+});
+addEventListener('storage', (e) => { if (e.key === 'rmTheirLines' || e.key === null) showLinesChip(); });
+showLinesChip();
 
 window.rm.onSettings(apply);
 window.rm.getSettings().then((s) => { apply(s); render(); });

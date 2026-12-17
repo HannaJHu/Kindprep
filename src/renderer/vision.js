@@ -118,7 +118,7 @@
     const list = [...all.filter((x) => x.general), ...all.filter((x) => !x.general)];
     const gen = list.find((x) => x.general);
     const want = prefer || $('picIv').value || liveNow() || (gen && gen.id) || st.activeInterview || '';
-    const stage = (x) => (st.stages && st.stages[x.stage]) || '';
+    const stage = (x) => (x.stage ? window.shortStage(x.stage, st.stages) : '');
     $('picIv').innerHTML = list.length
       ? list.map((x) => `<option value="${esc(x.id)}">${x.general ? 'About me (every interview)' : `${esc(shortCo(x.company))}${stage(x) ? ` · ${esc(stage(x))}` : ''}`}</option>`).join('')
       : '<option value="">No interview yet (uses your fact sheet)</option>';
