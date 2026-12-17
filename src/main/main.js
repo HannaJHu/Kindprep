@@ -55,7 +55,7 @@ const sendBoth = (ch, data) => { send(panel, ch, data); ov?.send(ch, data); };
 const swapper = { head: null, body: null };
 const both = (ch, data) => {
   if (ch !== 'answer' || !data) return sendBoth(ch, data);
-  const list = swaps.parseSwaps(settings && settings.wordSwaps);
+  const list = swaps.withBuiltIns(settings);
   if (!list.length) return sendBoth(ch, data);
   const st = data.state;
   if (st === 'start') { swapper.head = swaps.streamer(list); swapper.body = swaps.streamer(list); return sendBoth(ch, data); }
@@ -189,7 +189,7 @@ function startCall() {
       opened[speaker] = Date.now();
       call.streams[speaker] = local
         ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
-        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms(), skipSilence: settings.skipSilence !== false });
+        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms(), skipSilence: speaker === 'me' && settings.skipSilence !== false }); // 1.0.11: never gate their side, a soft voice was cut off
     }
   } catch (e) {
     for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open

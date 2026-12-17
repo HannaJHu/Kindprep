@@ -122,3 +122,10 @@ test('1.0.10: a setup line still joins the question after it', () => {
   t.transcript.push({ speaker: 'them', text: 'What current would you expect at startup?', start: now - 1500, end: now - 500 });
   assert.equal(t.lastQuestion(now), 'So we have a 24 volt supply and a 2 ohm coil. What current would you expect at startup?');
 });
+
+test('1.0.11: a question said in 5 short pieces keeps its numbers', () => {
+  const { Turns } = require('../src/main/turns');
+  const t = new Turns(() => {}); const now = Date.now();
+  ['The coil is 24 volts.', 'Resistance is 3 ohms.', 'It runs for 30 minutes.', 'It warms up.', 'How much heat is drawn?'].forEach((x, i) => t.transcript.push({ speaker: 'them', text: x, start: now - 9000 + i * 1500, end: now - 8000 + i * 1500 }));
+  const q = t.lastQuestion(now); assert.match(q, /24 volts/); assert.match(q, /heat/);
+});

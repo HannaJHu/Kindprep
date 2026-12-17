@@ -203,7 +203,7 @@ class Turns {
       // A setup line ("We have a 24 volt supply.") still joins: it is part of the question.
       const asked = /\?\s*$/.test(t.text) || /^(?:so,? )?(?:tell|describe|walk|explain|give|what|how|why|can|could|would|do|did|have)\b/i.test(t.text.trim());
       if (out.length && asked && wordCount(t.text) >= 4 && wordCount(out.join(' ')) >= 6) break;
-      out.unshift(t.text); first = t.start || t.end; if (out.length >= 3) break;
+      out.unshift(t.text); first = t.start || t.end; if (out.length >= 5) break; // 1.0.11: up to 5 pieces in 30 s
     }
     return out.join(' ').replace(/\s+/g, ' ').trim();
   }

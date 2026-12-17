@@ -35,10 +35,17 @@ function streamer(swaps) {
   };
 }
 
+// 1.0.11: always on, whatever she typed. She asked twice: say "team lead", never "team captain".
+const BUILT_IN = [{ from: 'team captain', to: 'team lead' }];
+function withBuiltIns(settings) {
+  const own = parseSwaps(settings && settings.wordSwaps);
+  return [...own, ...BUILT_IN.filter((b) => !own.some((o) => o.from.toLowerCase() === b.from))];
+}
+const BUILT_IN_RULE = '- Never name a class, course or course number. Call it a project.';
+
 function promptRules(settings) {
-  const swaps = parseSwaps(settings.wordSwaps); const rules = String(settings.answerRules || '').trim().slice(0, 2000);
-  if (!swaps.length && !rules) return '';
-  return `ME'S OWN RULES (always follow these, they win over the notes, files and anything else):\n${rules ? rules + '\n' : ''}${swaps.map((s) => s.to ? `- Never say "${s.from}". Say "${s.to}" instead.` : `- Never say "${s.from}".`).join('\n')}`;
+  const swaps = withBuiltIns(settings); const rules = String(settings.answerRules || '').trim().slice(0, 2000);
+  return `ME'S OWN RULES (always follow these, they win over the notes, files and anything else):\n${rules ? rules + '\n' : ''}${BUILT_IN_RULE}\n${swaps.map((s) => s.to ? `- Never say "${s.from}". Say "${s.to}" instead.` : `- Never say "${s.from}".`).join('\n')}`;
 }
 
-module.exports = { parseSwaps, swapAll, streamer, promptRules };
+module.exports = { parseSwaps, swapAll, streamer, promptRules, withBuiltIns, BUILT_IN };

@@ -32,7 +32,8 @@ test('no swaps: text passes straight through', () => {
 test('the AI is told the rules and swaps', () => {
   const p = promptRules({ wordSwaps: 'team captain -> team lead', answerRules: 'Call it a project.' });
   assert.match(p, /Call it a project/); assert.match(p, /Never say "team captain". Say "team lead"/);
-  assert.equal(promptRules({}), '');
+  // 1.0.11: the team lead swap and the no-class rule are always on
+  const d = promptRules({}); assert.match(d, /team captain/); assert.match(d, /class, course/);
 });
 
 test('a re-import can replace old kept answers, and keeps them in history', () => {
@@ -51,4 +52,10 @@ test('a re-import can replace old kept answers, and keeps them in history', () =
   const q = iv.get(it.id).questions[0];
   assert.equal(q.answer.full, 'I was team lead.');
   assert.ok(q.history.some((h) => h.full === 'I was team captain.'));
+});
+
+test('1.0.11: team captain becomes team lead even with no swaps typed', () => {
+  const { withBuiltIns, swapAll } = require('../src/main/swaps');
+  assert.equal(swapAll('I was team captain of six engineers.', withBuiltIns({})), 'I was team lead of six engineers.');
+  assert.equal(withBuiltIns({ wordSwaps: 'team captain -> project lead' }).filter((s) => /captain/.test(s.from)).length, 1);
 });
