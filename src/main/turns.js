@@ -93,7 +93,7 @@ class Turns {
       if (speaker === 'me' && this.isEcho(text, now)) return { echo: true };
       if (!this.buf[speaker].length) this.start[speaker] = now;
       this.buf[speaker].push(text);
-      if (speaker === 'them') this.recentThem.push({ text, t: now });
+      if (speaker === 'them') { this.recentThem.push({ text, t: now }); this.dropLateEcho(now); }
     }
     if (endOfTurn) this.close(speaker);
     return {};
@@ -107,10 +107,32 @@ class Turns {
   // are never dropped.
   isEcho(text, now) {
     this.recentThem = this.recentThem.filter((r) => now - r.t < 8000);
-    if (!this.textEcho || norm(text).split(' ').length < 5) return false;
+    if (!this.textEcho) return false;
+    const n = norm(text).split(' ').filter(Boolean).length;
+    // 1.0.10: short lines too ("At the ADC?"), but only when every word is their words in the same order.
+    if (n < 5) return n >= 3 && echoShare(text, this.recentThem.map((r) => r.text).join(' ')) >= 0.99;
     if (this.recentThem.some((r) => similar(text, r.text) > 0.7)) return true;
     const theirs = this.recentThem.map((r) => r.text).join(' ');
     return echoShare(text, theirs) >= 0.75;
+  }
+
+  // 1.0.10: her mic often finishes a line BEFORE the call audio does (their voice reaches her mic through the speakers
+  // and the mic's speech engine is a little faster). So when their line arrives, her lines of the last 8 s that turn
+  // out to be that same line are taken back out of the transcript (and out of her words still in progress).
+  dropLateEcho(now = Date.now()) {
+    if (!this.textEcho) return 0;
+    const theirs = this.recentThem.filter((r) => now - r.t < 8000).map((r) => r.text).join(' ');
+    if (!theirs) return 0;
+    const echoOf = (t) => { const n = norm(t).split(' ').filter(Boolean).length;
+      if (n >= 5) return similar(t, theirs) > 0.8 || echoShare(t, theirs) >= 0.75;
+      return n >= 3 && echoShare(t, theirs) >= 0.99; };
+    let dropped = 0;
+    for (let i = this.transcript.length - 1; i >= 0; i--) {
+      const t = this.transcript[i]; if (now - t.end > 8000) break;
+      if (t.speaker === 'me' && echoOf(t.text)) { this.transcript.splice(i, 1); dropped++; if (this.onDrop) this.onDrop(t); }
+    }
+    const keep = this.buf.me.filter((t) => !echoOf(t)); dropped += this.buf.me.length - keep.length; this.buf.me = keep;
+    return dropped;
   }
 
   // When you tap, the question may still be "in progress" (no pause yet). Close it now with the words so far.
@@ -166,6 +188,26 @@ class Turns {
   }
 
   full() { return this.transcript.map((t) => `${t.speaker === 'me' ? 'ME' : 'THEM'}: ${t.text}`).join('\n'); }
+  // 1.0.10: their question, even when it came in pieces ("If your gain is 50 and the shunt is 3 milliohms," /
+  // "and the magnet draws 7 amps," / "how much voltage at the ADC?"). Their lines from the end, joined, back to her last
+  // real line (4+ words), at most 3 lines and 30 s. Her short "Yeah" or "Mhmm" in between doesn't split it.
+  lastQuestion(now = Date.now()) {
+    const out = []; let first = null;
+    for (let i = this.transcript.length - 1; i >= 0; i--) {
+      const t = this.transcript[i];
+      if (t.speaker === 'me') { if (out.length && wordCount(t.text) >= 4) break; if (!out.length && wordCount(t.text) >= 4) continue; continue; }
+      if (first && first - t.end > 30000) break;
+      if (now - t.end > 120000 && out.length) break;
+      // A full question before it ("What does this resistor do?") was its own question when what came after is a full
+      // question too ("Tell me about a project you are proud of."). A short add-on ("Like, over 30 minutes?") still joins.
+      // A setup line ("We have a 24 volt supply.") still joins: it is part of the question.
+      const asked = /\?\s*$/.test(t.text) || /^(?:so,? )?(?:tell|describe|walk|explain|give|what|how|why|can|could|would|do|did|have)\b/i.test(t.text.trim());
+      if (out.length && asked && wordCount(t.text) >= 4 && wordCount(out.join(' ')) >= 6) break;
+      out.unshift(t.text); first = t.start || t.end; if (out.length >= 3) break;
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   lastThem() { for (let i = this.transcript.length - 1; i >= 0; i--) if (this.transcript[i].speaker === 'them') return this.transcript[i]; return null; }
 }
 

@@ -589,6 +589,8 @@ function remember(c, text) {
 
 const repeat = require('./repeat');
 const saidShare = (c, text) => (c ? repeat.saidShare(c.turns.transcript, text) : 0);
+const ADAPT_MATCH = 0.7; // 1.0.10: below this, a saved answer is adapted by the AI instead of shown word for word
+const earlierLines = (c, q) => (c ? repeat.earlierLines(c.turns.transcript, q) : []);
 
 // 1.0.8: Expand from her prep. The saved question on screen has follow-ups from her guide or drill (like "How did you know
 // the housing fixed it?"): the first one that wasn't asked or shown yet, and that she hasn't already said, continues the
@@ -703,7 +705,7 @@ function nextMatch() {
   m.idx = m.cands.length; askAnswer('next-ai'); // a fresh AI answer to the same question
 }
 
-async function askAnswer(source) {
+async function askAnswer(source, line = '') {
   // An answer she asked for brings back captions hidden by the Stop and hide key. Automatic ones don't.
   if (ov && ov.panicHidden && !/^auto/.test(String(source || ''))) ov.panic();
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
@@ -712,7 +714,7 @@ async function askAnswer(source) {
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
-  if (source !== 'auto' && source !== 'auto-me' && source !== 'next-ai' && source !== 'regen') {
+  if (source !== 'auto' && source !== 'auto-me' && source !== 'next-ai' && source !== 'regen' && source !== 'line') {
     const c = call; const tap = (c.taps = (c.taps || 0) + 1);
     // Wait for a cut-off question only on the first tap, and not for Expand or Shorter. A second tap answers right away.
     if (!c.waiting && source !== 'expand' && source !== 'shorter') {
@@ -727,8 +729,9 @@ async function askAnswer(source) {
   // 0.9.1: she said the question herself after their last line ("So you're asking what the hardest part was?"):
   // her words are the question for the saved-answer match and the AI (their audio may have been quiet or misheard).
   const tapped = !['auto', 'auto-me', 'next-ai', 'regen', 'expand', 'shorter'].includes(source);
-  const mine = tapped ? herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer }) : null;
-  let heard = mine ? mine.text : call.turns.lastThem()?.text || '';
+  const mine = tapped && source !== 'line' ? herRestated(call.turns.transcript, { lastAnswer: call.lastAnswer }) : null;
+  // 1.0.10: she clicked a line in the transcript: answer exactly that line.
+  let heard = source === 'line' && line ? String(line).slice(0, 600) : mine ? mine.text : (call.turns.lastQuestion() || call.turns.lastThem()?.text || '');
   let heardFrom = mine ? 'me' : 'them';
   if (mine) perf.log('answer.restated', { cue: mine.cue, source });
   // 1.0.5: their question points at the screen ("What is this part?"): answer from one screenshot and the question,
@@ -765,6 +768,13 @@ async function askAnswer(source) {
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
   let prepared = found && found.prepared;
+  // 1.0.10: her saved answer shows word for word only when the question clearly is that saved question. A question that is
+  // only close ("How big was the team?" vs "Tell me about your team") gets an AI answer that adapts her saved answer.
+  let adaptFrom = null;
+  if (prepared && !fuKind && (prepared.score || 0) < ADAPT_MATCH && source !== 'auto-me') {
+    adaptFrom = prepared; prepared = null;
+    perf.log('answer.adapt', { pct: Math.round(Math.min(1, adaptFrom.score || 0) * 100), source });
+  }
   // 1.0.8: no repeats. She already said this saved answer earlier in the call: write a fresh angle instead of showing it again.
   if (prepared && tapped && settings.avoidRepeats !== false && saidShare(call, prepared.answer.full || (prepared.answer.cues || []).join(' ')) >= 0.6) {
     perf.log('answer.prepared.repeat', { source }); prepared = null;
@@ -820,12 +830,21 @@ async function askAnswer(source) {
   if (ctrl.signal.aborted || call?.answering !== ctrl) { if (!call) both('answer', { state: 'clear' }); return; } // the call ended, or a newer answer started
   // Your kept answers that are close to this question come first, so the AI can reuse your words.
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...libNotes];
+  // 1.0.10: the saved answer to a similar question comes first, to adapt (her facts and wording, their exact question).
+  if (adaptFrom && adaptFrom.answer) {
+    const t = adaptFrom.answer.full || (adaptFrom.answer.cues || []).join(' · ');
+    const i = notes.findIndex((n) => n.text === t); if (i >= 0) notes.splice(i, 1);
+    notes.unshift({ title: `ME'S PREPARED ANSWER to a SIMILAR question "${adaptFrom.question.text}" (reuse ME's facts and words, but answer THEM's exact question)`, text: t });
+  }
+  // 1.0.10: "Remember at the start you mentioned..." The AI only reads the last part of the call, so earlier lines
+  // that fit the question are added from the whole call.
+  for (const r of earlierLines(call, heard)) notes.push(r);
   // New answer: her prepared follow-up answers for this question are fresh material too.
   if (regen && interviews && call.parentQ) { try { for (const x of interviews.followUpsOf(call.parentQ).slice(0, 6)) notes.push({ title: `ME'S PREPARED FOLLOW-UP ANSWER to "${x.question.text}"`, text: x.answer.full || (x.answer.cues || []).join(' · ') }); } catch { /* none */ } }
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const openers = call.openers || [];
   const { head, body } = claude.answer({
-    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu, openers,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu, openers, question: heard,
     task: shorter ? claude.shorterTask(call.lastAnswer) : regen ? claude.regenTask(call.shown || []) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
@@ -1109,7 +1128,19 @@ function setupIPC() {
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
   // The interview this call is for (Start call question, Join call, or the switcher during a call). kind: 'real' | 'practice'.
-  ipcMain.handle('iv:live', (_e, id, kind) => { interviews.setLive(id, kind === 'practice' ? 'practice' : 'real'); return ivState(); });
+  ipcMain.handle('iv:live', (_e, id, kind, stage) => { interviews.choose(id, kind === 'practice' ? 'practice' : 'real', stage || ''); return ivState(); });
+  // 1.0.10: the About me bank, editing a question, and moving general questions into About me
+  ipcMain.handle('iv:general', () => { interviews.ensureGeneral(); return ivState(); });
+  ipcMain.handle('iv:suggestGeneral', (_e, ivId) => interviews.suggestGeneral(ivId));
+  ipcMain.handle('iv:moveToGeneral', (_e, ivId, qIds) => { const r = interviews.moveToGeneral(ivId, qIds); return { ...r, state: ivState() }; });
+  ipcMain.handle('iv:editQuestion', (_e, ivId, qId, text) => { if (!interviews.editQuestion(ivId, qId, text)) throw new Error('Type the question first.'); return ivState(); });
+  // "Ask AI to change it": rewrite one saved answer from what she likes or doesn't like. Never during a call's answer path.
+  ipcMain.handle('iv:consult', wrap(async (_e, ivId, qId, feedback, current) => {
+    const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
+    const fb = String(feedback || '').trim(); if (!fb) throw new Error('Say what you would like changed first.');
+    const text = String(current || q.answer?.full || q.draft?.full || '').trim();
+    return await interviewAI.consult({ ...prepModels(), question: q, current: text, feedback: fb, facts: settings.facts || '', rules: settings.answerRules || '' });
+  }));
   ipcMain.handle('iv:bank', (_e, id) => { interviews.setBank(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
   ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {
@@ -2126,6 +2157,7 @@ If the snippets don't answer the question, say so plainly and say what they do m
   });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('expand', () => askAnswer('expand'));
+  ipcMain.on('answerLine', (_e, text) => { if (String(text || '').trim()) askAnswer('line', String(text)); }); // 1.0.10: click a transcript line
   ipcMain.on('nextMatch', () => nextMatch());
   ipcMain.on('regen', () => regenAnswer());
   ipcMain.on('shorter', () => askAnswer('shorter'));

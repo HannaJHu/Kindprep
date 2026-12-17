@@ -92,6 +92,9 @@ function matchScore(question, heard, h = keyWords(heard)) {
   const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;
   return pw.size && p / pw.size >= (h.size === 1 ? 0.5 : 0.75) ? 1 : 0;
 }
+const GENERAL_ID = 'iv-general'; // 1.0.10: the About me bank, used by every interview
+// Questions about her (not about one company) that the About me bank may answer in any interview.
+const PERSONAL = new Set(['intro', 'fiveYears', 'strength', 'weakness']);
 const LIVE_MATCH = 0.45; // the same for every bank (0.8.8 asked 60% from other banks)
 // A "draft" saved from a call transcript: what she said, as speech-to-text heard it (short, unchecked, names misspelled).
 // Kept on the Interview page so she can keep, edit or drop it, but NEVER shown live as a prepared answer.
@@ -148,6 +151,61 @@ class Interviews {
     return this.data.interviews.find((x) => x.id === ivId);
   }
   question(ivId, qId) { return this.get(ivId)?.questions.find((q) => q.id === qId); }
+
+  // ---------- 1.0.10: the About me bank ----------
+  // One shared bank for questions about her, her resume, projects, technical topics and diagrams.
+  // Every interview uses it; each interview keeps only its own company questions (Why ASP, about the company).
+  general() { return this.data.interviews.find((x) => x.id === GENERAL_ID || x.general) || null; }
+  ensureGeneral() {
+    let g = this.general(); if (g) return g;
+    g = { id: GENERAL_ID, general: true, company: 'About me', role: 'Used in every interview', stage: '', status: 'active', questions: [], createdAt: new Date().toISOString() };
+    this.data.interviews.push(g); this.save(); return g;
+  }
+  // Which of an interview's questions fit every interview (not about this company): ids, for "Move to About me".
+  suggestGeneral(ivId) {
+    const iv = this.get(ivId); if (!iv || iv.general) return [];
+    const ctx = this.matchCtx(); const key = ctx.byIv[iv.id] || '';
+    const words = (iv.company || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['and', 'the', 'inc', 'llc', 'products', 'company'].includes(w));
+    return iv.questions.filter((q) => {
+      if (q.parentId) return false; // follow-ups move with their question
+      const S = this.savedInfo(q, ctx);
+      if (S.kind && !PERSONAL.has(S.kind)) return false; // Why this company, about the company, questions for them
+      if (key && S.named.has(key)) return false;
+      const t = q.text.toLowerCase();
+      return !words.some((w) => new RegExp(`\\b${w}\\b`).test(t));
+    }).map((q) => q.id);
+  }
+  // Move questions (with their follow-ups) into the About me bank. When the bank already has the same question,
+  // the newer kept answer wins and the older one goes into the question's history. Nothing is deleted.
+  moveToGeneral(ivId, qIds) {
+    const iv = this.get(ivId); if (!iv || iv.general) return { moved: 0, merged: 0 };
+    const g = this.ensureGeneral(); const want = new Set(qIds || []);
+    const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const stamp = (q) => Date.parse(q.answer?.at || q.answer?.keptAt || q.draft?.at || q.createdAt || 0) || 0;
+    let moved = 0; let merged = 0; const keep = [];
+    for (const q of iv.questions) {
+      const go = want.has(q.id) || (q.parentId && want.has(q.parentId));
+      if (!go) { keep.push(q); continue; }
+      const same = !q.parentId && g.questions.find((x) => !x.parentId && norm(x.text) === norm(q.text));
+      if (same) {
+        const newer = stamp(q) >= stamp(same) ? q : same; const older = newer === q ? same : q;
+        same.history = [...(same.history || []), ...(older.answer?.full ? [{ ...older.answer, from: iv.company || '', at: older.answer.at || new Date().toISOString() }] : [])];
+        if (newer === q) { same.answer = q.answer; same.draft = q.draft; }
+        // its follow-ups now belong to the question in the About me bank
+        for (const f of iv.questions) if (f.parentId === q.id) f.parentId = same.id;
+        merged++;
+      } else { g.questions.push({ ...q, from: q.from || iv.company || '' }); moved++; }
+    }
+    iv.questions = keep; this.ctxKey = '';
+    this.save(); return { moved, merged };
+  }
+  // Fix the words of a saved question (what they asked). The answer stays.
+  editQuestion(ivId, qId, text) {
+    const q = this.question(ivId, qId); const t = String(text || '').trim();
+    if (!q || !t) return null;
+    if (q.text !== t) { q.history = [...(q.history || []), { question: q.text, at: new Date().toISOString() }]; q.text = t; this.ctxKey = ''; }
+    this.save(); return q;
+  }
 
   upsertInterview(iv) {
     const old = iv.id && this.get(iv.id);
@@ -472,11 +530,14 @@ class Interviews {
   validPick(p) {
     if (!p || typeof p !== 'object') return null;
     const iv = p.ivId && !DRILLS[p.ivId] ? this.get(p.ivId) : null;
-    return iv ? { ivId: iv.id, kind: p.kind === 'practice' ? 'practice' : 'real' } : { ivId: '', kind: 'practice' };
+    if (!iv || iv.general) return { ivId: '', kind: 'practice' };
+    const out = { ivId: iv.id, kind: p.kind === 'practice' ? 'practice' : 'real' };
+    if (p.stage && STAGES[p.stage]) out.stage = p.stage; // 1.0.10: which round this call is
+    return out;
   }
   pick() { return this.inCall ? this.callPick : this.validPick(this.data.lastCallPick); }
-  choose(ivId, kind = 'real') {
-    const p = this.validPick({ ivId: ivId === 'none' ? '' : ivId, kind });
+  choose(ivId, kind = 'real', stage = '') {
+    const p = this.validPick({ ivId: ivId === 'none' ? '' : ivId, kind, stage });
     this.data.lastCallPick = p;
     if (this.inCall) this.callPick = p;
     return this.save();
@@ -504,7 +565,7 @@ class Interviews {
     const key = `${ivs.length}|${ivs.map((iv) => `${iv.id}:${iv.company}:${iv.questions.length}`).join(',')}|${(this.factText || '').length}|${[...(this.myWords || [])].join(',')}`;
     if (this.ctxKey === key && this.ctx) return this.ctx;
     const companies = []; const byIv = {};
-    for (const iv of ivs) { const c = companyNames(iv.company); if (c) { byIv[iv.id] = c.key; if (!companies.some((x) => x.key === c.key)) companies.push(c); else c.names.forEach((n) => companies.find((x) => x.key === c.key).names.add(n)); } }
+    for (const iv of ivs) { if (iv.general) continue; const c = companyNames(iv.company); if (c) { byIv[iv.id] = c.key; if (!companies.some((x) => x.key === c.key)) companies.push(c); else c.names.forEach((n) => companies.find((x) => x.key === c.key).names.add(n)); } }
     const vocab = vocabFrom([this.factText || '', ...ivs.flatMap((iv) => iv.questions.map((q) => q.text))].join('\n'));
     for (const w of this.myWords || []) vocab.add(w);
     for (const c of companies) vocab.delete(c.key);
@@ -540,6 +601,7 @@ class Interviews {
     for (const iv of this.data.interviews) {
       const ivKey = ctx.byIv[iv.id] || '';
       const live = picked ? iv.id === picked : Boolean(ivKey && H.named.has(ivKey));
+      const gen = Boolean(iv.general);
       for (const q of iv.questions) {
         if (q.parentId) continue; // a kept follow-up ("What was the result?") belongs to its question: only used by followUpFor
         const kept = Boolean(q.answer?.approved);
@@ -547,7 +609,8 @@ class Interviews {
         if (!kept && fromCall(q.draft)) continue; // what she said in an earlier call (a transcript): never a live answer
         const S = this.savedInfo(q, ctx);
         const company = Boolean(S.kind);
-        if (company) {
+        if (company && gen && !PERSONAL.has(S.kind)) continue; // the About me bank never answers "Why ASP?"
+        if (company && !gen) {
           if (picked && (iv.id !== picked || otherCo)) continue;
           if (!picked && ((H.named.size && !H.named.has(ivKey)) || H.contrast.has(ivKey))) continue;
           if (S.named.size && H.named.size && ![...S.named].some((k) => H.named.has(k))) continue;
@@ -560,7 +623,7 @@ class Interviews {
         } else if (S.kind && S.kind !== 'named') continue; // a question about her or the company: only by its kind, never by shared words
         else score = matchScore(S.norm, H.text, h);
         const w = keyWords(S.norm); let both = 0; for (const x of w) if (h.has(x)) both++;
-        out.push({ question: q, ivId: iv.id, live, kept, company, family, score: score + (kept ? 0.01 : 0),
+        out.push({ question: q, ivId: iv.id, live, gen, kept, company, family, score: score + (kept ? 0.01 : 0),
           loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI and "next match", never shown as is
       }
     }
@@ -578,7 +641,7 @@ class Interviews {
     // Her kept answers first (this interview's, then other interviews'), then drafts (this interview's, then others').
     // Company questions only ever come from this interview (see scored()). A close kind ("Why ASP?" for
     // "Why are you a good fit?") comes after the exact kind.
-    const tier = (x) => (x.kept ? 0 : 2) + (x.live ? 0 : 1) + (x.family ? 4 : 0);
+    const tier = (x) => (x.kept ? 0 : 2) + (x.live ? 0 : x.gen ? 0.5 : 1) + (x.family ? 4 : 0); // 1.0.10: then the About me bank
     const order = (a, b) => (tier(a) - tier(b)) || (b.score - a.score) || (open(b) - open(a));
     const good = all.filter((x) => x.score >= LIVE_MATCH).sort(order);
     const weak = all.filter((x) => x.score < LIVE_MATCH && (x.score >= 0.3 || x.loose >= 0.5)).sort((a, b) => (b.score - a.score) || (b.loose - a.loose) || order(a, b));
@@ -588,7 +651,7 @@ class Interviews {
       const sig = `${a.full || ''}|${(a.cues || []).join('|')}`; if (seen.has(sig)) continue; seen.add(sig);
       const iv = this.get(x.ivId);
       out.push({ question: q, ivId: x.ivId, company: iv?.company || '', score: x.score, answer: a, prepared: !x.kept, kind: x.kept ? 'kept' : 'draft',
-        otherBank: Boolean(picked) && x.ivId !== picked, strong: x.score >= LIVE_MATCH });
+        otherBank: Boolean(picked) && x.ivId !== picked && !x.gen, general: Boolean(x.gen), strong: x.score >= LIVE_MATCH });
       if (out.length >= n) break;
     }
     return out;
@@ -688,4 +751,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { COMPANY_QUESTIONS, FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { GENERAL_ID, PERSONAL, COMPANY_QUESTIONS, FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

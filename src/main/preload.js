@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rm', {
   expand: () => ipcRenderer.send('expand'),
   nextMatch: () => ipcRenderer.send('nextMatch'), // 0.8.9: the next saved answer for the same question
   shorter: () => ipcRenderer.send('shorter'),
+  answerLine: (text) => ipcRenderer.send('answerLine', text), // 1.0.10: answer this transcript line
   regen: () => ipcRenderer.send('regen'), // 1.0.8: New answer, a completely different answer to the same question
   recap: () => ipcRenderer.send('recap'),
   openLink: (url) => ipcRenderer.send('link:open', url),
@@ -86,6 +87,13 @@ contextBridge.exposeInMainWorld('rm', {
     points: (setId, qId) => ipcRenderer.invoke('iv:points', setId, qId),
     prepare: (ivId) => ipcRenderer.invoke('iv:prepare', ivId),
     brief: () => ipcRenderer.invoke('iv:brief'),
+    // 1.0.10
+    setPick: (id, kind, stage) => ipcRenderer.invoke('iv:live', id, kind, stage), // which interview and round this call is
+    general: () => ipcRenderer.invoke('iv:general'), // makes the About me bank if there is none
+    suggestGeneral: (ivId) => ipcRenderer.invoke('iv:suggestGeneral', ivId),
+    moveToGeneral: (ivId, qIds) => ipcRenderer.invoke('iv:moveToGeneral', ivId, qIds),
+    editQuestion: (ivId, qId, text) => ipcRenderer.invoke('iv:editQuestion', ivId, qId, text),
+    consult: (ivId, qId, feedback, current) => ipcRenderer.invoke('iv:consult', ivId, qId, feedback, current),
   },
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateState: () => ipcRenderer.invoke('update:state'),

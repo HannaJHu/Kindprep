@@ -10,6 +10,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const providers = require('./providers');
 const { promptLine } = require('./mywords');
 const swaps = require('./swaps');
+const asks = require('./asks');
 
 const PRICES = { // USD per million tokens: [input, output, cache read]
   'claude-haiku-5-5': [0.10, 0.50, 0.01],
@@ -119,8 +120,19 @@ WHAT TO ANSWER
 - Answer the most recent question or request from THEM. The transcript comes from speech-to-text, so words may be
   misheard. Work out what they meant.
 ${swaps.promptRules(settings) ? `${swaps.promptRules(settings)}\n\n` : ''}${promptLine(settings.myWords) ? `- ${promptLine(settings.myWords)}\n` : ''}- Use what ME already said earlier in the call. Build on it. Never contradict it.
-- If a library note is ME'S PREPARED ANSWER and it fits what THEM asked, use it word for word. Change only the parts the
-  question needs, and keep its numbers. ME wrote it and likes it.
+- THEM's question is often split over several lines, broken off, or misheard. Read their last lines together as one question.
+  A ME line that just repeats THEM's words is their voice leaking into ME's mic, not ME talking: ignore it.
+- Your first sentence answers THEM's exact question directly (the number, the yes or no, the reason, the name). Then support it.
+- If a library note is ME'S PREPARED ANSWER to THE SAME question THEM asked, use it word for word and keep its numbers.
+  If it is for a SIMILAR question, reuse ME's facts and wording from it, but answer what THEM actually asked.
+- If THEM asks for a length ("in two sentences", "briefly", "in 30 seconds"), that length wins over every other length rule.
+- A calculation: say the formula in words, then the numbers with units step by step, then the result with units.
+  Example: "It's current times shunt resistance times gain. 7 amps times 3 milliohms is 21 millivolts, times 50 is about 1.05 volts."
+- A technical question about ME's project that the notes don't cover (heat, limits, what fails, what changes over time): reason it
+  out with real engineering, and say plainly what ME has not measured yet and how ME would check it. Never invent a test result.
+- Never end with a question to THEM, and never ask THEM what interests them, unless THEM asked if ME has questions for them.
+- Talk about ME's startup or side projects only when THEM asks about them. Stay on what THEM asked.
+- Do not build two answers in a row on the same story or project unless THEM asks about it again.
 - For ME's own projects, experience, prices and specs, use ONLY the fact sheet, the library notes, the sample answers
   and the transcript.
 - For general technical questions (physics, electronics, math, engineering concepts), answer correctly from your own
@@ -182,7 +194,10 @@ function openersText(openers) {
 }
 // The first few words of an answer, to remember how it started.
 const openerOf = (t) => String(t || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').replace(/[,.;!?]+$/, '');
-function userTurn(notes, transcript, task, said = '', followUp = null, openers = []) {
+function userTurn(notes, transcript, task, said = '', followUp = null, openers = [], ask = null) {
+  const q = ask && ask.question ? `THEM'S QUESTION (their last lines joined, from speech-to-text, may be misheard):\n<<${String(ask.question).slice(0, 600)}>>\n\n` : '';
+  const len = ask && ask.length ? `THEM ASKED FOR A SHORT ANSWER: exactly ${ask.length.sentences} sentence${ask.length.sentences === 1 ? '' : 's'} in total. This beats every other length rule.\n\n` : '';
+  task = `${q}${len}${task}`;
   const earlier = said ? `EARLIER IN THIS CALL ME ALREADY TALKED ABOUT (do not reuse these stories, projects or examples unless THEM asks to go deeper on one of them; pick a different project or example from ME's facts instead):\n${said}\n\n` : '';
   return [{ role: 'user', content: `${notesText(notes)}${earlier}${openersText(openers)}${followUpText(followUp)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
 }
@@ -193,13 +208,13 @@ in ME's voice. No quotes, no label, no markdown.`;
 const SCRIPT_TASK = `Write what ME says out loud right after a one-line headline that already states the key fact.
 4 to 7 sentences, about 90 to 160 words, in ME's voice. Add the how, the why, a concrete detail or result.
 Do not repeat the headline word for word. No label, no quotes, no markdown.
-If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is.`;
+If a PREPARED ANSWER is to THEM's same question, say it word for word and in full; for a similar question, adapt it.`;
 
 // No headline: jump right into the answer.
 const DIRECT_TASK = `Write what ME says out loud to answer, starting right away with the answer itself (no summary line first).
 5 to 8 sentences, about 110 to 180 words (45 to 75 seconds out loud), in ME's voice. Lead with the answer, then the how, the why,
 a concrete detail or result, and end with why it matters to ME or to them.
-If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is. No label, no quotes, no markdown.`;
+If a PREPARED ANSWER is to THEM's same question, say it word for word and in full; for a similar question, adapt it. No label, no quotes, no markdown.`;
 
 // Cue card mode (add-on): 3 short key points ME can glance at and say in ME's own words.
 const POINTS_TASK = `Write 3 key points ME can glance at while answering THEM's latest question, in the order ME would say them.
@@ -227,11 +242,11 @@ numbers, and why it matters. If THEM's question is unclear or off-script, answer
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
-async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null, openers = [] }) {
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null, openers = [], ask = null }) {
   const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
   const r = await providers.stream({
     model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
-    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp, openers)[0].content,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp, openers, ask)[0].content,
   });
   usage.usd += r.usd || 0; usage.calls++;
   onCost?.(r.usd || 0);
@@ -241,8 +256,13 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 // expand: the Expand button. One fuller answer that picks up from what ME has said so far.
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null, openers = [] }) {
-  const o = { keys, settings, notes, transcript, signal, said, followUp, openers };
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null, openers = [], question = '' }) {
+  // 1.0.10: their whole question goes in, plus the length they asked for and whether it is a calculation (asks.js).
+  const length = question && !task ? asks.lengthAsk(question) : null;
+  const calc = question && !task && !followUp && asks.isCalc(question);
+  const o = { keys, settings, notes, transcript, signal, said, followUp, openers, ask: question ? { question, length } : null };
+  if (length) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 120 + length.sentences * 60, task: SHORT_TASK(length.sentences), onText: onBody }) };
+  if (calc) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 400, task: CALC_TASK, onText: onBody }) };
   // A special ask (key points, shorter): one stream with that task.
   if (task) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 500, task, onText: onBody }) };
   if (expand) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 900, task: EXPAND_TASK, onText: onBody }) };
@@ -255,6 +275,14 @@ function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal
   return { head, body };
 }
 
+// 1.0.10: they asked for a length ("in two sentences"): exactly that, nothing more.
+const SHORT_TASK = (n) => `Write what ME says out loud: exactly ${n} sentence${n === 1 ? '' : 's'}, no more. Answer THEM's exact question in the
+first sentence. In ME's voice. No label, no quotes, no markdown.`;
+// 1.0.10: a calculation: formula in words, the numbers with units, the result with units, what it means.
+const CALC_TASK = `THEM asked ME to calculate something. Write what ME says out loud in 2 to 4 short sentences: the formula in words, then the
+numbers with their units step by step, then the result with units, then one short line on what it means or why it matters
+(for example "so it fits well inside the 3.3 volt ADC range"). Do the math carefully and double check it. In ME's voice.
+No label, no quotes, no markdown.`;
 // A follow-up answer: short and direct, the result (or whatever they asked for) first.
 const FOLLOWUP_TASK = `Write what ME says out loud to answer THEM's follow-up. 2 or 3 short spoken sentences, about 25 to 60 words.
 Start with the direct answer to exactly what they asked (the result, the number, the reason, the hard part), then one detail.

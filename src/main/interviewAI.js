@@ -226,6 +226,22 @@ Return JSON: {"cues":["..."],"number":""}` });
   return { cues: (r.json.cues || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 6), number: String(r.json.number || ''), model: r.model };
 }
 
+// 1.0.10: "Ask AI to change it": rewrite one saved answer from what ME likes or doesn't like about it.
+// Runs only when she asks, on the Interview questions page, never inside a live call's answer path.
+async function consult({ keys, models, geminiKind, question, current, feedback, facts = '', rules = '' }) {
+  const r = await ask({ keys, models, geminiKind, maxTokens: 1200, system: SYSTEM, user: `QUESTION (${question.type || 'general'}): ${question.text}
+${facts ? `\nME'S FACTS (the only source for numbers, names and results):\n${String(facts).slice(0, 6000)}\n` : ''}${rules ? `\nME'S RULES FOR EVERY ANSWER (always follow):\n${String(rules).slice(0, 2000)}\n` : ''}
+ME'S CURRENT ANSWER:
+${current || '(none yet)'}
+
+WHAT ME WANTS CHANGED:
+${feedback}
+
+Rewrite the answer the way ME asked. Keep ME's own words, facts and numbers wherever ME did not ask to change them. Spoken, first person, natural, short sentences, no labels like Situation or Result, no ending question to the interviewer. Never invent numbers or results; write [check] where one is needed and not known. If ME asked something about the question itself, also give a better question text, otherwise "".
+Return JSON: {"full":"the new answer","why":"one short line on what changed","question":""}` });
+  return { full: String(r.json.full || '').trim(), why: String(r.json.why || '').trim(), question: String(r.json.question || '').trim(), model: r.model };
+}
+
 // ---------- Follow-up drill (Practice) ----------
 // After her practice answer, the AI asks ONE follow-up about it, like a real interviewer, rotating what it digs into.
 const DRILL_FOCUS = [
@@ -288,4 +304,4 @@ async function splitQA({ keys, models, geminiKind, text }) {
   return { questions, askThem: [], skipped: [], byAI: true, model: r.model };
 }
 
-module.exports = { splitQA, drillFollowUp, drillFallback, drillTip, DRILL_FOCUS, askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+module.exports = { consult, splitQA, drillFollowUp, drillFallback, drillTip, DRILL_FOCUS, askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

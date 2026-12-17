@@ -95,6 +95,9 @@ function companyNames(company) {
     }
   };
   add(main); add(inner);
+  // 1.0.10: a short name in capitals at the start ("ASP Advanced Sterilization Products") is how people say it
+  const first = main.split(/\s+/)[0] || '';
+  if (/^[A-Z0-9&]{2,6}$/.test(first) && /[A-Z]/.test(first) && main.split(/\s+/).length > 1) names.add(first.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const key = letters(main) || letters(inner);
   return key ? { key, names } : null;
 }
