@@ -728,7 +728,6 @@ $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 async function stopCall() { startRun++; Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
   if (on !== inCall) { if (!on && themCheck.said && warnMsg === THEM_SILENT) warn(''); Object.assign(themCheck, { t0: 0, me: 0, them: 0, said: false }); }
-  if (on !== inCall) clearTheirLines();
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
   $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
@@ -761,17 +760,8 @@ api.onTranscript((t) => {
   el.querySelector('span').textContent = t.text; el.classList.toggle('interim', !t.final);
   if (t.final) interim[t.speaker] = null;
   if (atBottom) box.scrollTop = box.scrollHeight;
-  if (t.final && t.speaker === 'them' && inCall && String(t.text || '').trim()) shareTheirLine(t.text.trim());
 });
-// 1.0.11: the captions can answer one of their last 3 lines. They read them from this laptop's local storage
-// (the captions are another window). Cleared when a call starts and when it ends.
-let theirLines = [];
-function shareTheirLine(text) {
-  theirLines = [...theirLines, text.slice(0, 400)].slice(-3);
-  try { localStorage.setItem('rmTheirLines', JSON.stringify({ at: Date.now(), lines: theirLines })); } catch { /* storage off: no list on the captions */ }
-}
-function clearTheirLines() { theirLines = []; try { localStorage.removeItem('rmTheirLines'); } catch { /* ignore */ } }
-clearTheirLines(); // a crash mid-call never leaves old lines behind
+try { localStorage.removeItem('rmTheirLines'); } catch { /* old 1.0.11 build stored their lines here: clear it */ }
 
 // 1.0.10: during a call, click a line (or Tab to it and press Enter) to get an answer to exactly that line.
 function lineAskable(el, on) {

@@ -175,6 +175,7 @@ function startCall() {
     if (!r.echo && seg.text) {
       send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
       if (seg.speaker === 'me') ov?.sendCaptions('heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
+      else if (seg.isFinal) ov?.sendCaptions('transcript', { speaker: 'them', text: seg.text, final: true }); // 1.0.11: their last lines, kept in memory only
     }
   };
   // How long each speech service takes to be ready (Deepgram connect, or the free model in its helper).
@@ -209,7 +210,7 @@ function startCall() {
 
 async function stopCall() {
   if (!call) return;
-  const ended = call; call = null; updateSign();
+  const ended = call; call = null; updateSign(); ov?.sendCaptions('transcript', { reset: true });
   screenEnd(); // a screen answer still on its way stops, and Capture by itself starts fresh next call
   // The call's interview, as it was at the end (she can switch it during the call). Cleared now: nothing lingers.
   const pick = interviews ? interviews.endCall() : null;

@@ -254,11 +254,12 @@ window.rm.onNudge((n) => {
   nudgeTimer = setTimeout(() => nudge.classList.remove('show'), n.line ? 9000 : 5000);
 });
 
-// 1.0.11: Their last lines. The Kindprep window keeps the last 3 things they said during a call (in this laptop's
-// local storage, cleared when the call ends). Click the chip, then a line, to answer that line, like clicking it in Live call.
+// 1.0.11: Their last lines. The app sends the captions their last 3 lines during a call. They live only in this
+// window's memory and are cleared when the call ends; nothing is saved to disk. Click the chip, then a line, to answer that line, like clicking it in Live call.
 // The list opens under the captions, so the headline never moves.
 const linesBtn = $('chipLines'); const linesPop = $('linesPop');
-function theirLines() { try { const v = JSON.parse(localStorage.getItem('rmTheirLines') || 'null'); return v && Array.isArray(v.lines) ? v.lines.filter((x) => typeof x === 'string' && x.trim()) : []; } catch { return []; } }
+let lastLines = [];
+function theirLines() { return lastLines; }
 function closeLines() { linesPop.hidden = true; linesBtn.setAttribute('aria-expanded', 'false'); }
 function showLinesChip() { const n = theirLines().length; linesBtn.hidden = !n; if (!n) closeLines(); else if (!linesPop.hidden) fillLines(); }
 function fillLines() {
@@ -275,7 +276,11 @@ linesBtn.addEventListener('click', (e) => {
   if (!linesPop.hidden) { closeLines(); return; }
   fillLines(); linesPop.hidden = false; linesBtn.setAttribute('aria-expanded', 'true'); linesPop.querySelector('.lineitem')?.focus();
 });
-addEventListener('storage', (e) => { if (e.key === 'rmTheirLines' || e.key === null) showLinesChip(); });
+window.rm.onTranscript((t) => {
+  if (!t || t.reset) lastLines = [];
+  else if (t.speaker === 'them' && t.final && String(t.text || '').trim()) lastLines = [...lastLines, String(t.text).trim().slice(0, 400)].slice(-3);
+  showLinesChip();
+});
 showLinesChip();
 
 window.rm.onSettings(apply);
