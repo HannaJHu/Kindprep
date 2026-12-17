@@ -382,7 +382,7 @@
         <div id="transcript" aria-label="Live transcript. Click a line, or press Enter on it, to answer it."></div>
       </div>
       <div class="col">
-        <div class="card answercard"><h2>Latest answer</h2><span id="qTypeTag" class="qtag" hidden></span><div id="answer" class="muted">Answers show here and on the captions. Tap Right Ctrl or click the Get answer button on screen.</div><div class="matchrow"><p id="matchLine" class="matchline small" hidden></p><button id="nextMatchBtn" class="linkbtn small" hidden title="Show the next saved answer for this question (Ctrl+Shift+N)">Next match</button><button id="regenBtn" class="linkbtn small" hidden title="A completely different answer to the same question (Ctrl+Shift+R)">New answer</button></div></div>
+        <div class="card answercard"><h2>Latest answer</h2><span id="qTypeTag" class="qtag" hidden></span><div id="answer" class="muted">Answers show here and on the captions. Tap Right Ctrl or click the Get answer button on screen.</div><div class="matchrow"><p id="matchLine" class="matchline small" hidden></p><button id="nextMatchBtn" class="linkbtn small" hidden title="Next match shows another saved answer (Ctrl+Shift+N)">Next match</button><button id="regenBtn" class="linkbtn small" hidden title="New answer writes a fresh one (Ctrl+Shift+R)">New answer</button></div></div>
         <details class="card livenotes" id="liveNotesCard" hidden><summary><h2>My notes for this call</h2></summary>
           <div id="liveNotes" class="livenotes"></div>
         </details>
@@ -456,12 +456,12 @@
   </section>
 
   <section id="tab-facts" class="tab">
-    <div class="hero art slim" data-art="facts" data-photo="facts"><div class="herotext"><h2>Only what's true about you.</h2><p>Your projects, numbers and products. The AI only says what is here.</p></div></div>
+    <div class="hero art slim" data-art="facts" data-photo="facts"><div class="herotext"><h2>Only what's true about you.</h2><p>Your projects, numbers and products.</p></div></div>
     <div class="card">
       <h2>My fact sheet</h2>
       <p class="muted">This is the most important page. Without it, answers are generic.</p>
       <div class="row"><button id="draftFacts" class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
-      <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
+      <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Lines marked [check] need you to confirm they're true.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
       <div class="row savefoot"><span id="factsSaved" class="muted small"></span><button id="saveFacts" type="button">Save</button></div>
     </div>
@@ -592,8 +592,8 @@
 
       <section class="setsec" data-sec="keys" aria-label="Keys">
         <h2 class="sethead">Keys</h2>
-        <p class="setlead">You only need Claude and Deepgram. Keys are locked on this laptop and never shown again.</p>
-        <p class="muted small">Diagram practice and Screen help need Claude, Gemini or ChatGPT (OpenAI). Codex works for Diagram practice only. Gemini and ChatGPT are under More AIs.</p>
+        <p class="setlead">You need Claude and Deepgram. Keys stay locked on this laptop and are never shown again.</p>
+        <p class="muted small">Optional: Gemini or ChatGPT (under More AIs) also work for Diagram practice and Screen help.</p>
         <div class="setgroup">
           <label class="setrow">
             <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span></span>
@@ -634,7 +634,7 @@
         <div class="setgroup">
           <div class="setrow stack">
             <div class="setinfo"><b>How to spend on live answers</b><div id="aiPlanNote" class="small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</div></div>
-            <div class="setctl"><div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div></div>
+            <div class="setctl"><div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button><button data-plan="custom" title="Your own mix of AIs, set under More AI choices">Custom</button></div></div>
           </div>
           <details class="setfold"><summary>More AI choices</summary>
             <label class="setrow"><span class="setinfo"><b>Which AI writes your answers</b></span><span class="setctl wide"><select id="smartModel" class="modelpick"></select></span></label>
@@ -646,7 +646,7 @@
             <div class="setctl"><button id="openArena" class="ghost">Compare</button></div>
           </div>
         </div>
-        <h3 class="setgtitle"><i data-logo="codex"></i> Use your ChatGPT plan (Codex)</h3>
+        <h3 class="setgtitle">Use your ChatGPT plan (Codex)</h3>
         <div class="setgroup">
           <label class="setrow">
             <span class="setinfo"><b>Use Codex first for interview prep</b><span>Questions, sample answers and practice feedback run on your ChatGPT plan instead of a paid key. It's slower, so live calls use your other AIs unless you pick Codex.</span></span>
@@ -756,11 +756,11 @@
         <h3 class="setgtitle">Screen help</h3>
         <div class="setgroup" id="screenSettings">
           <label class="setrow">
-            <span class="setinfo"><b>Screen help</b><span>A button on the Live call page that takes one screenshot and answers from your prep. Use it only where AI help is allowed. To stop it fast, press the Stop and hide key (under More shortcut keys).</span></span>
+            <span class="setinfo"><b>Screen help</b><span>During a call, takes one screenshot and answers from your prep. Use it only where AI help is allowed.</span></span>
             <input type="checkbox" id="screenHelp" class="switch" role="switch">
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>What the button does</b><span>Capture only takes the screenshot and waits. Then click Answer from this screenshot, or press the Screen help key again.</span></span>
+            <span class="setinfo"><b>What the button does</b><span>Capture only takes the screenshot and waits until you ask for the answer.</span></span>
             <span class="setctl wide"><select id="screenMode"><option value="answer">Capture and answer question</option><option value="hold">Capture only, answer when I click</option></select></span>
           </label>
           <label class="setrow">
@@ -772,7 +772,7 @@
             <span class="setctl wide"><input id="screenAccelerator" placeholder="Click, then press keys"></span>
           </label>
           <label class="setrow">
-            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>Off unless you turn it on. Only during a call. Looks every 10 seconds and answers when the screen changes. A red sign shows in the top-right corner, over every app, the whole time. The Stop and hide key turns it off and hides the captions. Press it again to show the captions.</span><span id="screenAutoNote" hidden>Turn on Screen help first.</span></span>
+            <span class="setinfo"><b>Capture by itself when the screen changes</b><span>During a call, looks every 10 seconds and answers when your screen changes.<br>A red sign shows in the corner the whole time.</span><span id="screenAutoNote" hidden>Turn on Screen help first.</span></span>
             <input type="checkbox" id="screenAuto" class="switch" role="switch">
           </label>
         </div>

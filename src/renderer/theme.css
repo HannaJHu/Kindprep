@@ -1859,3 +1859,23 @@ ul.planprices li.on b::after { content: " ✓"; color: var(--accent); }
 .homeside .card.stats, .homeside .card:has(.stat) { width: 100%; }
 body:not(.incall) .livegrid { min-height: min(420px, calc(100vh - 340px)); }
 #aiPlanNote ul.planprices { width: 360px; max-width: 100%; }
+
+/* ===== round 4 ===== */
+/* Answer this: its own small line under the words, so the whole question always shows */
+#transcript.canask .line { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; padding-right: 8px; }
+#transcript.canask .line > b { grid-column: 1; }
+#transcript.canask .line > span { grid-column: 2; }
+#transcript.canask .line:hover .askchip, #transcript.canask .line:focus-visible .askchip { position: static; transform: none; box-shadow: none; grid-column: 2; justify-self: start; margin-top: 4px; }
+/* Editing a question's words: only the box, Save and Cancel, on one line */
+.qediting .qacts, .qediting .oddstag, .qediting .qsrc, .qediting .qrow > :not(.grow) { display: none !important; }
+.qedit { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.qedit .qeditin { flex: 1 1 auto; min-width: 0; }
+.qedit > button { flex: none; }
+/* AI choice: the price sits inside each option */
+#aiPlan button { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
+#aiPlan button small { font-size: 13px; font-weight: 400; color: var(--muted); }
+#aiPlan button.on small { color: var(--ink-2); }
+/* Light banners: a soft dark wash behind the words, so white text passes AA at every width */
+:root:not([data-theme="dark"]) .hero.art:not(.has-photo) { overflow: hidden; }
+:root:not([data-theme="dark"]) .hero.art:not(.has-photo) .herotext::before { content: ""; position: absolute; z-index: -1; top: -40px; bottom: -40px; left: -40px; right: -120px;
+  background: linear-gradient(90deg, rgba(43, 33, 25, .62) 0%, rgba(43, 33, 25, .5) 60%, rgba(43, 33, 25, 0) 100%); pointer-events: none; }

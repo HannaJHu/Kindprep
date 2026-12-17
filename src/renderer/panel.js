@@ -292,7 +292,15 @@ function fill(s) {
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   // Boxes with unsaved changes keep what she typed; the rest show what is saved.
   for (const k of ['keyterms', 'wordSwaps', 'answerRules']) if (document.activeElement !== $(k) && !SB[k].dirty()) { $(k).value = s[k] || ''; SB[k].reset(); }
-  $('keytermsRow').hidden = !String(s.keyterms || '').trim(); // My words does the same job; this old list shows only when it has words
+  $('keytermsRow').hidden = true; // My words does the same job. Words in this older list are copied into My words below.
+  if (!window.keytermsMerged) {
+    const old = String(s.keyterms || '').split(/[,\n]/).map((w) => w.trim()).filter((w) => w.length >= 2);
+    const key = (w) => String(w).trim().toLowerCase();
+    const have = new Set((s.myWords || []).map(key));
+    const missing = old.filter((w) => !have.has(key(w)));
+    window.keytermsMerged = true; // once per start; only adds, and the old setting stays as it is
+    if (missing.length) setTimeout(() => addMyWords(missing), 0);
+  }
   renderMyWords(s.myWords || []);
   if (document.activeElement !== $('factSheet') && !SB.facts.dirty()) { $('factSheet').value = s.factSheet || ''; SB.facts.reset(); }
   showSamples(s.voiceSamples || []);
@@ -356,17 +364,21 @@ const PLAN_TEXT = { cheapest: 'Free AIs first (Groq, then Gemini).', balanced: '
 const perAnswerText = (usd) => (usd <= 0 ? 'free' : usd < 0.001 ? 'under 0.1 cent per answer' : `about ${(usd * 100).toFixed(usd < 0.01 ? 2 : 1)} cents per answer`);
 async function showPlans() {
   const { plans, chosen } = await api.aiPlans();
-  document.querySelectorAll('#aiPlan button').forEach((b) => b.classList.toggle('on', b.dataset.plan === chosen));
   const p = plans[chosen];
   const priced = plans.cheapest.smart || plans.balanced.smart || plans.best.smart;
   const NAMES = { cheapest: 'Save money', balanced: 'Balanced', best: 'Best answers' };
-  const now = chosen && p ? `<p class="small"><b>Now using ${NAMES[chosen]}.</b> ${esc(PLAN_TEXT[chosen])}${p.smart ? ` Answers from ${esc(p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0])}.` : ''} If it runs out of credit, the backup AI answers instead.</p>`
-    : '<p class="small"><b>Now using your own mix</b> (set under More AI choices). Pick one below to let the app choose.</p>';
-  const rows = priced ? `<ul class="planprices">${['cheapest', 'balanced', 'best'].map((k) => `<li class="${k === chosen ? 'on' : ''}"><b>${NAMES[k]}</b><span>${esc(perAnswerText(plans[k].usd))}</span></li>`).join('')}</ul>`
-    : '<p class="muted small">Add a key in the Keys section to see prices.</p>';
-  $('aiPlanNote').innerHTML = now + rows;
+  const cur = chosen && p ? chosen : 'custom';
+  // Each choice shows its own price. One is always marked: Custom when you picked the AIs yourself.
+  document.querySelectorAll('#aiPlan button').forEach((b) => {
+    const k = b.dataset.plan; b.classList.toggle('on', k === cur); b.setAttribute('aria-pressed', String(k === cur));
+    b.innerHTML = k === 'custom' ? 'Custom<small>your own mix</small>' : `${NAMES[k]}${priced ? `<small>${esc(perAnswerText(plans[k].usd))}</small>` : ''}`;
+  });
+  $('aiPlanNote').innerHTML = cur === 'custom'
+    ? '<p class="small">You picked the AIs yourself, under More AI choices. Pick one of the others to let the app choose.</p>'
+    : `<p class="small">${esc(PLAN_TEXT[cur])}${p.smart ? ` Answers from ${esc(p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0])}.` : ''} If it runs out of credit, the backup AI answers instead.</p>${priced ? '' : '<p class="muted small">Add a key in the Keys section to see prices.</p>'}`;
 }
 document.querySelectorAll('#aiPlan button').forEach((b) => b.addEventListener('click', async () => {
+  if (b.dataset.plan === 'custom') { const f = $('smartModel').closest('details'); if (f) { f.open = true; f.scrollIntoView({ block: 'nearest' }); } return; }
   const r = await api.setAiPlan(b.dataset.plan);
   if (!r.ok) { warn(r.error, 'settings'); return; }
   showPlans();
@@ -788,7 +800,7 @@ function showMatch(m) {
     : m.followUp && m.ready === 'kept' ? 'A follow-up. Your kept answer from the Follow-up drill.'
     : m.followUp && m.ready ? 'A follow-up. This answer was made ready during your last one.'
     : m.followUp ? `${m.viaNext ? 'New AI answer. ' : ''}A follow-up, so the answer builds on your last one.`
-    : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest saved question (${m.pct}% match) ${q(m.question)}` : 'No saved answers to match yet.'}`;
+    : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer fits. Closest: ${q(m.question)}` : 'No saved answers to match yet.'}`;
   const btn = $('nextMatchBtn');
   btn.hidden = !inCall || !(m.matched || m.total || m.ready);
   if (m.ready) { btn.textContent = 'Fresh AI answer'; return; }
