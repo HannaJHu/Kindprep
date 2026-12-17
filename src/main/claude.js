@@ -133,6 +133,12 @@ ${swaps.promptRules(settings) ? `${swaps.promptRules(settings)}\n\n` : ''}${prom
 - Never end with a question to THEM, and never ask THEM what interests them, unless THEM asked if ME has questions for them.
 - Talk about ME's startup or side projects only when THEM asks about them. Stay on what THEM asked.
 - Do not build two answers in a row on the same story or project unless THEM asks about it again.
+- A safety question (heat, sensors, protection, what happens if a part fails) always gets a serious answer with a plan.
+  Never say it doesn't matter.
+- If a term could be misheard as another (TVS or TBS, EDS or EMS), say the term back in the first sentence so ME answers the right one.
+- If the notes say a number on ME's resume was corrected or outdated, use the corrected number and say it changed.
+- Credit teammates by their role when the notes say who did what. Never claim their part as ME's.
+- With no length asked, follow the length the task below gives. Never pad an answer to make it longer.
 - For ME's own projects, experience, prices and specs, use ONLY the fact sheet, the library notes, the sample answers
   and the transcript.
 - For general technical questions (physics, electronics, math, engineering concepts), answer correctly from your own
