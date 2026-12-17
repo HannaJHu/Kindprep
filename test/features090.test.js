@@ -106,7 +106,7 @@ test('My words: merged with her name, typed special words and fact sheet terms, 
   const capped = W.mergeKeyterms({ name: ['Hanna'], myWords: many, typed: 'Extra', facts: ['Fact'] });
   assert.equal(capped.length, W.MAX_TERMS);
   assert.equal(capped[0], 'Hanna'); assert.equal(capped[1], 'Word0'); // her name first, then My words
-  assert.ok(cleanKeyterms(capped).length <= 50); // within what Deepgram takes
+  assert.ok(cleanKeyterms(capped).length <= 100); // within what Deepgram Nova-3 takes (1.0.10: 100)
   assert.deepEqual(W.mergeKeyterms({}), []);
   assert.deepEqual(W.cleanList(['  A  ', 'x', 'Ok!!', '<b>', 'ok']), ['Ok']); // too short, symbols only, repeats: gone
 });

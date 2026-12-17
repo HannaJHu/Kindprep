@@ -126,3 +126,10 @@ test('earlierLines finds what she said long ago when they point back', () => {
   assert.deepEqual(earlierLines(tr, 'What is your favorite color?', now), []);
   assert.deepEqual(earlierLines([], 'earlier you said', now), []);
 });
+
+test('autoTerms finds her technical terms, not ordinary words', () => {
+  const W = require('../src/main/mywords');
+  const t = W.autoTerms('I built the INA240 current sense on our STM32 board in KiCad. We modeled the Halbach array in Ansys Maxwell with PyAEDT. The PCB uses a TVS diode. The team met on Monday.');
+  for (const w of ['INA240', 'STM32', 'KiCad', 'PyAEDT', 'PCB', 'TVS', 'Halbach', 'Ansys', 'Maxwell']) assert.ok(t.includes(w), w);
+  for (const w of ['The', 'Monday', 'We', 'I']) assert.ok(!t.includes(w), w);
+});

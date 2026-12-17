@@ -12,7 +12,7 @@ const PARAMS = new URLSearchParams({
 function cleanKeyterms(list) {
   return [...new Set((list || [])
     .map((k) => String(k).replace(/[^\p{L}\p{N} .+#&/-]/gu, ' ').replace(/\s+/g, ' ').trim())
-    .filter((k) => k.length >= 2 && k.length <= 40))].slice(0, 50);
+    .filter((k) => k.length >= 2 && k.length <= 40))].slice(0, 100);
 }
 
 // Silence saver: Deepgram charges for every second of audio sent, even silence.

@@ -5,7 +5,7 @@
 // 3. The AI's instructions: these words are hers and the transcript may have them misheard.
 
 // Deepgram key term prompting: each term is short, and the list is kept small (deepgram.js cleans and caps it too).
-const MAX_TERMS = 50;
+const MAX_TERMS = 100; // 1.0.10: Deepgram Nova-3 takes up to 100 key terms
 const MAX_WORDS = 100; // the most My words she can keep
 
 // One word or short phrase, tidied. '' when it is not usable.
@@ -33,6 +33,21 @@ function mergeKeyterms({ name = [], myWords = [], typed = [], facts = [] } = {},
   return cleanList([...name, ...cleanList(myWords), ...typedList, ...facts]).slice(0, cap);
 }
 
+// 1.0.10: technical terms found in her own text (fact sheet, this interview's questions and answers), so the speech
+// service hears them right: acronyms and part numbers (INA240, STM32, PCB), mixed case (KiCad, PyAEDT), and proper
+// names used mid-sentence (Halbach, Maxwell). Most used first. Never ordinary words.
+const PLAIN = new Set(('The This That They There Then When What Where Which While With Your You Our And But For From Into About After Before '
+  + 'Also Each Every Some Most More Many Much Very Just Only Once Here How Why Who Its His Her Their Them Then Than Monday Tuesday '
+  + 'Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December '
+  + 'Situation Task Action Result Likely Question Answer Notice Part Tell Describe Walk Give Can Could Would Should Will Did Does Have Has').split(' '));
+function autoTerms(text, n = 40) {
+  const count = new Map(); const t = String(text || '');
+  const add = (w) => { if (w.length < 2 || w.length > 30 || PLAIN.has(w)) return; count.set(w, (count.get(w) || 0) + 1); };
+  for (const m of t.matchAll(/\b[A-Za-z]*[A-Z][A-Za-z]*\d+[A-Za-z0-9]*\b|\b[A-Z]{2,}[a-z]?\b|\b[a-z]*[A-Z][a-z]+[A-Z][A-Za-z]*\b/g)) add(m[0]);
+  for (const m of t.matchAll(/(?<=[a-z,;] )([A-Z][a-z]{3,})\b/g)) add(m[1]); // a capitalized word in mid-sentence
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
+}
+
 // Single lowercase words for the question matcher (5+ letters, like the words it learns from her fact sheet).
 function matchVocab(myWords) {
   const out = new Set();
@@ -51,4 +66,4 @@ function promptLine(myWords) {
   return list.length ? `ME'S OWN WORDS (names and terms ME uses; speech-to-text may mishear them, so read close sounds as these words and spell them exactly like this): ${list.join(', ')}` : '';
 }
 
-module.exports = { MAX_TERMS, MAX_WORDS, cleanWord, cleanList, mergeKeyterms, matchVocab, promptLine };
+module.exports = { autoTerms, MAX_TERMS, MAX_WORDS, cleanWord, cleanList, mergeKeyterms, matchVocab, promptLine };

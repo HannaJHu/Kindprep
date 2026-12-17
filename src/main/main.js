@@ -425,7 +425,12 @@ async function findNotes(heard) {
 // Her own name first, so it is spelled right in transcripts and in answers saved from calls, then My words (Settings),
 // then the special words she typed, then her fact sheet's key terms. No repeats, capped to what Deepgram takes (mywords.js).
 function keyterms() {
-  return myWords.mergeKeyterms({ name: claude.nameTermsFrom(settings), myWords: settings.myWords, typed: settings.keyterms, facts: claude.keyTermsFrom(settings.factSheet) });
+  // 1.0.10: plus this call's company and interviewer, and the technical terms in her fact sheet and this interview's prep
+  let iv = null; try { iv = interviews && interviews.get(interviews.liveId()); } catch { iv = null; }
+  const ivText = iv ? (iv.questions || []).map((q) => `${q.text}. ${q.answer?.full || q.draft?.full || ''}`).join('\n') : '';
+  const people = iv ? [iv.company && String(iv.company).split(/[(,]/)[0].trim().split(/\s+/)[0], ...String(iv.interviewer || '').split(/[,;&]| and /)].map((x) => String(x || '').trim()).filter((x) => x && x.length <= 30) : [];
+  const auto = myWords.autoTerms(`${settings.factSheet || ''}\n${ivText}`, 45);
+  return myWords.mergeKeyterms({ name: claude.nameTermsFrom(settings), myWords: settings.myWords, typed: settings.keyterms, facts: [...claude.keyTermsFrom(settings.factSheet), ...people, ...auto] });
 }
 
 // The model lists, using what each service says your key can use (saved in settings.liveModels).
