@@ -2,7 +2,7 @@
 
 Read this whole file before you change anything. Then read `README.md` and `docs/PLAN.md`.
 
-## What RecordMee is
+## What Kindprep is
 
 A Windows desktop app (Electron 45) for a college engineering student. During Zoom/Meet/Teams calls and interview practice, it listens (mic = "me", speaker audio = "them"), and when she taps Right Ctrl or a small on-screen "AI" button, it shows what to say as see-through teleprompter captions on top of the call. It also coaches her (filler words, conciseness) and gives an after-call report.
 
@@ -27,7 +27,7 @@ The user is not a software engineer. Everything the user sees must be in plain, 
 1. **Keep every element `id` in the HTML.** `panel.js`, `guide.js` and `overlay.js` look elements up by id. If you rename or remove an id, features break silently. You may move elements, wrap them, restyle them and add new ones.
 2. **Don't change `src/main/` or `preload.js`.** The windows only talk to the app through `window.rm` (see `src/main/preload.js` for the full list). Use only what is already there.
 3. **No outside resources.** The pages have a strict Content Security Policy: no CDNs, no web fonts, no remote images. Use system fonts and inline SVG.
-4. **Look and feel.** Light, warm and calm, inspired by Wispr Flow's style (soft cream background, rounded cards, calm accent color, serif headings, lots of space). Borrow the feel, never their name, logo or exact branding. Color tokens live at the top of `src/renderer/theme.css`; keep using tokens instead of hard-coded colors.
+4. **Look and feel.** Calm and human-made, like Wispr Flow and Granola, in purple, sky blue, light blue and white. Follow the "0.5.7 look" block at the end of `src/renderer/theme.css`: serif headings at normal weight, hairline borders and tiny shadows, one purple accent for main buttons, colored icon tiles only in the sidebar, real app logos from `logos.js`. Borrow the feel, never another product's name or branding. Use the color tokens instead of hard-coded colors.
 5. **The overlay must stay readable on top of any video.** White or light text with a strong text shadow, see-through background by default (`opacity: 0`), no box unless the user turns it on. The headline (first line) must never move or change while the user reads; new text only appears below it.
 6. **Plain words.** Button and label text in short, simple English. No colons in titles or headings.
 7. **Small screens.** The main window must work at 1000 x 700 pixels without things wrapping badly.
@@ -35,7 +35,8 @@ The user is not a software engineer. Everything the user sees must be in plain, 
    - `npm install` once, then `npm test` must pass.
    - `npm start` must open the app with no errors in the developer console (Ctrl+Shift+I).
 9. **Work on your own branch** (for example `codex/ui-polish`) and open a pull request. Never push to `main` or to `claude/*` branches directly.
-10. **Don't change the version number** in `package.json`. Changing it publishes a new installer to every user.
+10. **Never lose the user's data in an update.** Keys, settings, library, voice samples and call history live in `%APPDATA%\Kindprep` (pinned in `src/main/main.js`). Never move that folder, rename a saved setting, or reset values. New settings must only add defaults; saved values always win. If a setting must change shape, migrate the old value in `getSettings()` in `src/main/store.js`.
+11. **Don't change the version number** in `package.json`. Changing it publishes a new installer to every user.
 
 ## Good first tasks
 

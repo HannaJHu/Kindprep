@@ -1,53 +1,107 @@
 // Your library: claude.ai chats (from the data export), Claude Code memory and CLAUDE.md files,
 // and folders of notes (Google Drive, Documents). Everything stays on your laptop.
 // During a call it searches the active prep pack and sends only the best-matching pieces to the AI.
+// The search index is built, saved and searched in a helper process (library-host.js), never in the app's main
+// process: a big Claude export (100,000 pieces) took a minute to index and froze the call while it did.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const MiniSearch = require('minisearch');
+const L = require('./libindex');
 
-const TEXT_EXT = new Set(['.md', '.txt', '.csv', '.json']);
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'AppData']);
-const MAX_FILE = 2 * 1024 * 1024; // skip text files over 2 MB
-const CHUNK = 900;               // characters per searchable piece
+const SMALL = 5000; // pieces: a library this small may be searched in the main process if the helper can't start
+const EMPTY = () => ({ chats: [], notes: [], folders: [], packs: [], activePack: '' });
 
 class Library {
   constructor(dir) {
     this.dir = dir; fs.mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, 'library.json');
-    this.data = this.load();
-    this.index = null; this.indexKey = '';
+    this._data = null; // read from disk the first time it is needed (a big export takes a moment to read)
+    this.local = null; // { ms, p }: the in-process index (tests, or a small library when the helper can't start)
+    this.helper = null; this.helperBroken = false; this.restarts = 0;
+    this.pending = new Map(); this.nextId = 1;
+    this.count = 0; this.ready = false; this.helperCatalog = null; this.log = () => {};
   }
 
+  get data() { if (!this._data) this._data = this.load(); return this._data; }
+  set data(v) { this._data = v; }
+
   load() {
-    try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { return { chats: [], notes: [], folders: [], packs: [], activePack: '' }; }
+    if (!fs.existsSync(this.file)) return EMPTY();
+    try {
+      const v = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+      return { ...EMPTY(), ...v };
+    } catch {
+      // Damaged file: keep a copy before anything is saved over it, so an import is never lost without a trace.
+      try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
+      return EMPTY();
+    }
   }
-  save() { fs.writeFileSync(this.file, JSON.stringify(this.data)); this.index = null; }
+  save() {
+    // Temp file first, then swap it in: a crash in the middle of saving a big library can't leave half a file.
+    const json = JSON.stringify(this.data);
+    try { fs.writeFileSync(`${this.file}.tmp`, json); fs.renameSync(`${this.file}.tmp`, this.file); }
+    catch { try { fs.unlinkSync(`${this.file}.tmp`); } catch { /* gone */ } fs.writeFileSync(this.file, json); } // Windows: antivirus or OneDrive can block the rename
+    this.local = null; this.gen = (this.gen || 0) + 1;
+    this.helperCatalog = null;
+    this.helper?.postMessage({ type: 'sync' }); // the helper reads the new library and rebuilds its index in the background
+  }
 
   // ---------- import the claude.ai export ----------
   // Accepts the downloaded .zip or the unzipped conversations.json.
-  importClaudeExport(file) {
-    let files = {};
-    if (file.toLowerCase().endsWith('.zip')) {
+  // Accepts what Claude sends you, however it is packed: one or more .zip files (conversations-000.zip,
+  // conversations-001.zip ...), .json files, or an unzipped folder. It looks inside every JSON file it finds
+  // and keeps anything that looks like chats, projects or memory. New imports add to what is already there.
+  importClaudeExport(paths) {
+    const list = Array.isArray(paths) ? paths : [paths];
+    const found = { files: 0, json: 0, names: [] };
+    const texts = [];
+    const take = (name, readText) => {
+      found.files++; if (found.names.length < 12) found.names.push(name);
+      if (/\.json$/i.test(name)) { found.json++; try { texts.push(readText()); } catch { /* unreadable */ } }
+    };
+    const fromZip = (zipPath, buffer) => {
       const AdmZip = require('adm-zip');
-      for (const e of new AdmZip(file).getEntries()) {
-        const name = path.basename(e.entryName);
-        if (['conversations.json', 'projects.json', 'memories.json'].includes(name)) files[name] = e.getData().toString('utf8');
+      for (const e of new AdmZip(buffer || zipPath).getEntries()) {
+        if (e.isDirectory) continue;
+        if (/\.zip$/i.test(e.entryName)) { fromZip(e.entryName, e.getData()); continue; } // a zip inside the zip
+        take(e.entryName, () => e.getData().toString('utf8'));
       }
-    } else {
-      const dir = path.dirname(file);
-      for (const name of ['conversations.json', 'projects.json', 'memories.json']) {
-        const p = path.join(dir, name); if (fs.existsSync(p)) files[name] = fs.readFileSync(p, 'utf8');
+    };
+    const fromFolder = (dir, depth = 0) => {
+      if (depth > 8) return;
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isDirectory()) fromFolder(p, depth + 1);
+        else if (/\.zip$/i.test(ent.name)) fromZip(p);
+        else take(path.relative(dir, p) || ent.name, () => fs.readFileSync(p, 'utf8'));
       }
+    };
+    for (const p of list) {
+      if (fs.statSync(p).isDirectory()) fromFolder(p);
+      else if (/\.zip$/i.test(p)) fromZip(p);
+      else take(path.basename(p), () => fs.readFileSync(p, 'utf8'));
     }
-    if (!files['conversations.json']) throw new Error('No conversations.json found. Pick the export .zip from Claude.');
 
-    const chats = parseConversations(JSON.parse(files['conversations.json']));
-    const notes = this.data.notes.filter((n) => n.source !== 'claude-export');
-    if (files['projects.json']) notes.push(...parseProjects(JSON.parse(files['projects.json'])));
-    if (files['memories.json']) notes.push(...parseMemories(JSON.parse(files['memories.json'])));
-    this.data.chats = chats; this.data.notes = notes; this.save();
-    return { chats: chats.length, notes: notes.filter((n) => n.source === 'claude-export').length };
+    const convs = []; const projects = []; const memories = [];
+    for (const t of texts) {
+      let j; try { j = JSON.parse(t.replace(/^﻿/, '')); } catch { continue; }
+      sortExportJson(j, convs, projects, memories);
+    }
+    if (!convs.length && !projects.length && !memories.length) {
+      throw new Error(found.json
+        ? `Looked in ${found.json} JSON files but found no chats. Files seen: ${found.names.join(', ')}`
+        : `No JSON files found. Files seen: ${found.names.join(', ') || 'none'}. Pick the .zip files Claude emailed you.`);
+    }
+
+    // Add to what is already imported. Same chat twice = keep the newest copy.
+    const byId = new Map(this.data.chats.map((c) => [c.uuid, c]));
+    for (const c of parseConversations(convs)) byId.set(c.uuid, c);
+    const chats = [...byId.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const newNotes = [...parseProjects(projects), ...parseMemories(memories)];
+    const keep = this.data.notes.filter((n) => !newNotes.some((x) => x.id === n.id));
+    this.data.chats = chats; this.data.notes = [...keep, ...newNotes]; this.save();
+    return { chats: chats.length, added: convs.length, notes: this.data.notes.filter((n) => n.source === 'claude-export').length, files: found.files };
   }
 
   // ---------- folders ----------
@@ -57,29 +111,6 @@ class Library {
   }
   removeFolder(folder) { this.data.folders = this.data.folders.filter((f) => f.path !== folder); this.save(); }
   claudeCodeFolder() { return path.join(os.homedir(), '.claude'); }
-
-  // Reads text files in a folder. For the Claude Code folder it reads only CLAUDE.md and memory notes,
-  // not the large session transcripts.
-  readFolder({ path: root, kind }) {
-    const out = [];
-    const walk = (dir, depth) => {
-      if (depth > 6 || out.length > 2000) return;
-      let entries = []; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      for (const e of entries) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !(kind === 'claude-code' && e.name === 'todos')) walk(p, depth + 1); continue; }
-        const ext = path.extname(e.name).toLowerCase();
-        if (kind === 'claude-code' && !(e.name === 'CLAUDE.md' || (ext === '.md' && /[\\/]memory[\\/]/.test(p)))) continue;
-        if (!TEXT_EXT.has(ext)) continue;
-        try {
-          if (fs.statSync(p).size > MAX_FILE) continue;
-          out.push({ id: `file:${p}`, title: path.relative(root, p), text: fs.readFileSync(p, 'utf8') });
-        } catch { /* unreadable file */ }
-      }
-    };
-    walk(root, 0);
-    return out;
-  }
 
   // ---------- prep packs ----------
   // A pack is a named list of item ids: chat:<uuid>, note:<id>, folder:<path>. Empty pack id = everything.
@@ -92,51 +123,146 @@ class Library {
   setActive(id) { this.data.activePack = id; this.save(); }
 
   // Everything the user can choose from, without the full text (for the UI).
-  catalog() {
-    return {
-      chats: this.data.chats.map((c) => ({ id: `chat:${c.uuid}`, title: c.name || 'Untitled chat', date: c.date, size: c.text.length })),
-      notes: this.data.notes.map((n) => ({ id: `note:${n.id}`, title: n.title, size: n.text.length })),
-      folders: this.data.folders.map((f) => ({ id: `folder:${f.path}`, title: f.path, kind: f.kind })),
-      packs: this.data.packs, activePack: this.data.activePack,
-    };
+  catalog() { return L.catalogOf(this.data); }
+  // The same, without reading the whole library in this process when the helper already did.
+  async catalogAsync(waitMs = 8000) {
+    if (this._data || !this.helper) return this.catalog();
+    if (!this.helperCatalog) await new Promise((r) => { const t0 = Date.now(); const check = () => (this.helperCatalog || !this.helper || Date.now() - t0 > waitMs ? r() : setTimeout(check, 50)); check(); });
+    return this.helperCatalog || this.catalog();
   }
 
   // ---------- search ----------
-  docsForPack() {
-    const pack = this.data.packs.find((p) => p.id === this.data.activePack);
-    const want = pack ? new Set(pack.items) : null;
-    const docs = [];
-    for (const c of this.data.chats) if (!want || want.has(`chat:${c.uuid}`)) docs.push({ id: `chat:${c.uuid}`, title: `Claude chat: ${c.name}`, text: c.text });
-    for (const n of this.data.notes) if (!want || want.has(`note:${n.id}`)) docs.push({ id: `note:${n.id}`, title: n.title, text: n.text });
-    for (const f of this.data.folders) if (!want || want.has(`folder:${f.path}`)) docs.push(...this.readFolder(f));
-    return docs;
-  }
+  docsForPack() { return L.docsForPack(this.data); }
+  readFolder(f) { return L.readFolder(f); }
 
-  // Builds the search index for the active pack. Kept until something changes (save() clears it).
+  // In-process index (tests, and the small-library fallback). Kept until something changes (save() clears it).
   build(force = false) {
-    if (this.index && !force && this.indexKey === this.data.activePack) return this.index;
-    const key = this.data.activePack;
-    const ms = new MiniSearch({ fields: ['title', 'text'], storeFields: ['title', 'text'], searchOptions: { boost: { title: 2 }, fuzzy: 0.15, prefix: true } });
-    let n = 0;
-    for (const d of this.docsForPack()) for (const piece of chunk(d.text)) ms.add({ id: n++, title: d.title, text: piece });
-    this.index = ms; this.indexKey = key; this.count = n;
-    return ms;
+    if (this.local && !force && this.local.pack === this.data.activePack) return this.local.ms;
+    const p = L.piecesOf(this.docsForPack());
+    this.local = { ms: L.buildIndex(p), p, pack: this.data.activePack }; this.count = p.count;
+    return this.local.ms;
+  }
+  async buildAsync() {
+    const p = L.piecesOf(this.docsForPack()); const gen = this.gen || 0; const pack = this.data.activePack;
+    const ms = await L.buildIndexAsync(p);
+    if ((this.gen || 0) === gen && this.data.activePack === pack) { this.local = { ms, p, pack }; this.count = p.count; }
+    return p.count;
   }
 
-  // Best-matching pieces for a question, within a character budget.
-  search(query, { limit = 6, maxChars = 6000 } = {}) {
-    if (!query.trim()) return [];
-    const hits = this.build().search(query, { combineWith: 'OR' });
-    const out = []; let used = 0;
-    for (const h of hits) {
-      if (out.length >= limit || used + h.text.length > maxChars) break;
-      out.push({ title: h.title, text: h.text, score: Math.round(h.score * 10) / 10 }); used += h.text.length;
+  // Best-matching pieces for a question, within a character budget. In this process: only for tests and small libraries.
+  search(query, opts = {}) {
+    if (!String(query || '').trim()) return [];
+    this.build();
+    return L.searchIndex(this.local.ms, this.local.p, query, opts);
+  }
+
+  // ---------- the helper process ----------
+  // fork(): starts library-host.js (Electron's utilityProcess). log(event, data): perf.log.
+  // quietMs: how long without a search before a newly built index is saved (tests use a short one).
+  startHelper({ fork, log, quietMs } = {}) {
+    if (log) this.log = log;
+    if (quietMs !== undefined) this.quietMs = quietMs;
+    if (fork) this.fork = fork;
+    if (this.helper || this.helperBroken || !this.fork) return;
+    let h;
+    try { h = this.fork(); } catch { this.helperBroken = true; this.log('library.helper', { ok: false }); return; }
+    this.helper = h;
+    h.on('error', () => {}); // a fatal error also ends in 'exit', which restarts it
+    h.on('message', (m) => this.onHelper(m || {}));
+    h.on('exit', () => {
+      if (this.helper !== h) return;
+      this.helper = null; this.ready = false;
+      for (const [, w] of this.pending) w.done([], { ready: false });
+      this.pending.clear();
+      this.log('library.helper', { exited: true, restarts: this.restarts });
+      if (this.stopping) return; // the app is quitting
+      if (this.restarts++ < 2) setTimeout(() => { if (!this.stopping) this.startHelper(); }, 2000); else this.helperBroken = true;
+    });
+    h.postMessage({ type: 'open', dir: this.dir, quietMs: this.quietMs });
+  }
+
+  // App quitting: stop the helper and never start it again.
+  stopHelper() { this.stopping = true; const h = this.helper; this.helper = null; try { h?.kill(); } catch { /* already gone */ } }
+
+  onHelper(m) {
+    if (m.type === 'catalog') { if (!this._data) this.helperCatalog = m.catalog; }
+    else if (m.type === 'ready') { this.ready = true; this.count = m.pieces; this.log('library.ready', { ms: m.ms, pieces: m.pieces, source: m.source }); }
+    else if (m.type === 'building') { this.log('library.building', { pieces: m.pieces }); }
+    else if (m.type === 'saved') { this.log('library.saved', { ms: m.ms }); }
+    else if (m.type === 'error') { this.log('library.error', {}); }
+    else if (m.type === 'result') { const w = this.pending.get(m.id); if (w) { this.pending.delete(m.id); w.done(m.hits || [], m); } }
+  }
+
+  // A rough count of pieces without reading folders: only to decide if the in-process fallback is safe.
+  smallEnough() {
+    if (this.small && this.small.gen === (this.gen || 0)) return this.small.ok;
+    const d = this.data; let chars = 0;
+    for (const c of d.chats) chars += c.text.length;
+    for (const n of d.notes) chars += n.text.length;
+    const ok = d.folders.length === 0 && chars / L.CHUNK < SMALL * 0.8;
+    this.small = { gen: this.gen || 0, ok };
+    return ok;
+  }
+
+  // The search used by the app. Never waits longer than timeoutMs: if the index isn't ready (still loading or
+  // building) or the helper is slow, it answers with no notes, and the AI answers without them.
+  // live: logged as a live search (perf.log: time and number of hits only, never the text).
+  searchAsync(query, opts = {}, { timeoutMs = 400, live = false } = {}) {
+    if (!String(query || '').trim()) return Promise.resolve([]);
+    const t0 = Date.now();
+    const logIt = (hits, extra) => { if (live) this.log('library.search', { ms: Date.now() - t0, hits: hits.length, ...extra }); };
+    if (!this.helper) {
+      // No helper (tests), or it could not start: search here only when the library is small.
+      if (!this.fork || (this.helperBroken && this.smallEnough())) {
+        try { const hits = this.search(query, opts); logIt(hits, { local: true }); return Promise.resolve(hits); } catch { return Promise.resolve([]); }
+      }
+      logIt([], { ready: false });
+      return Promise.resolve([]);
     }
-    return out;
+    return new Promise((resolve) => {
+      const id = this.nextId++;
+      const timer = setTimeout(() => { this.pending.delete(id); logIt([], { timeout: true }); resolve([]); }, timeoutMs);
+      this.pending.set(id, { done: (hits, m = {}) => { clearTimeout(timer); logIt(hits, { took: m.took, ready: m.ready !== false }); resolve(hits); } });
+      try { this.helper.postMessage({ type: 'search', id, query: String(query).slice(0, 4000), opts }); }
+      catch { this.pending.delete(id); clearTimeout(timer); resolve([]); }
+    });
   }
 }
 
+
+// Ask your calls (Call reports): search her saved calls in the helper, so many long calls never slow the app.
+// Without the helper (tests, or it could not start), the search runs here.
+Library.prototype.searchCallsAsync = function searchCallsAsync(dir, query, { timeoutMs = 8000, limit = 6 } = {}) {
+  if (!String(query || '').trim()) return Promise.resolve([]);
+  const local = () => {
+    try { this.callsLocal = L.callsIndexFor(dir, this.callsLocal); return L.searchCalls(this.callsLocal.ms, this.callsLocal.p, query, { limit, transcripts: this.callsLocal.transcripts }); } catch { return []; }
+  };
+  if (!this.helper) return Promise.resolve(local());
+  return new Promise((resolve) => {
+    const id = this.nextId++;
+    const timer = setTimeout(() => { this.pending.delete(id); resolve(local()); }, timeoutMs);
+    this.pending.set(id, { done: (hits, m = {}) => { clearTimeout(timer); resolve(m.ready === false ? local() : hits); } });
+    try { this.helper.postMessage({ type: 'calls', id, dir, query: String(query).slice(0, 1000), opts: { limit } }); }
+    catch { this.pending.delete(id); clearTimeout(timer); resolve(local()); }
+  });
+};
+
 // ---------- parsing helpers ----------
+const isConversation = (o) => o && typeof o === 'object' && Array.isArray(o.chat_messages);
+const isProject = (o) => o && typeof o === 'object' && ('prompt_template' in o || Array.isArray(o.docs)) && !isConversation(o);
+const isMemory = (o) => o && typeof o === 'object' && ('conversations_memory' in o || 'project_memories' in o);
+
+// Puts one parsed JSON file into the right pile, whatever its file name.
+function sortExportJson(j, convs, projects, memories) {
+  const items = Array.isArray(j) ? j : [j];
+  for (const o of items) {
+    if (isConversation(o)) convs.push(o);
+    else if (isMemory(o)) memories.push(o);
+    else if (isProject(o)) projects.push(o);
+    else if (o && typeof o === 'object' && Array.isArray(o.conversations)) sortExportJson(o.conversations, convs, projects, memories);
+  }
+}
+
 function messageText(m) {
   if (Array.isArray(m.content) && m.content.length) {
     return m.content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n');
@@ -174,16 +300,4 @@ function parseMemories(list) {
   return out;
 }
 
-// Split long text into pieces on paragraph breaks, about CHUNK characters each.
-function chunk(text) {
-  const paras = String(text).split(/\n\s*\n/); const out = []; let cur = '';
-  for (const p of paras) {
-    if (cur && cur.length + p.length > CHUNK) { out.push(cur); cur = ''; }
-    if (p.length > CHUNK * 2) { for (let i = 0; i < p.length; i += CHUNK) out.push(p.slice(i, i + CHUNK)); continue; }
-    cur = cur ? `${cur}\n\n${p}` : p;
-  }
-  if (cur.trim()) out.push(cur);
-  return out;
-}
-
-module.exports = { Library, parseConversations, parseProjects, parseMemories, chunk };
+module.exports = { Library, parseConversations, parseProjects, parseMemories, chunk: L.chunk, sortExportJson };
