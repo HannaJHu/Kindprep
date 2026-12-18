@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const R = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', f), 'utf8');
+const R = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', f), 'utf8').replace(/\r\n/g, '\n'); // Windows checks files out with CRLF
 const html = R('panel.html'); const css = R('theme.css'); const motion = R('motion.js');
 
 test('motion.js loads before panel.js, so Undo and Progress exist when the page starts', () => {
