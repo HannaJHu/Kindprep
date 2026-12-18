@@ -69,7 +69,7 @@
       $('ivRoundTypeWrap').hidden = g || !(window.RM && window.RM.S && window.RM.S.addonRoundModes);
       $('ivGuessState').hidden = g;
       renderMoveGen(cur);
-      $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
+      $('ivProgress').innerHTML = progressText(cur.stage, ST.progress[cur.id] || {}).split(' · ').map((x) => `<span class="nw">${esc(x)}</span>`).join(' · '); // each part stays on one line
       $('ivRoundType').value = cur.roundType || '';
       $('ivPdfTop').hidden = !cur.questions.length;
       const short = shortCo(cur.company);
@@ -1060,7 +1060,7 @@
       $('ivCards').insertAdjacentHTML('afterbegin', `<div class="ivcard aboutme"><span class="aboutico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.8 19.5c1.2-3.6 4-5.2 7.2-5.2s6 1.6 7.2 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><div class="grow">
           <div class="t"><button class="ivlink" data-openq="${g.id}" title="Open About me"><b>About me</b><span class="arrow" aria-hidden="true">→</span></button> <i class="ivbadge pin">Pinned</i></div>
           <div class="muted small">Used in every interview · ${plural(p.questions, 'question')} · ${p.kept || 0} answers kept</div></div>
-        <div class="ivcardbtns"><button class="ghost" data-openq="${g.id}">Open</button><button class="ghost" data-openp="${g.id}">Practice</button></div></div>`);
+        <div class="ivcardbtns"><button class="ghost" data-openp="${g.id}">Practice</button><button class="ghost" data-openq="${g.id}">Open</button></div></div>`);
     }
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));

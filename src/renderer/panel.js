@@ -1604,11 +1604,12 @@ const ago = (iso) => {
 };
 // Home stats. Pace and streak only show once they mean something; all zero (a new install) shows one gentle line.
 function renderStats(st) {
-  $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || 0;
+  // The four columns always show once there is any data, so the strip keeps one shape. No pace yet shows a dash.
+  $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm > 0 ? st.wpm : '—';
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
   const none = !st.totalWords && !st.wpm && !st.streak && !Number(st.fillersPer100) && !st.answersKept;
   $('stWordsTile').hidden = none; $('stLine').hidden = none; $('stEmpty').hidden = !none;
-  $('stWpmTile').hidden = none || !(st.wpm > 0); $('stStreakTile').hidden = none || !(st.streak > 0);
+  $('stWpmTile').hidden = none; $('stStreakTile').hidden = none;
 }
 // "ASP (Advanced Sterilization Products) Manufacturing..." → "ASP". Long names are cut. Same rule as the call picker.
 function shortCompany(c) {

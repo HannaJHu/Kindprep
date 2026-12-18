@@ -85,10 +85,10 @@
 
         <div class="homeside">
           <div class="card stats">
-            <div class="stat" id="stWordsTile"><b id="stWords">0</b><span>words you said</span></div>
-            <div class="stat" id="stWpmTile"><b id="stWpm">0</b><span>words per minute</span></div>
-            <div class="stat" id="stStreakTile"><b id="stStreak">0</b><span>day streak</span></div>
-            <div class="statline" id="stLine"><span><b id="stFillers">0</b> filler words per 100</span><span><b id="stKept">0</b> <span id="stKeptWord">answers</span> kept</span></div>
+            <div class="stat" id="stWordsTile"><b id="stWords">—</b><span>words you said</span></div>
+            <div class="stat" id="stWpmTile"><b id="stWpm">—</b><span>words per minute</span></div>
+            <div class="stat" id="stStreakTile"><b id="stStreak">—</b><span>day streak</span></div>
+            <div class="statline" id="stLine"><span><b id="stFillers">—</b> filler words per 100</span><span><b id="stKept">—</b> <span id="stKeptWord">answers</span> kept</span></div>
             <p id="stEmpty" class="statsempty" hidden><b>Your stats show after your first call.</b><span class="muted small">Words, pace and streak fill in as you practice.</span></p>
           </div>
         </div>
@@ -124,6 +124,8 @@
   </section>
 
   <section id="tab-interview" class="tab">
+    <!-- The Questions banner sits right under the title and tabs, like every other page. It shows only on Questions. -->
+    <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
     <div id="ivSetup">
     <div class="card" id="ivNew">
       <h2>Add an interview</h2>
@@ -228,7 +230,6 @@
       </div>
 
       <div id="sub-questions" class="ivsub">
-        <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
           <div class="row"><button id="ivGuess" data-progress class="primary">Get likely questions</button><button id="ivDraftAll" data-progress class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" data-progress class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
@@ -257,7 +258,7 @@
       </div>
 
       <div id="sub-stories" class="ivsub">
-        <div class="hero art slim" data-art="stories" data-photo="stories"><div class="herotext"><h2>Your best stories, ready.</h2><p>Eight to ten real stories answer most questions.</p></div></div>
+        <div class="hero art slim" data-art="stories" data-photo="stories"><div class="herotext"><h2>Your best stories, ready.</h2><p>Check each one, keep the true ones, then practice them.</p></div></div>
         <div class="card">
           <h2>Draft my stories</h2>
           <p class="muted">The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
