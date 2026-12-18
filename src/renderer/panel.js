@@ -1,5 +1,6 @@
 // Control panel: settings, background, live transcript, stats, coach tips, report.
 const $ = (id) => document.getElementById(id);
+const progOk = (b) => { if (window.Progress) window.Progress.ok(b); }; // a short green "done" on a button that worked (motion.js)
 const api = window.rm;
 let S = null; let inCall = false;
 
@@ -339,22 +340,30 @@ function fill(s) {
   if (window.Vision) window.Vision.settings(s); // Screen help and Diagrams follow the settings
 }
 
+// Delete one item from a saved list (notes, best lines, voice samples), with Undo.
+// It is saved right away. Undo (or Ctrl+Z) puts it back in the same place.
+function removeFromList(key, at, text) {
+  const list = S[key] || []; if (!(at >= 0 && at < list.length)) return;
+  const item = list[at];
+  save({ [key]: list.filter((_, i) => i !== at) });
+  if (window.Undo) window.Undo.offer({ text, undo: () => { const now = (S[key] || []).slice(); now.splice(Math.min(at, now.length), 0, item); return save({ [key]: now }); } });
+}
 // ---------- what I learned (style notes from practice) ----------
 function renderLearned(list) {
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#learnedList')) return; // don't redraw while you type
-  $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" aria-label="What the app learned" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button data-lsave="1">Save</button><button class="ghost" data-ldel="${esc(n.id)}">Delete</button></div>`).join('')
+  $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" aria-label="What the app learned" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button data-lsave="1">Save</button><button class="ghost" data-ldel="${esc(n.id)}" data-hold="Hold to delete" title="Press and hold to delete">Delete</button></div>`).join('')
     : '<p class="muted">Nothing yet. Practice a few questions and this list fills in by itself.</p>';
   $('learnedList').querySelectorAll('.learned').forEach((row) => {
     const inp = row.querySelector('input'); const id = row.dataset.id;
     SaveBtn(row.querySelector('[data-lsave]'), { read: () => inp.value.trim(), fields: [inp], auto: true,
       write: (text) => api.saveSettings({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) }).then((s) => { S = s; }) });
   });
-  $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => save({ styleNotes: (S.styleNotes || []).filter((n) => n.id !== b.dataset.ldel) })));
+  $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => removeFromList('styleNotes', (S.styleNotes || []).findIndex((n) => n.id === b.dataset.ldel), 'Deleted the note.')));
 }
 function renderBest(list) {
-  $('bestList').innerHTML = list.length ? list.slice().reverse().map((b, i) => `<div class="bestline"><div class="grow"><div>“${esc(b.line)}”</div><div class="qsrc">${esc(b.q || '')}</div></div><button class="ghost" data-bdel="${list.length - 1 - i}">Delete</button></div>`).join('')
+  $('bestList').innerHTML = list.length ? list.slice().reverse().map((b, i) => `<div class="bestline"><div class="grow"><div>“${esc(b.line)}”</div><div class="qsrc">${esc(b.q || '')}</div></div><button class="ghost" data-bdel="${list.length - 1 - i}" data-hold="Hold to delete" title="Press and hold to delete">Delete</button></div>`).join('')
     : '<p class="muted">Nothing yet. Your best line from each practice shows up here.</p>';
-  $('bestList').querySelectorAll('[data-bdel]').forEach((b) => b.addEventListener('click', () => save({ bestLines: (S.bestLines || []).filter((_, i) => i !== Number(b.dataset.bdel)) })));
+  $('bestList').querySelectorAll('[data-bdel]').forEach((b) => b.addEventListener('click', () => removeFromList('bestLines', Number(b.dataset.bdel), 'Deleted the line.')));
 }
 $('learnedAdd').addEventListener('click', () => {
   const text = $('learnedNew').value.trim(); if (!text) return;
@@ -553,8 +562,13 @@ $('bgFile').addEventListener('change', async (e) => {
 function showFiles(files) {
   const total = files.reduce((a, f) => a + f.bytes, 0);
   const read = (f) => (f.chars == null ? 'reading...' : f.chars ? `read ${f.chars.toLocaleString()} letters` : 'no text found (a scan? attach a screenshot instead)');
-  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB · ${read(f)}</span><button class="ghost" data-rm="${esc(f.name)}">Remove</button></div>`).join('') : 'No files yet';
-  $('kFiles').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => showFiles(await api.removeKnowledge(b.dataset.rm))));
+  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB · ${read(f)}</span><button class="ghost" data-rm="${esc(f.name)}" data-hold="Hold to remove" title="Press and hold to remove this file">Remove</button></div>`).join('') : 'No files yet';
+  $('kFiles').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => {
+    const name = b.dataset.rm; const row = `#kFiles .row:has(> [data-rm="${CSS.escape(name)}"])`;
+    // Hidden now, deleted for real when the Undo toast goes away.
+    if (window.Undo) window.Undo.offer({ text: `Removed ${name}.`, hide: [row], commit: async () => showFiles(await api.removeKnowledge(name)) });
+    else api.removeKnowledge(name).then(showFiles);
+  }));
   $('kNote').textContent = total > 3 * 1024 * 1024 ? 'Large files slow the first answer. Keep only what you need for calls.' : '';
 }
 $('addFiles').addEventListener('click', async () => {
@@ -971,7 +985,7 @@ $('callRename').addEventListener('click', startRename);
 $('callBack').addEventListener('click', () => { callView(false); renderCallCards(); });
 $('callPdfBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callPdfBtn'); b.disabled = true; b.textContent = 'Making it...';
-  const r = await api.callPdf(CALL.id); b.disabled = false; b.textContent = 'Make into PDF'; if (!r.ok) warn(r.error);
+  const r = await api.callPdf(CALL.id); b.disabled = false; b.textContent = 'Save as PDF'; if (!r.ok) warn(r.error); else progOk(b);
 });
 // What the app learned from this call (Find questions and tips runs by itself after each call, or with the button).
 function renderAnalysis(a) {
@@ -994,15 +1008,20 @@ document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventList
   if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
   CALL.kind = b.dataset.kind; renderKind(CALL); const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
 }));
-async function setCallOutcome(next, stage) {
+async function setCallOutcome(next, stage, quiet) {
+  const was = CALL.outcome || ''; const id = CALL.id;
   const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }
+  // Undo (or Ctrl+Z) puts the earlier choice back.
+  if (!quiet && window.Undo) window.Undo.offer({ text: next ? `Marked as ${OUTCOME_WORD[next] || next}.` : 'Took the choice back.',
+    undo: async () => { if (CALL && CALL.id === id) await setCallOutcome(was, undefined, true); else { await api.callOutcome(id, was); window.IV && window.IV.reload(); showTally(); } } });
   $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); showTally();
+  if (quiet) return; // undone: no celebration
   if (next === 'next') { const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId); window.celebrate({ title: 'Congratulations!', text: iv ? `You made it to the ${st.stages[iv.stage] || 'next round'} at ${iv.company}. All that prep paid off!` : 'You made it to the next round. All that prep paid off!' }); }
   if (next === 'offer') window.celebrate({ title: 'You got the job!', text: 'Congratulations! You earned every bit of this.' });
 }
 document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.addEventListener('click', async () => {
   if (!CALL) return; const next = CALL.outcome === b.dataset.co ? '' : b.dataset.co; // tap again to undo
-  if (next !== 'next') { setCallOutcome(next); return; }
+  if (next !== 'next') { await setCallOutcome(next); return; }
   // Moved on: pick the next round (the final round is first, since it's the most common next step after a screen)
   const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId);
   if (!iv) { setCallOutcome('next'); return; }
@@ -1020,7 +1039,7 @@ showTally();
 $('callAnalyzeBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callAnalyzeBtn'); b.disabled = true; b.textContent = 'Analyzing...';
   const r = await api.callAnalyze(CALL.id); b.disabled = false; b.textContent = 'Find questions and tips';
-  if (!r.ok) { warn(r.error); return; } renderAnalysis(r); CALL.analysis = r; renderOutcome(CALL); window.IV && window.IV.reload();
+  if (!r.ok) { warn(r.error); return; } progOk(b); renderAnalysis(r); CALL.analysis = r; renderOutcome(CALL); window.IV && window.IV.reload();
 });
 api.onCallAnalyzed((d) => { if (CALL && d.file && d.file.endsWith(CALL.id)) renderAnalysis(d); window.IV && window.IV.reload(); });
 $('callRenameSave').addEventListener('click', saveRename);
@@ -1113,12 +1132,21 @@ $('savePack').addEventListener('click', async () => {
   const cat = await api.lib.savePack({ id, name, items: [...checked] });
   $('packPick').value = id; showCatalog(cat);
 });
-$('deletePack').addEventListener('click', async () => { if ($('packPick').value) { showCatalog(await api.lib.deletePack($('packPick').value)); checked = new Set(); $('packName').value = ''; renderItems(); } });
+$('deletePack').addEventListener('click', () => {
+  const id = $('packPick').value; if (!id) return;
+  const name = $('packPick').selectedOptions[0] ? $('packPick').selectedOptions[0].textContent : 'the topic';
+  const go = async () => { showCatalog(await api.lib.deletePack(id)); };
+  // Gone from the lists now, deleted for real when the Undo toast goes away.
+  $('packPick').value = ''; checked = new Set(); $('packName').value = ''; renderItems();
+  if (window.Undo) window.Undo.offer({ text: `Deleted the topic ${name}.`, hide: [`#packPick option[value="${CSS.escape(id)}"]`, `#activePack option[value="${CSS.escape(id)}"]`], commit: go });
+  else go();
+});
 $('activePack').addEventListener('change', async () => showCatalog(await api.lib.setActive($('activePack').value)));
 
 async function importChats(kind) {
   $('importMsg').textContent = 'Reading your export. Big exports can take a minute...';
-  const r = await api.lib.importExport(kind);
+  const btn = $(kind === 'folder' ? 'importFolder' : 'importExport');
+  const r = window.Progress ? await window.Progress.run(btn, api.lib.importExport(kind)) : await api.lib.importExport(kind);
   $('importMsg').textContent = r.canceled ? '' : r.ok ? `Done. You now have ${r.chats} chats in your library.` : '';
   if (r.ok === false) warn(r.error);
   showCatalog(await api.lib.catalog()); refreshHome();
@@ -1165,7 +1193,7 @@ $('draftFacts').addEventListener('click', async () => {
   const r = await api.draftFacts();
   $('draftFacts').disabled = false;
   if (!r.ok) { $('factsState').textContent = ''; warn(r.error); return; }
-  $('factSheet').value = r.text; SB.facts.update();
+  progOk($('draftFacts')); $('factSheet').value = r.text; SB.facts.update();
   $('factsState').textContent = 'Draft ready. Check every number, then click Save.';
 });
 
@@ -1186,10 +1214,8 @@ async function startMic(meter, label) {
 window.startMic = startMic;
 let recording = false;
 function showSamples(list) {
-  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<div class="row sampleact"><button class="linkbtn small" data-del="${i}">Delete</button></div></div>`).join('') : 'None yet.';
-  $('vList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-    const next = (S.voiceSamples || []).filter((_, i) => i !== Number(b.dataset.del)); save({ voiceSamples: next });
-  }));
+  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<div class="row sampleact"><button class="linkbtn small" data-del="${i}" data-hold="Hold to delete" title="Press and hold to delete">Delete</button></div></div>`).join('') : 'None yet.';
+  $('vList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => removeFromList('voiceSamples', Number(b.dataset.del), 'Deleted the sample.')));
 }
 let vStarting = false;
 $('vRec').addEventListener('click', async () => {
@@ -1232,7 +1258,7 @@ async function askCalls() {
   out.hidden = false; out.innerHTML = '<p class="muted small">Searching your calls...</p>'; btn.disabled = true;
   if (!CALLS.length) { try { CALLS = await api.callsList(); } catch { /* fine */ } }
   let r; try { r = await api.callAsk(q); } catch (e) { r = { ok: false, error: e.message }; } finally { btn.disabled = false; }
-  ASK = r;
+  ASK = r; if (r && r.ok) progOk(btn);
   if (!r || !r.ok) { out.innerHTML = `<p class="small">${esc((r && r.error) || 'Something went wrong. Try again.')}</p>`; return; }
   if (r.noMatch) { out.innerHTML = `<p class="small">${CALLS.length ? 'Nothing in your saved calls matches that. Try other words, like the company name or a topic.' : 'No calls yet. Your calls show here after they end.'}</p>`; return; }
   const cite = (txt) => esc(txt).replace(/\[(\d{1,2})\]/g, (m, n) => (r.hits[n - 1] ? `<button type="button" class="cite" data-hit="${n - 1}" title="Open ${esc(callTitleOf(r.hits[n - 1]))} at this spot">${n}</button>` : m));

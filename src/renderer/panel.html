@@ -176,7 +176,7 @@
           <div class="row"><label class="inline">Interview<select id="ivSet"></select></label><label class="inline" title="Changes what the feedback focuses on">Practice with<select id="ivPersona"><option value="">Any interviewer</option><option value="recruiter">Recruiter</option><option value="lead">Engineering lead</option><option value="manager">Hiring manager</option></select></label></div>
           <div id="ivEmpty" class="empty" hidden></div>
           <div id="ivPractice">
-          <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label><button id="ivSpeak" class="iconbtn speak" title="Read it to me" aria-label="Read the question to me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
+          <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" class="switch" role="switch" checked> Read questions out loud</label><button id="ivSpeak" class="iconbtn speak" title="Read it to me" aria-label="Read the question to me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
           <div id="ivQ" class="ivq">Add or get questions first, in "Interview questions".</div>
           <div id="ivQPics" class="pracpics" hidden></div>
           <div id="ivQMeta" class="muted small"></div>
@@ -190,7 +190,7 @@
           <details id="ivMine" class="mine" hidden><summary>Peek at my answer</summary><div id="ivMineBody"></div></details>
           <div class="row"><span class="meter micmeter" title="How loud your mic is. It moves when you talk."><i>Mic level</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
           <div class="drillopt">
-            <label class="check"><input type="checkbox" id="ivDrill"> Follow-up drill</label>
+            <label class="check"><input type="checkbox" id="ivDrill" class="switch" role="switch"> Follow-up drill</label>
             <p class="muted small">After each answer, the AI asks a follow-up like a real interviewer.</p>
           </div>
           </div>
@@ -229,11 +229,11 @@
       <div id="sub-questions" class="ivsub">
         <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
+          <div class="row"><button id="ivGuess" data-progress class="primary">Get likely questions</button><button id="ivDraftAll" data-progress class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" data-progress class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <details class="addown" id="ivAddOwn" open><summary>Add my own questions</summary>
           <label>One per line<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep doc with answers to bring them in too."></textarea></label>
-          <div class="row"><button id="ivAddQs" class="ghost">Add these questions</button><button id="ivImportFile" class="ghost" title="A PDF, .md or .txt with numbered questions, their answers and likely follow-ups" aria-describedby="ivImportState">Bring in a PDF of questions and answers</button></div>
+          <div class="row"><button id="ivAddQs" class="ghost">Add these questions</button><button id="ivImportFile" data-progress class="ghost" title="A PDF, .md or .txt with numbered questions, their answers and likely follow-ups" aria-describedby="ivImportState">Bring in a PDF of questions and answers</button></div>
           <p id="ivImportState" class="muted small" role="status" aria-live="polite">Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.</p>
           </details>
         </div>
@@ -246,7 +246,7 @@
         <div class="card movegen" id="ivMoveGen" hidden></div>
         <div id="ivQList"></div>
         <details class="more" id="ivMore"><summary>More for this interview (notes, rules, PDF)</summary>
-        <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Save as PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
+        <div class="row" id="ivPdfRow"><button id="ivPdfBottom" data-progress class="ghost">Save as PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
           <div class="row savefoot"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span><button id="ivNotesSave" type="button">Save</button></div>
@@ -260,7 +260,7 @@
         <div class="card">
           <h2>Draft my stories</h2>
           <p class="muted">The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
-          <div class="row"><button id="ivFindStories" class="primary">Find my stories</button><span id="ivStoryState" class="muted small"></span></div>
+          <div class="row"><button id="ivFindStories" data-progress class="primary">Find my stories</button><span id="ivStoryState" class="muted small"></span></div>
         </div>
         <div id="ivStories"></div>
       </div>
@@ -277,7 +277,7 @@
             <label class="check"><input type="checkbox" value="job"> Matched to this interview</label>
             <select id="techIv" title="Which interview's job description to match"></select>
           </div>
-          <div class="row"><button id="techGet" class="primary">Get tech questions</button><button id="techPractice" class="ghost">Practice these</button><span id="techState" class="muted small"></span></div>
+          <div class="row"><button id="techGet" data-progress class="primary">Get tech questions</button><button id="techPractice" class="ghost">Practice these</button><span id="techState" class="muted small"></span></div>
         </div>
         <div id="techList"></div>
       </div>
@@ -288,7 +288,7 @@
           <p class="muted">A tough recruiter pushes back on one line at a time. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
           <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop." data-attach="resume"></textarea></label>
           <div class="row savefoot"><span class="muted small">Saves by itself.</span><button id="resumeSave" type="button">Save</button></div>
-          <div class="row"><button id="roastGet" class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
+          <div class="row"><button id="roastGet" data-progress class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
         </div>
         <div id="roastList"></div>
       </div>
@@ -405,14 +405,14 @@
       <summary><span class="livemoretitle">More</span><span class="muted small">Test my mic and sound, help with screen questions, hands-free, fill in missing answers</span></summary>
       <div class="card preflight" id="pfCard">
       <div class="pfhead"><div class="grow"><h2>Check my setup</h2><p class="muted small">About 3 seconds. Say a few words when it asks. Nothing is saved, and your mic turns off after.</p></div>
-        <button id="pfRun" class="ghost">Check my setup</button></div>
+        <button id="pfRun" data-progress class="ghost">Check my setup</button></div>
       <p id="pfState" class="muted small" role="status" aria-live="polite"></p>
       <ul id="pfList" class="pflist" hidden></ul>
     </div>
       <div class="card" id="livePrepCard" hidden>
         <h2>Fill missing answers</h2>
         <p class="muted small">Some questions in this interview have no answer yet. This writes a sample answer for each one, so it shows right away if they ask it.</p>
-        <div class="row"><button id="livePrep" class="ghost">Fill missing answers</button><span id="livePrepState" class="muted small"></span></div>
+        <div class="row"><button id="livePrep" data-progress class="ghost">Fill missing answers</button><span id="livePrepState" class="muted small"></span></div>
       </div>
     <div class="card screencard" id="screenCard">
       <div class="row screenhead"><h2 class="grow">Screen help</h2><label class="check"><input type="checkbox" id="screenHelpOn" class="switch" role="switch"> <span id="screenHelpOnText">Use Screen help</span></label></div>
@@ -440,15 +440,15 @@
     </div>
     <div class="card handsfree">
       <h2>Hands-free and captions</h2>
-      <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
-      <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
-      <label class="check"><input type="checkbox" id="prepFollowUps"> Get follow-up answers ready</label>
+      <label class="check"><input type="checkbox" id="liveAuto" class="switch" role="switch"> Answer by itself when they ask a question</label>
+      <label class="check"><input type="checkbox" id="avoidRepeats" class="switch" role="switch"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
+      <label class="check"><input type="checkbox" id="prepFollowUps" class="switch" role="switch"> Get follow-up answers ready</label>
       <p class="muted small checknote">After each answer, short answers to the likely follow-ups get made, so they show right away.</p>
       <div class="row" id="cueModeRow" hidden><span class="small">Captions show</span><div class="seg" id="cueMode"><button data-cue="full">My full answer</button><button data-cue="points">Key points only</button></div></div>
-      <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
+      <label class="check"><input type="checkbox" id="liveEcho" class="switch" role="switch"> I'm on laptop speakers (ignore their voice in my mic)</label>
       <details class="more"><summary>Headline and next point</summary>
-      <label class="check"><input type="checkbox" id="liveHideHead"> Hide the <span data-tip="The short first line of an answer, shown before the rest.">headline</span> (jump right into the answer)</label>
-      <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
+      <label class="check"><input type="checkbox" id="liveHideHead" class="switch" role="switch"> Hide the <span data-tip="The short first line of an answer, shown before the rest.">headline</span> (jump right into the answer)</label>
+      <label class="check"><input type="checkbox" id="liveExpand" class="switch" role="switch"> Show my next point when I pause</label>
       </details>
       <p class="muted small">You can still tap Right Ctrl or the Get answer button on screen any time for an answer right now.</p>
       <p class="muted small">Drag the captions by their text, and resize them from the bottom-right corner. Click the × on the captions to close them until the next answer.</p>
@@ -469,7 +469,7 @@
       <h2>My fact sheet</h2>
       <p class="todonote" id="factsTodo" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span>To do. Write at least 200 characters about you, then click Save. The amber dot next to My facts goes away when that's done.</span></p>
       <p class="muted">This is the most important page. Without it, answers are generic.</p>
-      <div class="row"><button id="draftFacts" class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
+      <div class="row"><button id="draftFacts" data-progress class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Lines marked [check] need you to confirm they're true.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
       <div class="row savefoot"><span id="factsSaved" class="muted small"></span><button id="saveFacts" type="button">Save</button></div>
@@ -505,7 +505,7 @@
       <div class="card">
         <h2>Claude chats and folders <i class="dot" id="dotLib"></i></h2>
         <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
-        <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button><button id="importFolder" class="ghost">Import an unzipped folder</button></div>
+        <div class="row"><button id="importExport" data-progress class="primary">Import my Claude chats (.zip)</button><button id="importFolder" data-progress class="ghost">Import an unzipped folder</button></div>
         <p class="muted small">Get the export from claude.ai, Settings, Privacy, Export data. It arrives by email. If it came as several .zip files, pick them all at once (hold Ctrl and click each one). Already unzipped it? Use "Import an unzipped folder" and pick that folder.</p>
         <div id="importMsg" class="muted small"></div>
         <div class="row"><button id="addFolder" class="ghost">Add a folder</button><button id="addClaudeCode" class="ghost" hidden>Add my Claude Code notes</button></div>
@@ -525,7 +525,7 @@
     <div class="subcard">
       <h2>Topics</h2>
       <p class="muted">A topic is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the topic at the top before a call, so the AI only looks there.</p>
-      <div class="row"><select id="packPick"><option value="">New topic</option></select><input id="packName" placeholder="Topic name, for example SpaceX interview"><button id="savePack" class="primary">Save topic</button><button id="deletePack" class="ghost">Delete</button></div>
+      <div class="row"><select id="packPick"><option value="">New topic</option></select><input id="packName" placeholder="Topic name, for example SpaceX interview"><button id="savePack" class="primary">Save topic</button><button id="deletePack" class="ghost" data-hold="Hold to delete" title="Press and hold to delete this topic">Delete</button></div>
       <input id="packFilter" placeholder="Filter, e.g. spacex, internship, resume">
       <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
       <div id="packItems" class="items"></div>
@@ -930,7 +930,7 @@
   <section id="tab-report" class="tab">
     <div class="card askcalls" id="askCard">
       <h2>Ask your calls</h2>
-      <form class="row askrow" id="askCallsForm"><input id="askCallsInput" type="search" placeholder="What did the SpaceX recruiter say about start dates?" aria-label="Ask a question about your calls" maxlength="500"><button id="askCallsGo" class="primary" type="submit">Ask</button></form>
+      <form class="row askrow" id="askCallsForm"><input id="askCallsInput" type="search" placeholder="What did the SpaceX recruiter say about start dates?" aria-label="Ask a question about your calls" maxlength="500"><button id="askCallsGo" data-progress class="primary" type="submit">Ask</button></form>
       <p class="muted small" id="askCallsPrivacy">Your calls are searched on this laptop. Only the few best snippets go to your AI.</p>
       <div id="askCallsOut" class="askout" role="status" aria-live="polite" hidden></div>
     </div>
@@ -952,7 +952,7 @@
       <div class="row"><button id="callBack" class="ghost small">← All call reports</button></div>
       <div class="card calldetail">
         <div class="row callhead"><h2 id="callTitle">Call report</h2>
-          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Save as PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
+          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" data-progress class="ghost small">Save as PDF</button><button id="callAnalyzeBtn" data-progress class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
         <div class="outcomerow" id="callKindRow"><span class="muted small">This was a</span>
@@ -999,6 +999,7 @@
 <script src="mdlite.js"></script>
 <script src="squad.js"></script>
 <script src="celebrate.js"></script>
+<script src="motion.js"></script>
 <div id="wordOffer" class="wordoffer" role="status" aria-live="polite" hidden></div>
 
 <script src="capture.js"></script>

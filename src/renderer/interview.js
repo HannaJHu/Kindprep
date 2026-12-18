@@ -436,27 +436,24 @@
     return out;
   }
   let qFilter = 'all'; // All / Need an answer / Kept / With pictures, above the question list
-  // Undo for removing: a bar fixed at the bottom of the window, so it shows wherever she is in a long list.
-  // Removes within 20 seconds add up, and Undo puts them all back (newest first, so each lands where it was).
-  let undoDel = null; let undoT = 0; let lastDel = 0;
-  const toast = document.createElement('div'); toast.className = 'undotoast'; toast.setAttribute('role', 'status'); toast.hidden = true; document.body.appendChild(toast);
-  function hideUndo() { undoDel = null; clearTimeout(undoT); toast.hidden = true; }
+  // Undo for removing: the shared toast at the bottom of the window (motion.js), so it shows wherever she is in a long list.
+  // Removes within 20 seconds add up, and Undo (or Ctrl+Z) puts them all back (newest first, so each lands where it was).
+  // These are removed for real right away; Undo brings them back with restoreQuestions.
+  let undoDel = null; let lastDel = 0;
   function offerUndo(setId, items, text) {
-    if (!items || !items.length) return;
-    if (!undoDel || undoDel.setId !== setId) undoDel = { setId, groups: [], n: 0 };
+    if (!items || !items.length || !window.Undo) return;
+    const still = undoDel && undoDel.setId === setId && window.Undo.current() === undoDel.entry; // the last toast is still ours
+    if (!still) undoDel = { setId, groups: [], n: 0 };
     undoDel.groups.push(items); undoDel.n += 1; undoDel.first = items[0].q.id;
-    toast.innerHTML = `<span class="grow">${esc(undoDel.n > 1 ? `${text} (${undoDel.n} removes)` : text)}</span><button class="primary small" data-undodel="1">${undoDel.n > 1 ? `Undo all ${undoDel.n}` : 'Undo'}</button><button class="linkbtn small" data-undoclose="1" aria-label="Close">Close</button>`;
-    toast.hidden = false;
-    clearTimeout(undoT); undoT = setTimeout(hideUndo, 20000);
+    const u = undoDel;
+    u.entry = window.Undo.offer({ key: `q:${setId}`, ms: 20000, text: u.n > 1 ? `${text} (${u.n} removes)` : text, undoLabel: u.n > 1 ? `Undo all ${u.n}` : 'Undo',
+      undo: async () => {
+        if (undoDel === u) undoDel = null;
+        render(await api.iv.restoreQuestions(u.setId, [...u.groups].reverse().flat()));
+        if (window.RM && window.RM.showTab) window.RM.showTab('questions');
+        if (window.IV && window.IV.showQuestion) window.IV.showQuestion(u.setId, u.first);
+      } });
   }
-  toast.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-undoclose]')) { hideUndo(); return; }
-    if (!e.target.closest('[data-undodel]')) return;
-    const u = undoDel; hideUndo(); if (!u) return;
-    render(await api.iv.restoreQuestions(u.setId, [...u.groups].reverse().flat()));
-    if (window.RM && window.RM.showTab) window.RM.showTab('questions');
-    if (window.IV && window.IV.showQuestion) window.IV.showQuestion(u.setId, u.first);
-  });
   // The questions with where each was, for Undo.
   const snap = (set, ids) => set.questions.map((q, at) => ({ q: JSON.parse(JSON.stringify(q)), at, after: at ? set.questions[at - 1].id : null })).filter((x) => ids.has(x.q.id));
   function renderQuestions(set, box, setId) {
@@ -492,8 +489,8 @@
       return `<div class="card${q.parentId ? ' fucard' : ''}${qEditing[q.id] ? ' qediting' : ''}" data-qcard="${esc(q.id)}"><div class="qrow"><div class="grow">${qhead}${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[q.parentId && `Follow-up to "${(set.questions.find((x) => x.id === q.parentId)?.text || 'a question').slice(0, 60)}"`, q.askedBy && (/^any/i.test(q.askedBy) ? 'Anyone may ask this' : `${q.askedBy} may ask this`), typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row qacts" style="margin:0">${!a && !d ? `<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>Write a sample answer</button>` : ''}<button class="ghost" data-prac="${q.id}">${q.parentId ? 'Practice with its question' : (q.pictures || []).length ? 'Say it out loud' : 'Practice'}</button>
-          <details class="dotmenu"><summary aria-label="More for this question" title="More">⋯</summary><div class="dotlist">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}${a || d ? `<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>Write a new sample</button>` : ''}${(q.pictures || []).length ? '' : `<button class="ghost" data-picadd="${q.id}" data-picone="1" title="Adds the screenshot you copied (Windows key + Shift + S). Nothing copied? You pick a file.">Add a picture</button>`}<button class="ghost qremove" data-del="${q.id}" title="Remove this question. You can undo it for 20 seconds.">Remove question</button></div></details><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
-        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="ghost small" data-picprac="${q.id}" data-file="${esc(p.file)}">Practice in Diagram practice</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}">Remove picture</button>`}${firstWith(p.file) === q.id && madeFrom(p.file) ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}">${q.source === 'picture' ? `Remove the ${plural(madeFrom(p.file), 'question')} made from this picture` : `Remove the ${plural(madeFrom(p.file), 'new picture question')}`}</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+          <details class="dotmenu"><summary aria-label="More for this question" title="More">⋯</summary><div class="dotlist">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}${a || d ? `<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>Write a new sample</button>` : ''}${(q.pictures || []).length ? '' : `<button class="ghost" data-picadd="${q.id}" data-picone="1" title="Adds the screenshot you copied (Windows key + Shift + S). Nothing copied? You pick a file.">Add a picture</button>`}<button class="ghost qremove" data-del="${q.id}" data-hold="Hold to remove" title="Press and hold to remove this question. You can undo it for 20 seconds.">Remove question</button></div></details><span class="muted small" data-picmsg="${q.id}" role="status"></span></div></div>
+        ${(q.pictures || []).length ? `<div class="qpics">${q.pictures.map((p) => `<figure class="qpic"><button class="qpicopen" data-piczoom="${esc(p.file)}" title="Show the full picture" aria-label="Show the full picture"><img data-pic="${esc(p.file)}" alt="Picture for this question" loading="lazy" decoding="async"></button><figcaption><button class="ghost small" data-picprac="${q.id}" data-file="${esc(p.file)}">Practice in Diagram practice</button>${q.source === 'picture' ? '' : `<button class="linkbtn small" data-picdel="${q.id}" data-file="${esc(p.file)}" data-hold="Hold to remove" title="Press and hold to remove this picture">Remove picture</button>`}${firstWith(p.file) === q.id && madeFrom(p.file) ? `<button class="linkbtn small" data-picqdel="${esc(p.file)}" data-hold="Hold to remove" title="Press and hold to remove these questions">${q.source === 'picture' ? `Remove the ${plural(madeFrom(p.file), 'question')} made from this picture` : `Remove the ${plural(madeFrom(p.file), 'new picture question')}`}</button>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${q.notes ? `<details class="qnotes"><summary>${q.source === 'picture' ? 'Where to look in the picture' : 'Your notes from the file (not to say out loud)'}</summary>${String(q.source === 'picture' ? String(q.notes).replace(/^Where to look: /, '') : q.notes).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</details>` : ''}
@@ -703,7 +700,7 @@
       box.hidden = false;
       box.innerHTML = `<div class="movegenhead"><div class="grow"><b>Moved to About me ✓</b><p class="muted small">${esc(genDone.text)}</p></div><button class="ghost" data-mg-about>Open About me</button><button class="ghost" data-mg-ok>OK</button></div>`;
       box.querySelector('[data-mg-ok]').addEventListener('click', () => { genDone = null; render(); });
-      box.querySelector('[data-mg-about]').addEventListener('click', async () => { const g = ST.interviews.find(isGen); genDone = null; if (g) { pset = g.id; psetChosen = false; render(await api.iv.setActive(g.id)); go('questions'); } });
+      box.querySelector('[data-mg-about]').addEventListener('click', async () => { if (window.Undo && window.Undo.pending()) await window.Undo.flush(); const g = ST.interviews.find(isGen); genDone = null; if (g) { pset = g.id; psetChosen = false; render(await api.iv.setActive(g.id)); go('questions'); } });
       return;
     }
     const key = `${cur.id}:${cur.questions.map((q) => `${q.id}${q.text.length}`).join(',')}`;
@@ -735,15 +732,24 @@
     box.querySelectorAll('.movelist input').forEach((c) => c.addEventListener('change', count));
     count();
     box.querySelector('[data-mg-cancel]').addEventListener('click', () => { genOpen = ''; renderMoveGen(cur); });
-    go2.addEventListener('click', async () => {
+    go2.addEventListener('click', () => {
       const pick = [...box.querySelectorAll('.movelist input:checked')].map((c) => c.value); if (!pick.length) return;
-      go2.disabled = true; go2.textContent = 'Moving...';
-      try {
-        const r = await api.iv.moveToGeneral(cur.id, pick);
-        genOpen = ''; genSug.key = '';
-        genDone = { ivId: cur.id, text: `${plural(r.moved + r.merged, 'question')} now live in About me${r.merged ? `. ${plural(r.merged, 'one')} was already there, so the answers were joined and nothing was lost` : ''}. Every interview uses them.` };
-        render(r.state);
-      } catch (e) { go2.disabled = false; count(); warn(e?.message || 'Could not move them. Try again.'); }
+      const ivId = cur.id;
+      const move = async () => {
+        try {
+          const r = await api.iv.moveToGeneral(ivId, pick);
+          genSug.key = '';
+          if (genDone && genDone.ivId === ivId) genDone.text = `${plural(r.moved + r.merged, 'question')} now live in About me${r.merged ? `. ${plural(r.merged, 'one')} was already there, so the answers were joined and nothing was lost` : ''}. Every interview uses them.`;
+          render(r.state);
+        } catch (e) { genDone = null; render(); warn(e?.message || 'Could not move them. Try again.'); }
+      };
+      genOpen = '';
+      genDone = { ivId, text: `${plural(pick.length, 'question')} now live in About me. Every interview uses them.` };
+      if (!window.Undo) { move(); return; }
+      // They leave this list now and move for real when the Undo toast goes away (or when she opens About me).
+      window.Undo.offer({ text: `Moved ${plural(pick.length, 'question')} to About me.`, hide: pick.map((id) => `#ivQList [data-qcard="${CSS.escape(id)}"]`), commit: move,
+        undo: () => { genDone = null; genOpen = ivId; render(); } });
+      render();
     });
   }
   // Earlier kept versions of an answer, newest first, with a button to bring one back.
@@ -798,16 +804,18 @@
     if (!r.ok) { warn(r.error); return; } render(r.state);
   });
   // Sample answers for every question that doesn't have one yet. Saved, so they also show instantly in a live call.
+  let prepBtn = null;
   async function prepareAll(ivId, stateEl, btn) {
-    btn.disabled = true; stateEl.textContent = 'Starting...';
+    prepBtn = btn; btn.disabled = true; stateEl.textContent = 'Starting...';
     const r = await api.iv.prepare(ivId);
     btn.disabled = false;
     if (!r.ok) { warn(r.error); stateEl.textContent = ''; return; }
+    if (r.total && window.Progress) window.Progress.ok(btn);
     stateEl.textContent = r.total ? `Done: ${r.done} of ${r.total} sample answers written${r.model ? ` by ${r.model}` : ''}. Read them in Interview questions.` : 'Every question already has a sample answer.';
     render(r.state);
   }
   let prepEl = null;
-  api.onPrep((p) => { if (!prepEl) return; if (p.error) warn(p.error); else if (!p.finished) prepEl.textContent = `Writing sample answer ${p.done + 1} of ${p.total}...`; });
+  api.onPrep((p) => { if (!prepEl) return; if (p.error) warn(p.error); else if (!p.finished) { prepEl.textContent = `Writing sample answer ${p.done + 1} of ${p.total}...`; if (prepBtn && window.Progress && p.total) window.Progress.set(prepBtn, p.done / p.total); } });
   // ---------- rounds: how did it go? ----------
   const STATUS = { next: 'moved on', rejected: "didn't get it", offer: 'got an offer' };
   function renderRound(cur) {
@@ -824,11 +832,16 @@
     if (pickFor !== cur.id) $('ivNextPick').hidden = true; // the picker belongs to the interview you opened it on
   }
   let pickFor = '';
+  // Marked an outcome: Undo (or Ctrl+Z) takes it back, the same as the Undo button next to the rounds.
+  function offerOutcomeUndo(ivId, what) {
+    if (window.Undo) window.Undo.offer({ text: `Marked as ${what}.`, undo: async () => { $('ivNextPick').hidden = true; render(await api.iv.outcome(ivId, 'undo')); } });
+  }
   $('ivUndo').addEventListener('click', async () => { const cur = iv(); if (cur) { $('ivNextPick').hidden = true; render(await api.iv.outcome(cur.id, 'undo')); } });
   $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => b.addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
     if (b.dataset.outcome !== 'next') {
       render(await api.iv.outcome(cur.id, b.dataset.outcome));
+      offerOutcomeUndo(cur.id, b.textContent.trim());
       if (b.dataset.outcome === 'offer') window.celebrate && window.celebrate({ title: 'You got the job!', text: `Congratulations on ${cur.company}! You earned every bit of this.` });
       return;
     }
@@ -842,6 +855,7 @@
     const cur = iv(); if (!cur) return; $('ivNextPick').hidden = true;
     const stage = $('ivNextStage').value;
     render(await api.iv.outcome(cur.id, 'next', stage)); go('questions');
+    offerOutcomeUndo(cur.id, `Got the next round, ${ST.stages[stage] || 'next round'}`);
     window.celebrate && window.celebrate({ title: 'Congratulations!', text: `You made it to the ${ST.stages[stage] || 'next round'} at ${cur.company}. All that prep paid off!` });
     $('ivGuess').click();
   });
@@ -874,7 +888,7 @@
     const label = btn.textContent; btn.disabled = true; btn.textContent = 'Making the PDF...';
     const r = await api.iv.pdf(cur.id);
     btn.disabled = false; btn.textContent = label;
-    if (!r.ok) warn(r.error);
+    if (!r.ok) warn(r.error); else if (window.Progress) window.Progress.ok(btn);
   };
   // My notes and rules for this interview: saved a moment after you stop typing (and the Save button shows it).
   // The interview they belong to is the one that was open when you typed.
@@ -976,7 +990,7 @@
     const list = ST.stories || [];
     $('ivStories').innerHTML = list.map((s) => `<div class="card story" data-st="${s.id}">
       <div class="qrow"><div class="grow"><h3>${esc(s.title)}</h3><div class="qsrc">${[...(s.tags || []), s.kept && '✓ Kept'].filter(Boolean).map(esc).join(' · ')}</div></div>
-      <div class="row" style="margin:0"><button class="${s.kept ? 'ghost' : 'primary'}" data-skeep="${s.id}">${s.kept ? 'Save' : 'Keep this story'}</button><button class="linkbtn small" data-sdel="${s.id}">Remove</button></div></div>
+      <div class="row" style="margin:0"><button class="${s.kept ? 'ghost' : 'primary'}" data-skeep="${s.id}">${s.kept ? 'Save' : 'Keep this story'}</button><button class="linkbtn small" data-sdel="${s.id}" data-hold="Hold to remove" title="Press and hold to remove this story">Remove</button></div></div>
       ${['situation', 'task', 'action', 'result'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)}<textarea data-f="${k}" rows="2">${esc(s[k])}</textarea></label>`).join('')}
       <label>Key number<input data-f="number" value="${esc(s.number || '')}"></label>
       ${(s.sources || []).length ? `<details><summary>Where the facts came from</summary>${s.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}</div>`).join('');
@@ -993,12 +1007,18 @@
       box.querySelectorAll('[data-f]').forEach((f) => { s[f.dataset.f] = f.value.trim(); });
       render(await api.iv.saveStory(s));
     }));
-    $('ivStories').querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', async () => render(await api.iv.deleteStory(b.dataset.sdel))));
+    // Hidden now, deleted for real when the Undo toast goes away (motion.js).
+    $('ivStories').querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.sdel; const st = (ST.stories || []).find((x) => x.id === id);
+      if (!window.Undo) { api.iv.deleteStory(id).then(render); return; }
+      window.Undo.offer({ text: `Removed the story${st && st.title ? ` "${String(st.title).slice(0, 50)}"` : ''}.`, hide: [`#ivStories [data-st="${CSS.escape(id)}"]`],
+        commit: async () => render(await api.iv.deleteStory(id)) });
+    }));
   }
   $('ivFindStories').addEventListener('click', async () => {
     $('ivFindStories').disabled = true; $('ivStoryState').textContent = 'Reading your fact sheet and chats. About 30 seconds...';
     const r = await api.iv.draftStories();
-    $('ivFindStories').disabled = false;
+    $('ivFindStories').disabled = false; if (r.ok && window.Progress) window.Progress.ok($('ivFindStories'));
     $('ivStoryState').textContent = r.ok ? `Drafted by ${r.model}. Check every fact before you keep a story.` : '';
     if (!r.ok) { warn(r.error); return; } render(r.state);
   });
@@ -1029,7 +1049,7 @@
           <details class="dotmenu"><summary aria-label="More for this interview" title="More">⋯</summary><div class="dotlist">
             <label class="small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'hidden'}>Add to Google Calendar</button>
-            <button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>
+            <button class="ghost" data-pdf="${x.id}" data-progress ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>
             ${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done. Open it again' : 'Mark as done'}</button>`}
           </div></details></div></div>`;
     }).join('') : `<p class="muted">${realIvs().length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
@@ -1055,7 +1075,7 @@
     }));
     $('ivCards').querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true; const t = b.textContent; b.textContent = 'Making it...';
-      const r = await api.iv.pdf(b.dataset.pdf); b.disabled = false; b.textContent = t; if (!r.ok) warn(r.error);
+      const r = await api.iv.pdf(b.dataset.pdf); b.disabled = false; b.textContent = t; if (!r.ok) warn(r.error); else if (window.Progress) window.Progress.ok(b);
     }));
     $('ivCards').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => joinCall(b.dataset.join)));
     $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
