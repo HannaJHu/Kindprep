@@ -2082,3 +2082,30 @@ aside nav .navfly.open { transform-origin: -8px 24px; animation: menugrow .18s v
 details.dotmenu > .dotlist > button.qremove { margin-left: 0; padding: 8px 16px; }
 /* A note under a switch lines up with the switch's words */
 label.check:has(> input.switch) + .checknote { margin-left: 52px; }
+
+/* ===================== 1.1.3 one page column =====================
+   Every page uses the same column: up to --page-max wide, centered in the space right of the sidebar.
+   The title row, the page tabs, banners and cards all share its left and right edges, on every page.
+   Inner caps that made one page narrower or pushed it to the left are lifted here. */
+:root { --page-max: 1280px; }
+.pagecol { max-width: var(--page-max); margin: 0 auto; min-width: 0; }
+#tab-home .homegrid { max-width: none; }
+#tab-settings .setlayout { max-width: none; margin: 0; }
+#tab-settings .setbody { max-width: none; }
+/* Settings photo banner: the same height as every other slim banner */
+#tab-settings .sethero.hero.art.slim { min-height: 112px; padding: 20px 26px; margin: 0 0 16px; align-items: flex-end; }
+#tab-settings .sethero h2 { font-size: 24px; margin: 0 0 6px; }
+#tab-settings .sethero p { font-size: inherit; }
+/* Practice: one column, unless "Practice these next" shows. Then it sits on the right and the banner spans both. */
+@media (min-width: 1500px) {
+  #sub-practice.on { display: block; }
+  #sub-practice.on:has(> #ivNextCard:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 16px; align-items: start; }
+  #sub-practice.on > .hero { grid-column: 1 / -1; margin-bottom: 0; }
+  #sub-practice.on:has(> .hero.has-photo) > #ivNextCard, body:has(#ivMain[hidden]) #sub-practice.on > #ivNextCard { grid-row: 2 / span 4; }
+  #sub-practice.on > #ivNextCard { margin-top: 14px; }
+}
+/* A stacked Settings row (name on top, control below) is as tall as what it holds. Before, the 320px width
+   rule for wide controls also made them 320px tall, which left a big empty gap under My words. */
+#tab-settings .setrow.stack > .setctl { flex: none; }
+/* The fact sheet and voice boxes fill their card, so the Attach file link lines up with the box's right edge */
+#factSheet, #vText { max-width: none; }
