@@ -23,6 +23,7 @@ const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
 const { autoTitle, summaryLine, turns, callHtml, callKind } = require('./callnotes');
 const results = require('./results');
+const { createOutcomes } = require('./outcomes');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -1651,14 +1652,7 @@ function setupIPC() {
   });
   // The result is also written on the real call it is about, so Call reports shows it and the app learns from it.
   ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => {
-    const undo = outcome === 'undo'; const mark = (value) => {
-      const last = (interviews.get(ivId)?.rounds || []).length - 1; if (last < 0) return;
-      for (const [id, x] of resultsNow()) {
-        if (x.ivId !== ivId || x.round !== last) continue;
-        try { const { f, r } = readCall(id); if ((r.outcome || '') !== value) { r.outcome = value; fs.writeFileSync(f, JSON.stringify(r, null, 2)); } } catch { /* a damaged call file */ }
-      }
-    };
-    if (undo) { mark(''); interviews.undoOutcome(ivId); } else if (interviews.setOutcome(ivId, outcome, nextStage)) mark(outcome);
+    outcomes.markInterview(ivId, outcome, nextStage);
     settings = store.saveSettings({ interviewLessons: lessonsFromCalls() }); both('settings', settings);
     return ivState();
   });
@@ -1881,6 +1875,8 @@ function setupIPC() {
     return names.map((f) => { try { const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8')); return r && typeof r === 'object' ? { ...r, id: f } : null; } catch { return null; } }).filter(Boolean);
   };
   const resultsNow = () => results.callResults(interviews.data.interviews, allCalls());
+  const outcomes = createOutcomes({ interviews, stages: STAGES, calls: allCalls,
+    write: (id, change) => { try { const { f, r } = readCall(id); change(r); fs.writeFileSync(f, JSON.stringify(r, null, 2)); } catch { /* a damaged call file is left alone */ } } });
   ipcMain.handle('calls:past', () => results.pastInterviews(interviews.data.interviews, allCalls()));
   ipcMain.handle('calls:list', () => {
     let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
@@ -1902,22 +1898,10 @@ function setupIPC() {
   // learned across all your interviews: what worked in ones that moved on, and what to avoid from ones that didn't.
   ipcMain.handle('calls:outcome', (_e, id, outcome, stage) => {
     if (!['next', 'rejected', 'offer', ''].includes(outcome)) return { ok: false, error: 'Unknown choice.' };
-    let f; let r; try { ({ f, r } = readCall(id)); } catch { return { ok: false, error: 'This call file could not be read.' }; }
-    const res = resultsNow().get(path.basename(f)) || {}; // what the app shows for this call now
-    const was = res.outcome || r.outcome || '';
-    const iv = interviews.get(res.ivId || r.ivId);
-    // Only the newest round can be changed from a call. Taking back an older one would undo the wrong round.
-    if (iv && res.round >= 0 && res.round < (iv.rounds || []).length - 1 && outcome !== was) return { ok: false, error: `A later round is already marked for ${iv.company}. Open it in My interviews and take that one back first.` };
-    r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
-    const linked = res.round >= 0; // this call is what the newest round is about
-    if (iv && !outcome && was) { if (linked) interviews.undoOutcome(iv.id); } // you took the choice back
-    else if (iv && outcome && outcome !== was) {
-      if (was && linked) interviews.undoOutcome(iv.id); // changed your mind: replace the earlier choice
-      const keys = Object.keys(STAGES); const next = keys[Math.min(keys.indexOf(iv.stage) + 1, keys.length - 1)];
-      interviews.setOutcome(iv.id, outcome, outcome === 'next' ? (STAGES[stage] ? stage : next === iv.stage ? 'final' : next) : undefined);
-    }
+    let key; try { key = path.basename(readCall(id).f); } catch { return { ok: false, error: 'This call file could not be read.' }; }
+    const done = outcomes.markCall(key, outcome, stage); if (!done.ok) return done;
     settings = store.saveSettings({ interviewLessons: lessonsFromCalls() }); both('settings', settings);
-    return { ok: true, state: ivState(), lessons: settings.interviewLessons };
+    return { ok: true, outcome: resultsNow().get(key)?.outcome || '', state: ivState(), lessons: settings.interviewLessons };
   });
   // Real interview or Practice: set by itself when the call starts, and you can change it.
   ipcMain.handle('calls:tag', (_e, id, kind) => {

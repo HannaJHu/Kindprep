@@ -1003,13 +1003,18 @@ document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventList
   if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
   CALL.kind = b.dataset.kind; renderKind(CALL); renderOutcome(CALL); if (CALL.kind !== 'real') $('callNextPick').hidden = true; const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
 }));
+// One result can change other calls and the interview too, so read them again.
+async function reloadOutcomes() { CALLS = await api.callsList(); renderCallCards(); if (window.IV) await window.IV.reload(); }
 async function setCallOutcome(next, stage, quiet) {
   const was = CALL.outcome || ''; const id = CALL.id;
   const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }
   // Undo (or Ctrl+Z) puts the earlier choice back.
   if (!quiet && window.Undo) window.Undo.offer({ text: next ? `Marked as ${OUTCOME_WORD[next] || next}.` : 'Took the choice back.',
-    undo: async () => { if (CALL && CALL.id === id) await setCallOutcome(was, undefined, true); else { await api.callOutcome(id, was); window.IV && window.IV.reload(); } } });
-  $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); const row = CALLS.find((x) => x.id === CALL.id); if (row) row.outcome = next;
+    undo: async () => { // 'undo' puts back the round, the next stage, the date and every call it touched
+      if (CALL && CALL.id === id) { await setCallOutcome(was, 'undo', true); return; }
+      const u = await api.callOutcome(id, was, 'undo'); if (!u.ok) warn(u.error); await reloadOutcomes();
+    } });
+  $('callNextPick').hidden = true; if (CALL && CALL.id === id) { CALL.outcome = r.outcome; renderOutcome(CALL); } await reloadOutcomes();
   if (quiet) return; // undone: no celebration
   if (next === 'next') { const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId); window.celebrate({ title: 'Congratulations!', text: iv ? `You made it to the ${st.stages[iv.stage] || 'next round'} at ${iv.company}. All that prep paid off!` : 'You made it to the next round. All that prep paid off!' }); }
   if (next === 'offer') window.celebrate({ title: 'You got the job!', text: 'Congratulations! You earned every bit of this.' });
@@ -1035,7 +1040,7 @@ async function showPast() {
   $('pastStats').hidden = !rows.length;
   const day = (t) => (t ? new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date');
   const path = (r) => r.rounds.map((x) => `<span class="rstep ${x.outcome}">${esc(window.shortStage(x.stage, st.stages))} ${x.outcome === 'rejected' ? '✗' : '✓'}</span>`)
-    .concat(r.result === 'open' && r.stage ? [`<span class="rstep now">${esc(window.shortStage(r.stage, st.stages))}</span>`] : []).join('<span class="rarrow" aria-hidden="true">→</span>') || '<span class="muted small">No rounds marked</span>';
+    .concat(r.result === 'open' && r.stage ? [`<span class="rstep now">${esc(window.shortStage(r.stage, st.stages))}</span>`] : []).join('<span class="rarrow" aria-hidden="true">→</span>') || (r.movedOn ? resultBadge('next', 'Moved on') : '<span class="muted small">No rounds marked</span>');
   $('pastRows').innerHTML = rows.length ? `<table class="pasttable"><thead><tr><th>Interview</th><th>Rounds</th><th>Last date</th><th>Call reports</th><th>Result</th></tr></thead><tbody>${rows.map((r) => `<tr>
       <td class="pname">${r.ivId ? `<button type="button" class="linkbtn" data-past-iv="${esc(r.ivId)}" title="Open this interview">${esc(shortCompany(r.company))}</button>` : `<b>${esc(r.company)}</b>`}${r.role ? `<span class="muted small">${esc(r.role)}</span>` : ''}</td>
       <td><div class="pathrow">${path(r)}</div></td>

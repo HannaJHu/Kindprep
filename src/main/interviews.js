@@ -234,13 +234,13 @@ class Interviews {
   // Undo the last round: back to the stage it was, open again.
   undoOutcome(ivId) {
     const iv = this.get(ivId); if (!iv || !(iv.rounds || []).length) return null;
-    const last = iv.rounds.pop(); iv.stage = last.stage; iv.status = 'active';
+    const last = iv.rounds.pop(); iv.stage = last.stage; iv.status = 'active'; if (!iv.when && last.when) iv.when = last.when;
     this.save(); return iv;
   }
   setOutcome(ivId, outcome, nextStage) {
     const iv = this.get(ivId); if (!iv || !['next', 'rejected', 'offer'].includes(outcome)) return null;
     if (outcome !== 'next' && iv.status === outcome) return iv; // already saved: don't add the same round twice
-    iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString() }];
+    iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString(), ...(iv.when ? { when: iv.when } : {}) }]; // when: so Undo can put the date back
     if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; }
     else iv.status = outcome;
     this.save(); return iv;

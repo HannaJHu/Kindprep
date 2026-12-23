@@ -1,5 +1,5 @@
 // 1.0.14: one place that knows how each interview went. My interviews, Call reports and Past interviews all read this,
-// so a result marked in one place shows in the others. Nothing here changes saved data, except saveOutcomeToCall's caller.
+// so a result marked in one place shows in the others. Nothing here changes saved data. Marking and undoing are in outcomes.js.
 //
 // An interview keeps its rounds: [{ stage, outcome: 'next' | 'rejected' | 'offer', at }]. A call belongs to the first
 // round that was marked after the call started. The last real call before an interview closed belongs to the closing round.
@@ -39,8 +39,8 @@ function callResults(interviews, calls) {
       let i = rounds.findIndex((r) => time(r.at) >= time(c.startedAt));
       if (closed && c === before[0]) i = end;
       const r = rounds[i]; if (!r) continue;
-      // An earlier call that was marked on its own keeps its own mark (rounds can be marked long after the calls).
-      out.set(c.id, { ivId: iv.id, outcome: i !== end && c.outcome ? c.outcome : r.outcome, round: i });
+      // Only the newest call takes the newest round's result over its own mark. Earlier calls keep what they were marked.
+      out.set(c.id, { ivId: iv.id, outcome: c.outcome && (i !== end || c !== before[0]) ? c.outcome : r.outcome, round: i });
     }
   }
   return out;
@@ -64,13 +64,14 @@ function pastInterviews(interviews, calls, now = Date.now()) {
     rows.push({ ivId: iv.id, company: iv.company || '', role: iv.role || '', stage: iv.stage || '', at: last ? new Date(last).toISOString() : '',
       result: CLOSED.includes(iv.status) ? iv.status : iv.status === 'done' ? 'done' : 'open',
       rounds: shownRounds(iv).map((r) => ({ stage: r.stage, outcome: r.outcome })),
+      movedOn: !(iv.rounds || []).length && mine.some((c) => res.get(c.id).outcome === 'next'), // marked only on the call
       calls: mine.map((c) => ({ id: c.id, startedAt: c.startedAt, title: autoTitle(c) })) });
   }
   // Real calls that are not tied to any interview still count.
   for (const c of calls || []) {
     if (callKind(c) !== 'real' || res.get(c.id).ivId || c.mode === 'sales') continue;
     rows.push({ ivId: '', company: autoTitle(c), role: '', stage: '', at: c.startedAt, result: CLOSED.includes(c.outcome) ? c.outcome : 'open',
-      rounds: [], calls: [{ id: c.id, startedAt: c.startedAt, title: autoTitle(c) }] });
+      rounds: [], movedOn: c.outcome === 'next', calls: [{ id: c.id, startedAt: c.startedAt, title: autoTitle(c) }] });
   }
   return rows.sort((a, b) => time(b.at) - time(a.at));
 }
