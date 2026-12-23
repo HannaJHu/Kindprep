@@ -418,7 +418,7 @@
     if (r.file) D.file = r.file; // a pasted picture now has a file, so the next save reuses it
     D.saved = !unsaved();
     if (D.saved) $('picSave').textContent = `Saved to ${ivName() || 'my interview'}`; else { $('picSave').disabled = false; saveLabel(); }
-    $('picSaveState').textContent = (r.added ? `Added ${plural(r.added, 'question')} to Interview questions, with this picture. To take them out later, use the Remove link under the picture there.` : 'They were already there.')
+    $('picSaveState').textContent = (r.added ? `Added ${plural(r.added, 'question')} to this interview, with this picture. To take them out later, use the Remove link under the picture there.` : 'They were already there.')
       + (D.saved ? '' : ' The newest questions are not saved yet.');
     $('picUndo').hidden = !D.savedIds.length; $('picShowSaved').hidden = !(r.ids || []).length;
     D.firstSaved = (r.ids || [])[0] || '';

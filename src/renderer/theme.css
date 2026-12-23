@@ -1383,7 +1383,7 @@ body.incall #pfCard { display: none; }
 /* 0.9.1 Follow-up drill (Practice): the switch under the mic, and the follow-up card. */
 .drillopt { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .drillopt .check { margin: 0; }
-.drillopt p { margin: 2px 0 0 28px; }
+.drillopt p { margin: 2px 0 0 52px; }
 .drillcard[hidden] { display: none; }
 .drillcard .drillhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .drillcard .drillhead h2 { margin: 0; }
@@ -2219,8 +2219,30 @@ details.livenotes:not([open]) > summary { margin: 0; }
 #ivCards .ivcardbtns > details.dotmenu { grid-column: 3; grid-row: 1; display: block; margin: 0; }
 #ivCards .ivcardbtns > button, #ivCards .ivcardbtns > details.dotmenu > summary { height: 38px; margin: 0; }
 /* Search rows: the box and its button share one line and one height, with no extra space above */
-.ivlisthead, .calllisthead, .askrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
-.ivlisthead > input, .calllisthead > input, .askrow > input, .ivlisthead > button, .calllisthead > button, .askrow > button { height: 40px; margin: 0; box-sizing: border-box; }
-/* The hidden arrow after an interview name no longer pushes the badge away */
-#ivCards .ivcard .t .ivlink .arrow { margin-left: 4px; }
-#ivCards .ivcard .t .ivlink:not(:hover):not(:focus-visible) .arrow { width: 0; margin: 0; overflow: hidden; display: inline-block; vertical-align: bottom; white-space: nowrap; }
+.ivlisthead, .calllisthead, #askCallsForm.askrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.ivlisthead > input, .calllisthead > input, #askCallsForm > input, #ivAskNew, .ivlisthead > button, .calllisthead > button, #askCallsForm > button, #ivAskSuggest { height: 40px; margin: 0; box-sizing: border-box; }
+/* An interview name lights up and underlines on hover. The arrow left an odd gap before the badge. */
+#ivCards .ivlink .arrow { display: none; }
+/* Question cards: the menu lines up with the buttons beside it */
+#ivQList .qrow > .row, #ivQList .ed .row, #ivQList .kept .row { align-items: center; }
+#ivQList .row > button, #ivQList .row > details.dotmenu { margin-top: 0; margin-bottom: 0; }
+#ivQList .row > details.dotmenu { display: block; }
+label.check > input.switch { margin-top: 0; }
+.photonote { display: block; }
+#setupCard .cardhead { display: flex; align-items: center; }
+#setupCard .cardhead #setupHide { margin-left: auto; }
+.setupdone { margin: 4px 0 8px; }
+#tab-home .card.stats .statline > span { white-space: nowrap; }
+#tab-home .uplist .askres { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 8px; }
+#tab-settings #codexFold > summary { font-weight: 600; }
+#tab-settings .codexgroup { margin-top: 16px; }
+#tab-settings #codexFold { border-top: 0; }
+#tab-settings #codexFold > .setrow { padding-left: 20px; }
+/* The menu button sits exactly level with the button beside it */
+#ivQList .row > details.dotmenu > summary { display: flex; margin: 0; }
+/* A finished interview: the last step already says how it went, so only "Change result" is left */
+#ivRound.closed > #ivRoundAsk, #ivRound.closed > .outcomes { display: none; }
+#ivRound.closed > .grow { display: block; flex: 1; }
+#tab-home .homeup .cardhead { display: flex; align-items: center; }
+#tab-home #homeNewIv { margin-left: auto; }
+#tab-home .uplist .askres .ava { background: var(--card); }

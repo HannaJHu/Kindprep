@@ -75,7 +75,8 @@
       const short = shortCo(cur.company);
       $('ivPaste').placeholder = g ? 'Tell me about yourself.\nWalk me through a project on your resume.\nOr paste a whole prep guide to bring in its answers too.'
         : `${short ? `Why ${short}?` : 'Why this company?'}\nTell me about a time you failed.\nOr paste a whole prep guide to bring in its answers too.`;
-      if ($('sub-questions').dataset.gen !== String(g)) { $('sub-questions').dataset.gen = String(g); $('ivAddOwn').open = !g; }
+      // Adding your own questions is open only while the interview is empty. It is set once per interview, so it never folds while you type.
+      if ($('sub-questions').dataset.iv !== cur.id) { $('sub-questions').dataset.iv = cur.id; $('ivAddOwn').open = !g && !cur.questions.length; }
       $('sub-questions').classList.toggle('isgen', g);
       renderQuestions(cur, $('ivQList'), cur.id);
       const live = liveNow() === cur.id;
@@ -83,7 +84,8 @@
       $('ivLiveNow').title = live ? 'This call is for this interview' : ST.inCall ? 'Switch the call to this interview' : 'Start a call for this interview';
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivStartCall').textContent = live ? 'This call is for this interview' : ST.inCall ? 'Use this interview for my call' : 'Start a call for this interview';
-      $('ivStartCall').disabled = live; $('ivStartCall').classList.toggle('islive', live); if (g) $('ivStartCall').hidden = true;
+      $('ivStartCall').disabled = live; $('ivStartCall').classList.toggle('islive', live);
+      $('ivStartCall').hidden = g || (!live && !isOpen(cur)); // a finished interview has no next call
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       renderRound(cur); renderAsk(cur);
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; notesSB.reset(); }
@@ -200,7 +202,7 @@
     leaveQuestion();
     const i = qs.findIndex((q) => q.id === currentQ);
     currentQ = qs[(i + 1) % qs.length].id; $('ivPick').value = currentQ; showQuestion();
-    if (qs.length === 1) $('ivLive').textContent = 'This is the only question here. Get more in Interview questions.';
+    if (qs.length === 1) $('ivLive').textContent = 'This is the only question here. Open the interview to add more.';
     if ($('ivAutoRead').checked) speak(question().text);
     $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' }); // the new question is in view, even from the feedback below
   });
@@ -811,7 +813,7 @@
     btn.disabled = false;
     if (!r.ok) { warn(r.error); stateEl.textContent = ''; return; }
     if (r.total && window.Progress) window.Progress.ok(btn);
-    stateEl.textContent = r.total ? `Done: ${r.done} of ${r.total} sample answers written${r.model ? ` by ${r.model}` : ''}. Read them in Interview questions.` : 'Every question already has a sample answer.';
+    stateEl.textContent = r.total ? `Done. ${r.done} of ${r.total} sample answers written${r.model ? ` by ${r.model}` : ''}. Read them below.` : 'Every question already has a sample answer.';
     render(r.state);
   }
   let prepEl = null;
@@ -827,8 +829,11 @@
     const steps = rounds.map((r) => `<span class="rstep ${r.outcome}" title="${name(r.stage)} ${STATUS[r.outcome]}">${name(r.stage)} ${r.outcome === 'rejected' ? '✗' : '✓'}</span>`);
     if (!done) steps.push(`<span class="rstep now">${name(cur.stage)} (now)</span>`);
     if (cur.status === 'offer') steps.push('<span class="rstep offer">Offer 🎉</span>');
+    if (cur.status === 'rejected') steps.push('<span class="rstep">Didn\'t get it</span>');
     $('ivRoundState').innerHTML = steps.join('<span class="rarrow" aria-hidden="true">→</span>');
     $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done && b.dataset.outcome !== cur.status; b.classList.toggle('on', done ? b.dataset.outcome === cur.status : false); b.disabled = done; });
+    $('ivRound').classList.toggle('closed', done);
+    $('ivUndo').textContent = done ? 'Change result' : 'Undo last';
     $('ivUndo').hidden = !rounds.length;
     if (pickFor !== cur.id) $('ivNextPick').hidden = true; // the picker belongs to the interview you opened it on
   }

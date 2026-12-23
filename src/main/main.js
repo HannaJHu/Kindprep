@@ -1907,7 +1907,7 @@ function setupIPC() {
     const was = res.outcome || r.outcome || '';
     const iv = interviews.get(res.ivId || r.ivId);
     // Only the newest round can be changed from a call. Taking back an older one would undo the wrong round.
-    if (iv && res.round >= 0 && res.round < (iv.rounds || []).length - 1 && outcome !== was) return { ok: false, error: `A later round is already marked for ${iv.company}. Open it in My interviews and click Undo last first.` };
+    if (iv && res.round >= 0 && res.round < (iv.rounds || []).length - 1 && outcome !== was) return { ok: false, error: `A later round is already marked for ${iv.company}. Open it in My interviews and take that one back first.` };
     r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
     const linked = res.round >= 0; // this call is what the newest round is about
     if (iv && !outcome && was) { if (linked) interviews.undoOutcome(iv.id); } // you took the choice back

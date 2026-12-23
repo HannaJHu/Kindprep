@@ -57,8 +57,8 @@ window.SaveBtn = SaveBtn; window.flashSaved = flashSaved;
 
 // ---------- your page photos ----------
 // Each page's banner can show your own photo. The bytes come from %APPDATA%\Kindprep\photos through the main process.
-const PHOTO_SLOTS = [['celebrate', 'Celebration (your own GIF or video when you move on)'], ['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
-  ['learned', 'What the app learned'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
+const PHOTO_SLOTS = [['celebrate', 'Celebration', 'Your own GIF or video. Plays when you move on.'], ['home', 'Home'], ['practice', 'Practice'], ['questions', 'Inside an interview'], ['stories', 'My stories'],
+  ['learned', 'What the app learned'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background', 'Soft and blurred.']];
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
   const key = JSON.stringify(photos); if (key === photoKey) return; photoKey = key;
@@ -109,8 +109,8 @@ $('squadTry').addEventListener('click', () => window.celebrate({ title: 'Whoop w
 
 function renderPhotoList(photos = {}) {
   renderSquad();
-  $('photoList').innerHTML = PHOTO_SLOTS.map(([slot, name]) => `<div class="photorow"><span class="thumb" style="${photoUrls[slot] ? `background-image:url('${photoUrls[slot]}')` : ''}"></span>
-    <span class="grow">${esc(name)}</span><button class="ghost" data-pick="${slot}">${photos[slot] ? 'Change' : 'Choose'}</button>${photos[slot] ? `<button class="ghost" data-unpick="${slot}">Remove</button>` : ''}</div>`).join('');
+  $('photoList').innerHTML = PHOTO_SLOTS.map(([slot, name, note]) => `<div class="photorow"><span class="thumb" style="${photoUrls[slot] ? `background-image:url('${photoUrls[slot]}')` : ''}"></span>
+    <span class="grow">${esc(name)}${note ? `<span class="muted small photonote">${esc(note)}</span>` : ''}</span><button class="ghost" data-pick="${slot}">${photos[slot] ? 'Change' : 'Choose'}</button>${photos[slot] ? `<button class="ghost" data-unpick="${slot}">Remove</button>` : ''}</div>`).join('');
   $('photoList').querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.pick); if (r && r.error) warn(r.error); }));
   $('photoList').querySelectorAll('[data-unpick]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.unpick)));
 }
@@ -284,7 +284,13 @@ function fill(s) {
   $('consentAgain').hidden = !s.consentRemembered;
   showAddons(s);
   const sqKey = JSON.stringify([s.squadPicks, s.squadOn, s.squadCount, s.photos]); if (sqKey !== lastSquadKey) { lastSquadKey = sqKey; renderSquad(s); }
-  SELECTS.forEach((k) => { $(k).value = s[k]; });
+  SELECTS.forEach((k) => {
+    const el = $(k); el.querySelectorAll('option[data-gone]').forEach((o) => { if (o.value !== s[k]) o.remove(); });
+    el.value = s[k];
+    // A saved AI that is no longer in the list still shows by name, so the menu is never blank. The setting is not changed.
+    if (el.selectedIndex < 0 && s[k] && /Model$/.test(k)) { const o = new Option(`${nameOf(s[k])} (saved, not in the list now)`, s[k]); o.dataset.gone = '1'; el.add(o); el.value = s[k]; }
+  });
+  if (!window.codexFoldSet) { window.codexFoldSet = true; $('codexFold').open = Boolean(s.useCodex) || ['fastModel', 'smartModel', 'backupModel', 'sampleWriter'].some((k) => /^codex/.test(s[k] || '')); }
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.mode));
   $('modeNote').textContent = s.mode === 'sales' ? 'Answers like a helpful seller, using your product facts and prices.' : 'Answers like you in an interview, using your stories and saved answers.';
   $('skipSilenceRow').hidden = s.sttEngine !== 'deepgram';
@@ -952,7 +958,7 @@ function renderTranscript() {
     for (const t of mine) for (const f of fill) { const n = (t.toLowerCase().match(new RegExp(`\\b${f.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')) || []).length; if (n) count[f] = (count[f] || 0) + n; }
     const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} ${n}`).join(', ');
     const long = secs.filter((x) => x > 120).length;
-    $('callLengths').innerHTML = `<b>Your answers</b> · ${mine.length} answers · about ${fmt(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length))} each · longest ${fmt(Math.max(...secs))}${long ? ` · <span class="warnword">${long} over 2 minutes</span>` : ''}${top ? ` · filler words ${esc(top)}` : ''}`;
+    $('callLengths').innerHTML = `<b>Your answers</b> · ${mine.length} ${mine.length === 1 ? 'answer' : 'answers'} · about ${fmt(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length))} each · longest ${fmt(Math.max(...secs))}${long ? ` · <span class="warnword">${long} over 2 minutes</span>` : ''}${top ? ` · filler words ${esc(top)}` : ''}`;
     $('callLengths').hidden = false;
   } else $('callLengths').hidden = true;
   $('callWho').hidden = !(allMe || sp);
@@ -1467,9 +1473,11 @@ function refreshHome() {
   card.hidden = !needed && Boolean(S && S.setupHidden); // all set: you can hide it; opening the Setup guide brings it back
   $('setupHide').hidden = Boolean(needed);
   placeGuideButton(!needed);
-  $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
+  // Everything needed is done: only the optional steps that are left.
+  const show = needed ? items : items.filter((x) => !x.ok);
+  $('readiness').innerHTML = (needed ? '' : `<p class="muted setupdone">Everything you need is set up.${show.length ? ' These are extra.' : ''}</p>`) + show.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
-    ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
+    ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">${x.tab === 'practice' ? 'Practice' : 'Set up'}</button>`}</div>`).join('');
   $('readiness').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
   const status = NavStatus.readiness(S, KEYS, CATALOG, keysLoaded);
   if (!status) return;
@@ -1573,7 +1581,7 @@ $('testKeys').addEventListener('click', async () => {
 function showCodex(r, extra = '') {
   const line = !r.found ? 'Not installed on this laptop. That is fine. Codex is optional, for advanced users.'
     : r.signedIn ? `✓ Installed and signed in. ${r.msg && r.msg !== 'Signed in.' ? r.msg : ''}` : 'Installed, but not signed in. Click Sign in with ChatGPT.';
-  $('codexState').innerHTML = `<span style="color:${r.found && r.signedIn ? 'var(--good)' : 'var(--warn)'}">${esc(line)}</span>${extra ? `<div class="muted">${esc(extra)}</div>` : ''}`;
+  $('codexState').innerHTML = `<span style="color:${!r.found ? 'var(--muted)' : r.signedIn ? 'var(--good)' : 'var(--warn)'}">${esc(line)}</span>${extra ? `<div class="muted">${esc(extra)}</div>` : ''}`;
   // The install steps stay folded (for advanced users). The status line above says where to look.
 }
 $('codexCheck').addEventListener('click', async () => { $('codexState').textContent = 'Checking...'; showCodex(await api.codexStatus()); });
@@ -1633,12 +1641,17 @@ async function refreshHomeExtras() {
   const done = (x) => closed(x) || past(x);
   const at = (x) => (x.when ? +new Date(x.when) : Infinity);
   const list = iv.interviews.filter((x) => !x.general && (upMode === 'past' ? done(x) : !done(x))).sort((a, b) => at(a) - at(b));
-  $('upList').innerHTML = list.length ? list.map((x) => {
+  // An interview that just happened and has no result yet: ask how it went, on both lists.
+  const ask = iv.interviews.filter((x) => !x.general && !closed(x) && past(x) && Date.now() - new Date(x.when) < 60 * 864e5).sort((a, b) => at(b) - at(a)).slice(0, 2);
+  const asks = upMode === 'past' ? '' : ask.map((x) => `<div class="up askres"><span class="ava">${esc(x.company[0] || '?')}</span><span class="grow"><div class="t" title="${esc(x.company)}">How did ${esc(shortCompany(x.company))} go?</div><div class="s">${esc(new Date(x.when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))} · ${esc(window.shortStage(x.stage, iv.stages))}</div></span><button class="ghost" data-result="${x.id}">Add the result</button></div>`).join('');
+  const badge = (x) => (closed(x) ? ` ${resultBadge(x.status, x.status === 'done' ? 'Done' : '')}` : '');
+  $('upList').innerHTML = asks + (list.length ? list.map((x) => {
     const p = iv.progress[x.id] || {};
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
-      <span class="grow"><div class="t" title="${esc(x.company)}">${esc(shortCompany(x.company))}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(window.shortStage(x.stage, iv.stages))} · ${p.kept || 0} of ${p.questions || 0} answers ready${p.tries ? ` · ${p.tries} practice ${p.tries === 1 ? 'try' : 'tries'}` : ''}</div></span>
+      <span class="grow"><div class="t" title="${esc(x.company)}">${esc(shortCompany(x.company))}${x.role ? `, ${esc(x.role)}` : ''}${badge(x)}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(window.shortStage(x.stage, iv.stages))} · ${p.kept || 0} of ${p.questions || 0} answers ready${p.tries ? ` · ${p.tries} practice ${p.tries === 1 ? 'try' : 'tries'}` : ''}</div></span>
       ${upMode === 'past' ? '' : `<button class="${isToday(x.when) ? 'primary' : 'ghost'}" data-join="${x.id}" title="Same as Start call, with this interview already picked">Join call</button>`}<button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
-  }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
+  }).join('') : asks ? '' : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : iv.interviews.some((x) => !x.general) ? 'Nothing coming up. Click "+ New interview" to start preparing.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`);
+  $('upList').querySelectorAll('[data-result]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.result); window.IV && await window.IV.reload(b.dataset.result); showTab('questions'); }));
   $('upList').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => window.IV && window.IV.joinCall(b.dataset.join)));
   $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));
   $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' && !/^practic/i.test(r.title) ? 'Practiced · ' : ''}${esc(r.title)}</b>${r.detail && !/^0 words/.test(r.detail) ? `<span>${esc(r.detail)}</span>` : ''}</span></div>`).join('')
