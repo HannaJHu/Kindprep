@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('rm', {
   callAnalyze: (id) => ipcRenderer.invoke('calls:analyze', id),
   callOutcome: (id, outcome, stage) => ipcRenderer.invoke('calls:outcome', id, outcome, stage),
   callTally: () => ipcRenderer.invoke('calls:tally'),
+  callsPast: () => ipcRenderer.invoke('calls:past'), // 1.0.14: Past interviews, one row per interview with its result
   callTag: (id, kind) => ipcRenderer.invoke('calls:tag', id, kind),
   callPdf: (id) => ipcRenderer.invoke('calls:pdf', id),
   callAsk: (question) => ipcRenderer.invoke('calls:ask', question), // 0.9: Ask your calls (only the best snippets go to the AI)

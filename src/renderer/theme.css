@@ -1946,22 +1946,7 @@ body.incall aside nav button.navlive.on .livering::after { border-color: #fff; }
 }
 @media (prefers-reduced-motion: reduce) { body.incall aside nav button.navlive { animation: none; } }
 
-/* My interviews: one sidebar item. Pointing at it shows its two parts to the right. */
-aside nav button .navchev { flex: none; display: inline-flex; margin-left: auto; opacity: .45; transition: opacity .15s ease-out, transform .15s ease-out; }
-aside nav button#navIv:hover .navchev, aside nav button#navIv:focus-visible .navchev { opacity: .85; transform: translateX(2px); }
-aside { z-index: 5; } /* above the page, so the My interviews pop-out shows over it */
-aside nav .navfly { position: fixed; z-index: 60; display: none; flex-direction: column; gap: 2px; width: 260px; padding: 6px; background: var(--card); border: 1px solid var(--line-strong);
-  border-radius: 12px; box-shadow: 0 2px 6px rgba(30, 20, 10, .06), 0 14px 34px -12px rgba(30, 20, 10, .28); }
-aside nav .navfly.open { display: flex; animation: navflyin .16s cubic-bezier(.2, .8, .2, 1); }
-@keyframes navflyin { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { aside nav .navfly.open { animation: none; } }
-aside nav .navfly button.navflyitem { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 8px; width: 100%; white-space: normal; }
-aside nav .navfly button.navflyitem b { font-weight: 600; font-size: 14px; color: var(--text); }
-aside nav .navfly button.navflyitem span { display: block; flex: none; overflow: visible; font-size: 13px; line-height: 1.35; color: var(--muted); }
-aside nav .navfly button.navflyitem:hover { background: var(--surface-2); }
-aside nav .navfly button.navflyitem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
-aside nav .navfly button.navflyitem.on { background: var(--accent-soft); }
-body.navmini aside nav .navfly button.navflyitem span { display: block; }
+aside { z-index: 5; }
 
 /* A to-do note at the top of a page, the same words as the amber dot in the sidebar */
 .todonote { display: flex; align-items: flex-start; gap: 9px; margin: 6px 0 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--warn-soft);
@@ -2062,7 +2047,6 @@ button[data-progress].done-ok, button[data-progress].done-ok:hover { background:
 /* ---- Menus grow from the button that opened them ---- */
 details.dotmenu[open] > .dotlist { transform-origin: calc(100% - 18px) -6px; animation: menugrow .18s var(--ease-out); }
 .callmore.open .callmorelist { transform-origin: calc(100% - 30px) -6px; animation: menugrow .18s var(--ease-out); }
-aside nav .navfly.open { transform-origin: -8px 24px; animation: menugrow .18s var(--ease-out); }
 @keyframes menugrow { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2073,7 +2057,7 @@ aside nav .navfly.open { transform-origin: -8px 24px; animation: menugrow .18s v
   .seg.glide > .segpill, .seg.glide[data-dir] > .segpill { transition: none; }
   button[data-progress].prog { transition: none; }
   button[data-progress].working::after { animation: none; width: 100%; opacity: .55; }
-  details.dotmenu[open] > .dotlist, .callmore.open .callmorelist, aside nav .navfly.open { animation: none; }
+  details.dotmenu[open] > .dotlist, .callmore.open .callmorelist { animation: none; }
 }
 /* The plan picker fits the card at 1000 px wide: its small price lines wrap instead of pushing Custom out of view */
 #aiPlan { min-width: 0; max-width: 100%; }
@@ -2192,3 +2176,51 @@ body:not(.incall) .livegrid > .card.tall { min-height: 280px; }
 details.livenotes { padding: 14px 20px; }
 details.livenotes > summary { min-height: 24px; }
 details.livenotes:not([open]) > summary { margin: 0; }
+
+/* ===== 1.1.4 results: Past interviews, result badges, one interview opened from the list ===== */
+.pageback { display: block; width: fit-content; margin: -4px 0 12px; font-size: 14px; }
+.pageback[hidden] { display: none; }
+.resbadge { font: 600 12px/1.4 var(--sans); padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
+.resbadge.offer, .resbadge.next { background: var(--good-soft); color: var(--good); }
+.callcard { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.callcard .callopen { grid-column: 1; }
+.callcard .resbadge { grid-column: 2; }
+.callcard .cmeta { grid-column: 3; }
+.callcard .kindtoggle, .callcard > span:empty { grid-column: 4; }
+@media (max-width: 1200px) {
+  .callcard { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .callcard .cmeta { grid-column: 1 / -1; grid-row: 2; }
+  .callcard .kindtoggle, .callcard > span:empty { grid-column: 3; grid-row: 1; }
+}
+.paststats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.paststats[hidden] { display: none; }
+.paststat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius, 14px); padding: 16px 20px; }
+.paststat b { display: block; font: 400 30px/1.15 var(--serif); color: var(--text); }
+.paststat span { font-size: 14px; color: var(--muted); }
+.paststat.offer b { color: var(--good); }
+.pasttable { width: 100%; border-collapse: collapse; }
+.pasttable th { text-align: left; font: 600 13px var(--sans); color: var(--muted); padding: 0 14px 10px 0; border-bottom: 1px solid var(--line); }
+.pasttable td { padding: 16px 14px 16px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.pasttable tr:last-child td { border-bottom: 0; padding-bottom: 4px; }
+.pasttable .pname { max-width: 280px; }
+.pasttable .pname .linkbtn { font-size: 16px; font-weight: 600; }
+.pasttable .pname span { display: block; }
+.pasttable .pathrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pasttable .pdate { white-space: nowrap; }
+.pasttable [data-past-call] { display: block; white-space: nowrap; }
+.pasttable .addres { display: block; margin-top: 6px; white-space: nowrap; }
+/* Filters is a quiet button: Ask and Start call are the main ones here */
+.filterbtn { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.filterbtn:hover { background: var(--surface-2); }
+.filterbtn.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; box-shadow: none; }
+/* My interviews: Join call, Practice and the menu each keep their own column, so rows line up without Join call */
+#ivCards .ivcardbtns > [data-join] { grid-column: 1; grid-row: 1; }
+#ivCards .ivcardbtns > [data-openp] { grid-column: 2; grid-row: 1; }
+#ivCards .ivcardbtns > details.dotmenu { grid-column: 3; grid-row: 1; display: block; margin: 0; }
+#ivCards .ivcardbtns > button, #ivCards .ivcardbtns > details.dotmenu > summary { height: 38px; margin: 0; }
+/* Search rows: the box and its button share one line and one height, with no extra space above */
+.ivlisthead, .calllisthead, .askrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.ivlisthead > input, .calllisthead > input, .askrow > input, .ivlisthead > button, .calllisthead > button, .askrow > button { height: 40px; margin: 0; box-sizing: border-box; }
+/* The hidden arrow after an interview name no longer pushes the badge away */
+#ivCards .ivcard .t .ivlink .arrow { margin-left: 4px; }
+#ivCards .ivcard .t .ivlink:not(:hover):not(:focus-visible) .arrow { width: 0; margin: 0; overflow: hidden; display: inline-block; vertical-align: bottom; white-space: nowrap; }

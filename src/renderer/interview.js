@@ -44,7 +44,7 @@
     // Back to My interviews, then your most recent open interviews to jump between.
     const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status) && (!isGen(x) || x.id === ST.activeInterview));
     const recent = [...open.filter((x) => x.id === ST.activeInterview), ...open.filter((x) => x.id !== ST.activeInterview)].slice(0, 4);
-    // (The Interviews and Questions tabs at the top of the page go back to the list.)
+    // ("All my interviews" at the top of the page goes back to the list.)
     $('ivList').innerHTML = ST.interviews.length ? `${recent.length > 1 ? '<span class="muted small ivrecent">Switch to</span>' : ''}`
       + (recent.length > 1 ? recent : []).map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(ivLabel(x))}</button>`).join('') : '';
     $('ivList').querySelector('[data-back]')?.addEventListener('click', () => { if (formOnList()) cancelNew(); window.RM.showTab('interviews'); });
@@ -819,7 +819,8 @@
   // ---------- rounds: how did it go? ----------
   const STATUS = { next: 'moved on', rejected: "didn't get it", offer: 'got an offer' };
   function renderRound(cur) {
-    const rounds = cur.rounds || [];
+    // Two final rounds in a row, the first only moved on: one final round (the same rule as results.js).
+    const all = cur.rounds || []; const rounds = all.filter((r, i) => !(r.outcome === 'next' && r.stage === 'final' && all[i + 1] && all[i + 1].stage === 'final'));
     const done = cur.status === 'rejected' || cur.status === 'offer';
     // Oldest first, like a path: Recruiter ✓ → Technical ✓ → Final (now)
     const name = (st) => esc(window.shortStage(st, ST.stages));
@@ -1060,7 +1061,7 @@
       $('ivCards').insertAdjacentHTML('afterbegin', `<div class="ivcard aboutme"><span class="aboutico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.8 19.5c1.2-3.6 4-5.2 7.2-5.2s6 1.6 7.2 5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><div class="grow">
           <div class="t"><button class="ivlink" data-openq="${g.id}" title="Open About me"><b>About me</b><span class="arrow" aria-hidden="true">→</span></button> <i class="ivbadge pin">Pinned</i></div>
           <div class="muted small">Used in every interview · ${plural(p.questions, 'question')} · ${p.kept || 0} answers kept</div></div>
-        <div class="ivcardbtns"><button class="ghost" data-openp="${g.id}">Practice</button><button class="ghost" data-openq="${g.id}">Open</button></div></div>`);
+        <div class="ivcardbtns"><button class="ghost" data-openp="${g.id}">Practice</button></div></div>`);
     }
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));

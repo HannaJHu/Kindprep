@@ -24,7 +24,7 @@ function cleanTitle(t) {
   return x;
 }
 
-const GENERIC_TITLE = /^(?:(?:your|my|the)\s+)?(?:(?:after|post)[- ]?call|call|interview|meeting|practice)?\s*(?:report|summary|recap|notes|review|feedback)$|^summary$/i;
+const GENERIC_TITLE = /^(?:(?:your|my|the)\s+)?(?:(?:after|post)[- ]?call|call|interview|meeting|practice)?\s*(?:report|summary|recap|notes|review|feedback)$|^summary$|^(?:after|post)[- ]?call report\b/i;
 function autoTitle(rec) {
   if (rec.title && String(rec.title).trim()) return String(rec.title).trim();
   if (rec.name && String(rec.name).trim() && rec.name !== 'Practice call') return String(rec.name).trim();

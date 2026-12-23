@@ -22,6 +22,7 @@ const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
 const { autoTitle, summaryLine, turns, callHtml, callKind } = require('./callnotes');
+const results = require('./results');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -1648,7 +1649,19 @@ function setupIPC() {
       return { ok: true, changed };
     } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
-  ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { if (outcome === 'undo') interviews.undoOutcome(ivId); else interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
+  // The result is also written on the real call it is about, so Call reports shows it and the app learns from it.
+  ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => {
+    const undo = outcome === 'undo'; const mark = (value) => {
+      const last = (interviews.get(ivId)?.rounds || []).length - 1; if (last < 0) return;
+      for (const [id, x] of resultsNow()) {
+        if (x.ivId !== ivId || x.round !== last) continue;
+        try { const { f, r } = readCall(id); if ((r.outcome || '') !== value) { r.outcome = value; fs.writeFileSync(f, JSON.stringify(r, null, 2)); } } catch { /* a damaged call file */ }
+      }
+    };
+    if (undo) { mark(''); interviews.undoOutcome(ivId); } else if (interviews.setOutcome(ivId, outcome, nextStage)) mark(outcome);
+    settings = store.saveSettings({ interviewLessons: lessonsFromCalls() }); both('settings', settings);
+    return ivState();
+  });
   ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
     const r = await interviewAI.askThemQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), avoid: (iv.askThem || []).map((x) => x.text) });
@@ -1862,12 +1875,20 @@ function setupIPC() {
     return { id: iv.id, company: iv.company, stage: STAGES[iv.stage] || iv.stage, interviewer: iv.interviewer || '', when: iv.when || '', soon,
       tips, stories, askThem: (iv.askThem || []).slice(0, 2).map((x) => x.text) };
   });
+  // Every readable call, for working out how each interview went (see results.js).
+  const allCalls = () => {
+    let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
+    return names.map((f) => { try { const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8')); return r && typeof r === 'object' ? { ...r, id: f } : null; } catch { return null; } }).filter(Boolean);
+  };
+  const resultsNow = () => results.callResults(interviews.data.interviews, allCalls());
+  ipcMain.handle('calls:past', () => results.pastInterviews(interviews.data.interviews, allCalls()));
   ipcMain.handle('calls:list', () => {
     let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
+    const res = resultsNow();
     return names.sort().reverse().slice(0, 300).map((f) => {
       try {
         const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8'));
-        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report), outcome: r.outcome || '', kind: callKind(r),
+        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report), outcome: res.get(f)?.outcome || '', kind: callKind(r),
           hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
       } catch { // a damaged file still shows, so a call never disappears without a word
         const t = (f.match(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)/) || []); return { id: f, startedAt: t[1] ? `${t[1]}T${t[2]}:${t[3]}:00Z` : new Date(0).toISOString(), title: 'Damaged call file', broken: true, summary: 'This file could not be read.', words: 0 };
@@ -1875,19 +1896,23 @@ function setupIPC() {
     }).filter(Boolean);
   });
   ipcMain.handle('calls:get', (_e, id) => {
-    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, analysis: r.analysis || null, outcome: r.outcome || '', ivId: r.ivId || '', kind: callKind(r), stats: r.stats || null, file: f }; } catch { return null; }
+    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, analysis: r.analysis || null, outcome: resultsNow().get(path.basename(f))?.outcome || '', ivId: resultsNow().get(path.basename(f))?.ivId || r.ivId || '', kind: callKind(r), stats: r.stats || null, file: f }; } catch { return null; }
   });
   // How did it go? Marks the call, moves the interview to its next round (or closes it), and updates what the AI
   // learned across all your interviews: what worked in ones that moved on, and what to avoid from ones that didn't.
   ipcMain.handle('calls:outcome', (_e, id, outcome, stage) => {
     if (!['next', 'rejected', 'offer', ''].includes(outcome)) return { ok: false, error: 'Unknown choice.' };
     let f; let r; try { ({ f, r } = readCall(id)); } catch { return { ok: false, error: 'This call file could not be read.' }; }
-    const was = r.outcome || '';
+    const res = resultsNow().get(path.basename(f)) || {}; // what the app shows for this call now
+    const was = res.outcome || r.outcome || '';
+    const iv = interviews.get(res.ivId || r.ivId);
+    // Only the newest round can be changed from a call. Taking back an older one would undo the wrong round.
+    if (iv && res.round >= 0 && res.round < (iv.rounds || []).length - 1 && outcome !== was) return { ok: false, error: `A later round is already marked for ${iv.company}. Open it in My interviews and click Undo last first.` };
     r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
-    const iv = interviews.get(r.ivId);
-    if (iv && !outcome && was) interviews.undoOutcome(iv.id); // you took the choice back
+    const linked = res.round >= 0; // this call is what the newest round is about
+    if (iv && !outcome && was) { if (linked) interviews.undoOutcome(iv.id); } // you took the choice back
     else if (iv && outcome && outcome !== was) {
-      if (was) interviews.undoOutcome(iv.id); // changed your mind: replace the earlier choice
+      if (was && linked) interviews.undoOutcome(iv.id); // changed your mind: replace the earlier choice
       const keys = Object.keys(STAGES); const next = keys[Math.min(keys.indexOf(iv.stage) + 1, keys.length - 1)];
       interviews.setOutcome(iv.id, outcome, outcome === 'next' ? (STAGES[stage] ? stage : next === iv.stage ? 'final' : next) : undefined);
     }

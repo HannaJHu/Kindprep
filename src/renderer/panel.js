@@ -201,9 +201,9 @@ addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'a
 
 const PAGES = {
   home: { title: 'Home' },
-  interviews: { title: 'My interviews', group: 'interviews', tab: 'Interviews' },
+  interviews: { title: 'My interviews' },
   practice: { title: 'Practice out loud', sec: 'interview', sub: 'practice', group: 'practice', tab: 'My questions' },
-  questions: { title: 'My interviews', sec: 'interview', sub: 'questions', group: 'interviews', tab: 'Questions' },
+  questions: { title: 'My interviews', sec: 'interview', sub: 'questions', nav: 'interviews' }, // one interview, opened from the My interviews list
   tech: { title: 'Practice out loud', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
   roast: { title: 'Practice out loud', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
   diagram: { title: 'Diagram practice' },
@@ -211,6 +211,7 @@ const PAGES = {
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
   report: { title: 'Call reports' },
+  past: { title: 'Past interviews' },
   facts: { title: 'My facts', group: 'facts', tab: 'Fact sheet' },
   voice: { title: 'My voice', group: 'voice', tab: 'Record answers' },
   library: { title: 'My facts', group: 'facts', tab: 'Claude chats' },
@@ -225,36 +226,21 @@ window.shortStage = (k, stages) => SHORT_STAGE[k] || (stages && stages[k]) || k 
 const DESC = { facts: "What's true about you. The AI only says what is here.", voice: 'How you talk, so answers sound like you.', stories: '8 to 10 real stories that answer most questions.' };
 var page = 'home'; // var: warn() may read it before this line runs
 document.querySelectorAll('#sidenav button[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-// My interviews: pointing at it (or Tab onto it) shows its two parts to the right, Interviews and Questions.
-// The same two parts are also tabs at the top of the page, so this is only a shortcut.
-(() => {
-  const btn = $('navIv'); const fly = $('navIvFly'); let t = 0;
-  const place = () => { const r = btn.getBoundingClientRect(); fly.style.top = `${Math.round(r.top - 6)}px`; fly.style.left = `${Math.round(r.right + 8)}px`; };
-  const open = () => { clearTimeout(t); place(); fly.classList.add('open'); };
-  const close = (now) => { clearTimeout(t); if (now) fly.classList.remove('open'); else t = setTimeout(() => fly.classList.remove('open'), 220); };
-  for (const el of [btn, fly]) { el.addEventListener('mouseenter', open); el.addEventListener('mouseleave', () => close()); }
-  btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) open(); });
-  fly.addEventListener('focusin', open);
-  for (const el of [btn, fly]) el.addEventListener('focusout', (e) => { if (!fly.contains(e.relatedTarget) && e.relatedTarget !== btn) close(true); });
-  btn.addEventListener('click', () => close(true));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fly.classList.contains('open')) { const back = fly.contains(document.activeElement); close(true); if (back) btn.focus(); } });
-  fly.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { close(true); showTab(b.dataset.go); }));
-})();
+$('ivBack').addEventListener('click', () => showTab('interviews'));
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
   if (sec === 'live') renderBrief();
-  const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.group || name); // its own sidebar button if it has one
+  const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.nav || pg.group || name); // its own sidebar button if it has one
   document.querySelectorAll('#sidenav button[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
-  document.querySelectorAll('#navIvFly [data-go]').forEach((x) => x.classList.toggle('on', x.dataset.go === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   // My facts and My voice each hold a few pages, shown as small tabs at the top.
-  const ORDER = ['interviews', 'questions', 'practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
+  const ORDER = ['practice', 'tech', 'roast', 'diagram', 'facts', 'background', 'library', 'voice', 'learned'];
   const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
   $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
   $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
@@ -265,8 +251,9 @@ function showTab(name) {
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();
-  if (name === 'report' && !reportLoading) { showCalls(callId, false); showTally(); }
-  if (name === 'interviews') showTally();
+  $('ivBack').hidden = name !== 'questions';
+  if (name === 'report' && !reportLoading) showCalls(callId, false);
+  if (name === 'past') showPast();
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
@@ -894,14 +881,15 @@ async function showCalls(pick, open = false) {
 }
 // One row per call, in groups: Real interviews first, then Practice (then other calls), each newest first.
 // Search looks at the name, the summary and the date. The tag on each row switches Practice and Real interview.
-const OUTCOME_WORD = { next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' };
+const OUTCOME_WORD = { next: 'Moved on', rejected: "Didn't move on", offer: 'Offer 🎉' };
+const resultBadge = (o, word) => `<i class="resbadge ${o}">${word || OUTCOME_WORD[o]}</i>`;
 const callGroup = (c) => (c.kind === 'real' ? 'real' : c.mode === 'sales' ? 'other' : 'practice');
 function callRow(c) {
   const real = c.kind === 'real'; const canTag = !c.broken && c.mode !== 'sales';
-  const meta = `${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${OUTCOME_WORD[c.outcome] || ''}` : ''}`;
+  const meta = `${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}`;
   const tag = canTag ? `<button type="button" class="kindtoggle ${real ? 'real' : 'practice'}" data-kind-toggle="${real ? 'real' : 'practice'}" aria-label="${real ? 'Real interview' : 'Practice'}. Click to mark it as ${real ? 'practice' : 'a real interview'}." title="Click to mark it as ${real ? 'practice' : 'a real interview'}">${real ? 'Real interview' : 'Practice'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4h7.5M7.5 2l2 2-2 2M10 8H2.5M4.5 6l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '<span></span>';
   return `<div class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
-      <button type="button" class="callopen" title="${esc(c.title)}"><b class="ctitle">${esc(c.title)}</b></button>
+      <button type="button" class="callopen" title="${esc(c.title)}"><b class="ctitle">${esc(c.title)}</b></button>${real && OUTCOME_WORD[c.outcome] ? resultBadge(c.outcome) : ''}
       <span class="cmeta muted small">${meta}</span>${tag}
       ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</div>`;
 }
@@ -930,7 +918,8 @@ async function tagFromList(id) {
   c.kind = kind; renderCallCards(id);
   const r = await api.callTag(id, kind);
   if (!r || !r.ok) { c.kind = was; renderCallCards(id); warn((r && r.error) || 'Could not change the tag.'); return; }
-  if (CALL && CALL.id === id) { CALL.kind = kind; renderKind(CALL); }
+  if (CALL && CALL.id === id) { CALL.kind = kind; }
+  await showCalls('', false); renderCallCards(id); // the result can change with the tag
 }
 let CALL = null;
 async function showCall(id) {
@@ -998,7 +987,7 @@ function renderAnalysis(a) {
 // How did it go? One tap. It moves the interview along and teaches the AI what works for you.
 const OUTCOME_NOTE = { next: 'Nice! The interview moved to its next round, and the app learned what worked.', rejected: "Sorry. The app will learn from this so it doesn't happen again.", offer: 'Congratulations! 🎉' };
 function renderOutcome(c) {
-  $('callOutcome').hidden = !c || c.mode !== 'interview-practice';
+  $('callOutcome').hidden = !c || c.mode !== 'interview-practice' || c.kind !== 'real'; // a practice call has no result
   document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.co === c.outcome));
   $('callOutcomeNote').textContent = c && c.outcome ? (c.analysis ? OUTCOME_NOTE[c.outcome] : `${OUTCOME_NOTE[c.outcome]} Click Find questions and tips so the app can learn from it.`.replace('and the app learned what worked. ', '')) : '';
 }
@@ -1006,15 +995,15 @@ function renderOutcome(c) {
 function renderKind(c) { document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.kind === c.kind)); }
 document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventListener('click', async () => {
   if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
-  CALL.kind = b.dataset.kind; renderKind(CALL); const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
+  CALL.kind = b.dataset.kind; renderKind(CALL); renderOutcome(CALL); if (CALL.kind !== 'real') $('callNextPick').hidden = true; const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
 }));
 async function setCallOutcome(next, stage, quiet) {
   const was = CALL.outcome || ''; const id = CALL.id;
   const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }
   // Undo (or Ctrl+Z) puts the earlier choice back.
   if (!quiet && window.Undo) window.Undo.offer({ text: next ? `Marked as ${OUTCOME_WORD[next] || next}.` : 'Took the choice back.',
-    undo: async () => { if (CALL && CALL.id === id) await setCallOutcome(was, undefined, true); else { await api.callOutcome(id, was); window.IV && window.IV.reload(); showTally(); } } });
-  $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); showTally();
+    undo: async () => { if (CALL && CALL.id === id) await setCallOutcome(was, undefined, true); else { await api.callOutcome(id, was); window.IV && window.IV.reload(); } } });
+  $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); const row = CALLS.find((x) => x.id === CALL.id); if (row) row.outcome = next;
   if (quiet) return; // undone: no celebration
   if (next === 'next') { const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId); window.celebrate({ title: 'Congratulations!', text: iv ? `You made it to the ${st.stages[iv.stage] || 'next round'} at ${iv.company}. All that prep paid off!` : 'You made it to the next round. All that prep paid off!' }); }
   if (next === 'offer') window.celebrate({ title: 'You got the job!', text: 'Congratulations! You earned every bit of this.' });
@@ -1025,17 +1014,32 @@ document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.addEventLis
   // Moved on: pick the next round (the final round is first, since it's the most common next step after a screen)
   const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId);
   if (!iv) { setCallOutcome('next'); return; }
-  const keys = Object.keys(st.stages); const order = ['final', ...keys.filter((k) => k !== 'final' && k !== iv.stage)];
+  const keys = Object.keys(st.stages); const order = ['final', ...keys.filter((k) => k !== 'final')].filter((k) => k !== iv.stage); // never the round you just did
   $('callNextStage').innerHTML = order.map((k) => `<option value="${k}">${esc(st.stages[k])}</option>`).join('');
   $('callNextPick').hidden = false;
 }));
 $('callNextGo').addEventListener('click', () => setCallOutcome('next', $('callNextStage').value));
-async function showTally() {
-  const t = await api.callTally(); const n = t.next + t.rejected + t.offer;
-  const text = n ? `So far ${t.next + t.offer} moved on, ${t.rejected} didn't${t.offer ? `, ${t.offer} offer${t.offer === 1 ? '' : 's'} 🎉` : ''}.` : '';
-  $('callTally').textContent = text; $('ivTally').textContent = text; $('ivTally').hidden = !text;
+// Past interviews: one row per interview, with its rounds, its calls and how it ended.
+const PAST_WORD = { offer: 'Offer 🎉', rejected: "Didn't get it", open: 'Waiting to hear', done: 'No result yet' };
+async function showPast() {
+  const [rows, st] = await Promise.all([api.callsPast(), api.iv.state()]);
+  const n = (k) => rows.filter((r) => k.includes(r.result)).length;
+  const stat = (num, label, cls = '') => `<div class="paststat ${cls}"><b>${num}</b><span>${label}</span></div>`;
+  $('pastStats').innerHTML = stat(rows.length, rows.length === 1 ? 'interview' : 'interviews') + stat(n(['offer']), n(['offer']) === 1 ? 'offer' : 'offers', 'offer') + stat(n(['rejected']), "didn't get it") + stat(n(['open', 'done']), 'no result yet');
+  $('pastStats').hidden = !rows.length;
+  const day = (t) => (t ? new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date');
+  const path = (r) => r.rounds.map((x) => `<span class="rstep ${x.outcome}">${esc(window.shortStage(x.stage, st.stages))} ${x.outcome === 'rejected' ? '✗' : '✓'}</span>`)
+    .concat(r.result === 'open' && r.stage ? [`<span class="rstep now">${esc(window.shortStage(r.stage, st.stages))}</span>`] : []).join('<span class="rarrow" aria-hidden="true">→</span>') || '<span class="muted small">No rounds marked</span>';
+  $('pastRows').innerHTML = rows.length ? `<table class="pasttable"><thead><tr><th>Interview</th><th>Rounds</th><th>Last date</th><th>Call reports</th><th>Result</th></tr></thead><tbody>${rows.map((r) => `<tr>
+      <td class="pname">${r.ivId ? `<button type="button" class="linkbtn" data-past-iv="${esc(r.ivId)}" title="Open this interview">${esc(shortCompany(r.company))}</button>` : `<b>${esc(r.company)}</b>`}${r.role ? `<span class="muted small">${esc(r.role)}</span>` : ''}</td>
+      <td><div class="pathrow">${path(r)}</div></td>
+      <td class="pdate">${day(r.at)}</td>
+      <td>${r.calls.length ? r.calls.map((c) => `<button type="button" class="linkbtn small" data-past-call="${esc(c.id)}" title="${esc(c.title)}">${esc(new Date(c.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }))} report</button>`).join('') : '<span class="muted small">None</span>'}</td>
+      <td>${resultBadge(r.result, PAST_WORD[r.result])}${['open', 'done'].includes(r.result) && r.ivId ? `<button type="button" class="linkbtn small addres" data-past-iv="${esc(r.ivId)}">Add the result</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">No past interviews yet. After a real interview, it shows here with how it went.</p>';
+  $('pastRows').querySelectorAll('[data-past-iv]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.pastIv); if (window.IV) await window.IV.reload(b.dataset.pastIv); showTab('questions'); }));
+  $('pastRows').querySelectorAll('[data-past-call]').forEach((b) => b.addEventListener('click', async () => { callId = b.dataset.pastCall; reportLoading = true; showTab('report'); reportLoading = false; await showCalls(callId, true); }));
 }
-showTally();
 $('callAnalyzeBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callAnalyzeBtn'); b.disabled = true; b.textContent = 'Analyzing...';
   const r = await api.callAnalyze(CALL.id); b.disabled = false; b.textContent = 'Find questions and tips';
