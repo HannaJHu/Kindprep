@@ -2266,5 +2266,4 @@ label.check > input.switch { margin-top: 0; }
 @keyframes glGlow { 0% { opacity: 0; transform: scale(.6); } 35% { opacity: 1; transform: scale(1.1); } 100% { opacity: .35; transform: scale(1); } }
 .fallfleck { position: absolute; transform: rotate(45deg); border-radius: 1px; animation: glFall .85s ease-in forwards; }
 @keyframes glFall { 0% { opacity: 1; transform: translate(0, 0) rotate(45deg) scale(1); } 40% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--dx), 46px) rotate(225deg) scale(.4); } }
-.squadtile[data-squad="fizzi"] { border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, #ff9ad2, #cfa3ff, #74d8f0, #ffd84d) border-box; }
-.squadtile[data-squad="fizzi"][aria-pressed="true"] { border-color: var(--accent); }
+.squadtile.ownpic .row { justify-content: center; }

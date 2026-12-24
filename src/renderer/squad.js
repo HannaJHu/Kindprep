@@ -161,8 +161,10 @@
     const all = [...CAST.map((c) => c.id), ...custom];
     let pool = (S.squadPicks || []).filter((id) => all.includes(id));
     const surprise = !pool.length; if (surprise) pool = all.filter((id) => id !== RARE); // none picked = surprise me
-    const n = Math.max(1, Math.min(4, Number(S.squadCount) || 3, pool.length));
-    const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, n);
+    const n = Math.max(1, Math.min(4, Number(S.squadCount) || 3)); const mix = (list) => [...list].sort(() => Math.random() - 0.5);
+    // Your picks come first. Picked fewer than the number that walk in? Others fill the empty spots.
+    const chosen = mix(pool).slice(0, n); const friends = mix(all.filter((id) => id !== RARE && !chosen.includes(id)));
+    const picks = mix([...chosen, ...friends.slice(0, n - chosen.length)]);
     const lucky = surprise && (test || rareTurn()); if (lucky) picks[Math.floor(Math.random() * picks.length)] = RARE;
 
     const stage = document.createElement('div'); stage.className = 'squad'; document.body.appendChild(stage);
