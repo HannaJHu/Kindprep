@@ -343,13 +343,16 @@ function removeFromList(key, at, text) {
 }
 // ---------- what I learned (style notes from practice) ----------
 function renderLearned(list) {
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#learnedList')) return; // don't redraw while you type
+  if (document.activeElement && document.activeElement.closest && document.activeElement.matches('#learnedList input')) return; // don't redraw while you type
   $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" aria-label="What the app learned" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button data-lsave="1">Save</button><button class="ghost" data-ldel="${esc(n.id)}" data-hold="Hold to delete" title="Press and hold to delete">Delete</button></div>`).join('')
     : '<p class="muted">Nothing yet. Practice a few questions and this list fills in by itself.</p>';
   $('learnedList').querySelectorAll('.learned').forEach((row) => {
     const inp = row.querySelector('input'); const id = row.dataset.id;
     SaveBtn(row.querySelector('[data-lsave]'), { read: () => inp.value.trim(), fields: [inp], auto: true,
-      write: (text) => api.saveSettings({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) }).then((s) => { S = s; }) });
+      write: (text) => { // an emptied box is you retyping it, not a delete (Delete has its own button)
+        if (!text) return Promise.resolve();
+        return api.saveSettings({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)) }).then((s) => { S = s; });
+      } });
   });
   $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => removeFromList('styleNotes', (S.styleNotes || []).findIndex((n) => n.id === b.dataset.ldel), 'Deleted the note.')));
 }
@@ -500,16 +503,23 @@ document.querySelectorAll('#tab-settings [data-logo="codex"] svg').forEach((svg,
 
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
+const SHORTCUT_NAMES = { triggerAccelerator: 'Extra key', panicAccelerator: 'Stop and hide', expandAccelerator: 'Expand', nextMatchAccelerator: 'Next match', screenAccelerator: 'Screen help', regenAccelerator: 'New answer' };
 for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator', 'screenAccelerator']) {
   $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return; // Tab moves on, it is never the shortcut
     e.preventDefault();
+    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) { $(id).blur(); return; }
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
     if (e.key === 'Backspace' || e.key === 'Delete') { $(id).value = ''; save({ [id]: '' }); return; }
     const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
     // With Shift, the number keys give ! @ # and so on: use the number itself.
     const key = /^Digit\d$/.test(e.code || '') ? e.code.slice(5) : NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
     const acc = [...mods, key].join('+');
-    $(id).value = acc; save({ [id]: acc });
+    // A plain letter would stop working in every other app, so it needs Ctrl or Alt with it.
+    if (!e.ctrlKey && !e.altKey && !/^(F([1-9]|1\d|2[0-4])|ScrollLock|Pause|Insert)$/.test(e.key)) { warn('Hold Ctrl or Alt with that key, so it still works in your other apps.'); return; }
+    const taken = Object.entries(SHORTCUT_NAMES).find(([k]) => k !== id && S && S[k] && S[k].toLowerCase() === acc.toLowerCase());
+    if (taken) { warn(`${acc} is already the key for "${taken[1]}". Pick a different one.`); return; }
+    $(id).value = acc; warn(''); save({ [id]: acc });
   });
 }
 
@@ -538,7 +548,7 @@ const keysBtn = SaveBtn($('saveKeys'), { read: () => KEY_BOXES.map(([, id]) => $
       const r = await api.setKey(name, v);
       if (!r.ok) bad = r.error || 'Could not save key.'; else $(id).value = '';
     }
-    refreshKeys(); if (bad) throw new Error(bad);
+    await refreshKeys(); if (bad) throw new Error(bad); // wait first: refreshKeys clears the message bar
   } });
 keysBtn.reset('');
 for (const [, id] of KEY_BOXES) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); keysBtn.save(); } });
@@ -552,7 +562,11 @@ $('bgFile').addEventListener('change', async (e) => {
 });
 
 // ---------- my files ----------
+// Reading a big PDF takes a moment: look again until every file is read.
+let filesTimer = 0;
+function loadFiles() { return api.listKnowledge().then(showFiles); }
 function showFiles(files) {
+  clearTimeout(filesTimer); if (files.some((f) => f.chars == null)) filesTimer = setTimeout(loadFiles, 1500);
   const total = files.reduce((a, f) => a + f.bytes, 0);
   const read = (f) => (f.chars == null ? 'reading...' : f.chars ? `read ${f.chars.toLocaleString()} letters` : 'no text found (a scan? attach a screenshot instead)');
   $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB · ${read(f)}</span><button class="ghost" data-rm="${esc(f.name)}" data-hold="Hold to remove" title="Press and hold to remove this file">Remove</button></div>`).join('') : 'No files yet';
@@ -578,7 +592,7 @@ $('copyPrompt').addEventListener('click', () => {
   $('exportPrompt').select(); document.execCommand('copy');
   $('copied').textContent = 'Copied'; setTimeout(() => { $('copied').textContent = ''; }, 2000);
 });
-api.listKnowledge().then(showFiles);
+loadFiles();
 // Get the audio engine ready a moment after the window opens (the mic stays off), so Start is quick.
 setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 
@@ -899,12 +913,14 @@ function callRow(c) {
       <span class="cmeta muted small">${meta}</span>${tag}
       ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</div>`;
 }
+// The day on your clock, not the UTC day (an evening call in California is already tomorrow in UTC).
+const localDay = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function renderCallCards(focusId) {
   const term = $('callSearch').value.trim().toLowerCase();
   const minW = Number($('fWords').value) || 0; const from = $('fFrom').value; const to = $('fTo').value;
   const list = CALLS.filter((c) => (!term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term))
     && ((c.kind === 'real' && $('fReal').checked) || (c.kind !== 'real' && $('fPractice').checked))
-    && (c.words || 0) >= minW && (!from || String(c.startedAt).slice(0, 10) >= from) && (!to || String(c.startedAt).slice(0, 10) <= to));
+    && (c.words || 0) >= minW && (!from || localDay(c.startedAt) >= from) && (!to || localDay(c.startedAt) <= to));
   const filtered = minW || from || to || !$('fReal').checked || !$('fPractice').checked;
   $('callFilterBtn').textContent = filtered ? 'Filters on' : 'Filters'; $('callFilterBtn').classList.toggle('active', filtered);
   const groups = [['real', 'Real interviews'], ['practice', 'Practice'], ['other', 'Other calls']]
@@ -1001,7 +1017,9 @@ function renderOutcome(c) {
 function renderKind(c) { document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.kind === c.kind)); }
 document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventListener('click', async () => {
   if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
-  CALL.kind = b.dataset.kind; renderKind(CALL); renderOutcome(CALL); if (CALL.kind !== 'real') $('callNextPick').hidden = true; const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
+  CALL.kind = b.dataset.kind; renderKind(CALL); renderOutcome(CALL); if (CALL.kind !== 'real') $('callNextPick').hidden = true; 
+  const id = CALL.id; await reloadOutcomes(); const c = CALLS.find((x) => x.id === id); // the switch can change which call holds the result
+  if (c && CALL && CALL.id === id) { CALL.outcome = c.outcome; renderOutcome(CALL); }
 }));
 // One result can change other calls and the interview too, so read them again.
 async function reloadOutcomes() { CALLS = await api.callsList(); renderCallCards(); if (window.IV) await window.IV.reload(); }
@@ -1090,7 +1108,7 @@ function buildModelMenus(catalog) {
 api.aiCatalog().then(({ catalog, version }) => {
   buildModelMenus(catalog); $('version').textContent = `Version ${version}`;
   return api.getSettings();
-}).then((s) => { fill(s); refreshKeys(); renderArenaPicks(); renderBoard(); });
+}).then((s) => { fill(s); modelState(); refreshKeys(); renderArenaPicks(); renderBoard(); });
 
 // ---------- library and prep packs ----------
 let CAT = { chats: [], notes: [], folders: [], packs: [], activePack: '' };
@@ -1304,7 +1322,8 @@ function renderMyWords(list) {
   const key = JSON.stringify(list); if (box.dataset.key === key) return; box.dataset.key = key;
   box.innerHTML = list.length ? list.map((w) => `<span class="wordchip">${esc(w)}<button type="button" class="wordx" data-word="${esc(w)}" aria-label="Remove ${esc(w)}" title="Remove">×</button></span>`).join('')
     : '<span class="muted small">None yet. Add names and project words, like HyperXite or Halbach array.</span>';
-  box.querySelectorAll('[data-word]').forEach((b) => b.addEventListener('click', () => save({ myWords: (S.myWords || []).filter((x) => wordKey(x) !== wordKey(b.dataset.word)) })));
+  box.querySelectorAll('[data-word]').forEach((b) => b.addEventListener('click', () => { const k = wordKey(b.dataset.word); const old = String(S.keyterms || '').split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+    save({ myWords: (S.myWords || []).filter((x) => wordKey(x) !== k), ...(old.some((w) => wordKey(w) === k) ? { keyterms: old.filter((w) => wordKey(w) !== k).join(', ') } : {}) }); })); // also from the older list, or it would come back
 }
 function addMyWords(words) {
   const cur = [...(S.myWords || [])];
@@ -1569,7 +1588,7 @@ api.onArena((a) => {
 });
 
 // Shared with the setup guide (guide.js).
-window.RM = { save, showTab, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };
+window.RM = { save, showTab, showCatalog, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };
 
 // ---------- test my keys ----------
 $('testKeys').addEventListener('click', async () => {
@@ -1616,7 +1635,7 @@ $('sideUpdateReady').addEventListener('click', () => { showTab('settings'); setS
 let upMode = 'upcoming';
 const ago = (iso) => {
   const d = new Date(iso); if (Number.isNaN(+d)) return '';
-  const days = Math.floor((Date.now() - d) / 86400000);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000); // calendar days
   return days <= 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 // Home stats. Pace and streak only show once they mean something; all zero (a new install) shows one gentle line.

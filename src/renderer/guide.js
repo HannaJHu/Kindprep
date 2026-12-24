@@ -73,7 +73,8 @@
         const run = async (kind) => {
           $('gMsgI').textContent = 'Reading. Big exports can take a minute...'; $('gMsgI').className = 'muted';
           const r = await api.lib.importExport(kind);
-          $('gMsgI').textContent = r.canceled ? '' : r.ok ? `Done. You now have ${r.chats} chats in your library.` : r.error;
+          $('gMsgI').textContent = r.canceled ? '' : r.ok ? `Done. You now have ${r.chats} ${r.chats === 1 ? 'chat' : 'chats'} in your library.` : r.error;
+          if (r.ok) { window.RM.showCatalog(await api.lib.catalog()); window.RM.refreshHome(); }
           $('gMsgI').className = r.ok ? 'ok-msg' : 'muted';
         };
         $('gImport').addEventListener('click', () => run('files'));
@@ -85,7 +86,7 @@
       title: 'Your fact sheet',
       html: () => `<p class="lead">This is the most important step. It holds your projects, exact numbers and products. The AI never guesses a number that isn't here.</p>
         <ol><li>Open <b>My facts</b>.</li><li>Click <b>Draft it from my files and chats</b>. It reads your chats and files (a few cents).</li>
-        <li>Fix any wrong numbers, then click <b>Save fact sheet</b>.</li></ol>`,
+        <li>Fix any wrong numbers. Your changes save by themselves. If you see <b>Save now</b>, click it.</li></ol>`,
       next: async () => true,
     },
     {
@@ -99,8 +100,8 @@
       title: "You're ready",
       html: () => `<p class="lead">Here's how to use it on a call.</p>
         <ol><li>Put on <b>headphones</b>.</li><li>Click <b>Start call</b>. Pick which interview this is, and if it is real or practice.</li>
-        <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound. You can also click any line in the Live call transcript to answer it.</li>
-        <li>A bold line shows first. Your full answer follows below it. Yellow wavy numbers mean "double check".</li>
+        <li>When they ask something, tap <b>Right Ctrl</b> or click the <b>Get answer</b> button on your screen. It makes no sound. You can also click any line in the Live call transcript to answer it.</li>
+        <li>Your answer shows in the captions, a few lines at a time. Yellow wavy numbers mean "double check".</li>
         <li>Before a real call, share your screen in a test Zoom. Make sure the captions don't show. Share a <b>window</b>, not your whole screen.</li></ol>
         <p class="muted small">Home shows what's still left to set up.</p>`,
       next: async () => { await window.RM.save({ setupDone: true }); return true; },
