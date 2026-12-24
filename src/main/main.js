@@ -878,7 +878,8 @@ async function askAnswer(source, line = '') {
     // 1. Try backups for the whole answer: your backup AI first, then any other AI you have a key for.
     //    If one is busy or out of credit, the next one gets a turn.
     const cat = liveCatalog();
-    const backups = [...new Set([settings.backupModel, ...Object.keys(cat).filter((p) => p !== 'codex').map((p) => cat[p].models[0])])]
+    // Backup AI set to None: nothing else sees the question.
+    const backups = !settings.backupModel ? [] : [...new Set([settings.backupModel, ...Object.keys(cat).filter((p) => p !== 'codex').map((p) => cat[p].models[0])])]
       .filter((m) => m && keys[providers.providerOf(m)] && ![settings.fastModel, settings.smartModel].includes(m));
     for (const bm of backups) {
       both('answer', { state: 'backup', model: bm, reason });
@@ -1021,6 +1022,10 @@ function setupIPC() {
     if (problem) return { ok: false, error: problem }; // the old saved key stays
     try { store.setKey(name, key); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
+  ipcMain.handle('key:remove', (_e, name) => {
+    if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
+    try { store.setKey(name, ''); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('key:status', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.hasKey(k)])));
   ipcMain.handle('key:hints', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.keyHint(k)])));
 
@@ -1144,7 +1149,16 @@ function setupIPC() {
     if (!iv.id) attachments.move('posting:new', `posting:${saved.id}`); // files attached while the interview was new
     return ivState();
   });
-  ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
+  // Deletes the interview for real: its job-post files and the pictures no other question uses go too.
+  ipcMain.handle('iv:delete', (_e, id) => {
+    const iv = interviews.get(id); if (!iv || iv.general) return ivState();
+    const pics = [...new Set((iv.questions || []).flatMap((q) => (q.pictures || []).map((p) => p.file)).filter(Boolean))];
+    interviews.deleteInterview(id);
+    for (const a of attachments.list(`posting:${id}`)) attachments.remove(a.id);
+    const left = JSON.stringify(interviews.data);
+    for (const f of pics) if (!left.includes(JSON.stringify(f))) try { fs.unlinkSync(path.join(picturesDir(), path.basename(f))); } catch { /* already gone */ }
+    return ivState();
+  });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
   // The interview this call is for (Start call question, Join call, or the switcher during a call). kind: 'real' | 'practice'.
   ipcMain.handle('iv:live', (_e, id, kind, stage) => { interviews.choose(id, kind === 'practice' ? 'practice' : 'real', stage || ''); return ivState(); });
@@ -1922,6 +1936,11 @@ function setupIPC() {
     if (!['real', 'practice'].includes(kind)) return { ok: false, error: 'Unknown tag.' };
     try { const { f, r } = readCall(id); r.kind = kind; fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true }; } catch { return { ok: false, error: 'This call file could not be read.' }; }
   });
+  // Deletes one call: its transcript, report and coaching. Only a .json file inside the calls folder.
+  ipcMain.handle('calls:delete', (_e, id) => {
+    const name = path.basename(String(id || '')); if (!/^[^\\/:]+\.json$/.test(name)) return { ok: false, error: 'Unknown call.' };
+    try { fs.unlinkSync(path.join(callsDir(), name)); return { ok: true }; } catch (e) { return e.code === 'ENOENT' ? { ok: true } : { ok: false, error: 'This call could not be deleted. Close any app that has it open and try again.' }; }
+  });
   ipcMain.handle('calls:tally', () => {
     const t = { next: 0, rejected: 0, offer: 0 };
     for (const f of (() => { try { return fs.readdirSync(callsDir()).filter((x) => x.endsWith('.json')); } catch { return []; } })()) {
@@ -2251,7 +2270,7 @@ app.whenReady().then(() => {
   perf.init(app.getPath('userData'));
   perf.log('app.start', { version: require('../../package.json').version, displays: screen.getAllDisplays().length });
   app.on('will-quit', () => perf.flush());
-  updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
+  updater.startUpdater((state) => send(panel, 'status', { update: state }), { busy: () => Boolean(call) }); setupIPC(); createWindows(); setupTriggers();
   // The library search lives in its own helper process: it loads the saved index (or builds it once) off the main process.
   library.startHelper({ log: perf.log, fork: () => require('electron').utilityProcess.fork(helperScript('library-host.js'), [], { serviceName: 'Kindprep library' }) });
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

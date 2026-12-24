@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('rm', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
   setKey: (name, value) => ipcRenderer.invoke('key:set', name, value),
+  removeKey: (name) => ipcRenderer.invoke('key:remove', name), // 1.0.17
   keyStatus: () => ipcRenderer.invoke('key:status'),
   keyHints: () => ipcRenderer.invoke('key:hints'),
   startCall: () => ipcRenderer.invoke('call:start'),
@@ -35,6 +36,7 @@ contextBridge.exposeInMainWorld('rm', {
   callsList: () => ipcRenderer.invoke('calls:list'),
   callGet: (id) => ipcRenderer.invoke('calls:get', id),
   callRename: (id, title) => ipcRenderer.invoke('calls:rename', id, title),
+  callDelete: (id) => ipcRenderer.invoke('calls:delete', id), // 1.0.17
   callSpeakers: (id) => ipcRenderer.invoke('calls:speakers', id),
   callAnalyze: (id) => ipcRenderer.invoke('calls:analyze', id),
   callOutcome: (id, outcome, stage) => ipcRenderer.invoke('calls:outcome', id, outcome, stage),

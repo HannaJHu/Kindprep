@@ -33,7 +33,7 @@ test('the AI is told the rules and swaps', () => {
   const p = promptRules({ wordSwaps: 'team captain -> team lead', answerRules: 'Call it a project.' });
   assert.match(p, /Call it a project/); assert.match(p, /Never say "team captain". Say "team lead"/);
   // 1.0.11: the team lead swap and the no-class rule are always on
-  const d = promptRules({}); assert.match(d, /team captain/); assert.match(d, /class, course/);
+  assert.equal(promptRules({}), ''); // nothing built in for new users
 });
 
 test('a re-import can replace old kept answers, and keeps them in history', () => {
@@ -54,8 +54,12 @@ test('a re-import can replace old kept answers, and keeps them in history', () =
   assert.ok(q.history.some((h) => h.full === 'I was team captain.'));
 });
 
-test('1.0.11: team captain becomes team lead even with no swaps typed', () => {
-  const { withBuiltIns, swapAll } = require('../src/main/swaps');
-  assert.equal(swapAll('I was team captain of six engineers.', withBuiltIns({})), 'I was team lead of six engineers.');
-  assert.equal(withBuiltIns({ wordSwaps: 'team captain -> project lead' }).filter((s) => /captain/.test(s.from)).length, 1);
+test('1.0.17: the old always-on rules live in that person\'s own settings; new users start with none', () => {
+  const { keepOldRules, withBuiltIns } = require('../src/main/swaps');
+  assert.equal(swapAll('I was team captain.', withBuiltIns({})), 'I was team captain.');
+  const old = { wordSwaps: 'captain -> lead', answerRules: 'Be brief.' }; keepOldRules(old); const once = { ...old }; keepOldRules(old);
+  assert.deepEqual(old, once); // running it twice adds nothing
+  assert.equal(swapAll('I was team captain of six engineers.', withBuiltIns(old)), 'I was team lead of six engineers.');
+  assert.match(promptRules(old), /class, course/); assert.match(promptRules(old), /Be brief/);
+  const own = { wordSwaps: 'team captain -> project lead' }; keepOldRules(own); assert.equal(withBuiltIns(own).length, 1);
 });

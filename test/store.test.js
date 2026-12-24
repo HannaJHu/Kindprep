@@ -57,7 +57,7 @@ test('catches common key paste mistakes', () => {
 
 test('shows only the start and end of a saved key', () => {
   store.setKey('anthropic', `sk-ant-api03-${'x'.repeat(80)}WXYZ`);
-  assert.equal(store.keyHint('anthropic'), 'sk-ant-api…WXYZ');
+  assert.equal(store.keyHint('anthropic'), 'ends in WXYZ');
 });
 
 test('0.9.1: follow-up settings only add defaults, and saved values win', () => {

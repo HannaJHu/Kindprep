@@ -533,12 +533,16 @@ async function refreshKeys() {
   const tag = (name, need) => (k[name] ? `(saved: ${h[name]})` : need ? '(needed)' : '(optional)');
   $('kA').textContent = tag('anthropic', true); $('kD').textContent = tag('deepgram', S ? S.sttEngine === 'deepgram' : true);
   $('kG').textContent = tag('gemini'); $('kO').textContent = tag('openai'); $('kQ').textContent = tag('groq');
+  document.querySelectorAll('[data-keydel]').forEach((b) => { b.hidden = !k[b.dataset.keydel]; });
   if (S && Object.keys(CATALOG).length) renderArenaPicks();
   refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
   warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On this laptop (free)" in Settings.' : '', 'settings');
 }
 // Save keys: on when a key box has something in it. The boxes empty after saving (keys are never shown again).
+document.querySelectorAll('[data-keydel]').forEach((b) => b.addEventListener('click', async (e) => {
+  e.preventDefault(); const r = await api.removeKey(b.dataset.keydel); await refreshKeys(); if (!r.ok) warn(r.error || 'That key could not be removed.');
+}));
 const KEY_BOXES = [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']];
 const keysBtn = SaveBtn($('saveKeys'), { read: () => KEY_BOXES.map(([, id]) => $(id).value.trim()).join(''), fields: KEY_BOXES.map(([, id]) => $(id)),
   write: async () => {
@@ -599,7 +603,17 @@ setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 // ---------- call ----------
 // Start call: the mic and their audio start opening the moment she clicks, while she reads the "Before you start"
 // check (opening a mic on Windows can take over a second). Nothing is sent anywhere until she clicks Start;
-// Cancel turns them off again. With "Don't ask me again" ticked, the call starts right away.
+// Cancel turns them off again. With "Don't ask me again for practice" ticked, only real calls show the check.
+// The check itself. withPick: also ask which interview this is (not when that was just answered).
+function openConsent(withPick) {
+  const ask = withPick;
+  $('consentWhere').textContent = S.sttEngine === 'local' ? 'The sound of this call stays on this laptop. The words, including what the other person says, and your notes go to the AI you picked, such as Claude.'
+    : 'Kindprep sends the sound of this call, including the other person\'s voice, to Deepgram to turn it into words. The words and your notes then go to the AI you picked, such as Claude.';
+  $('interviewNote').hidden = S.mode !== 'interview-practice';
+  $('consentPick').hidden = !ask; $('consentRememberRow').hidden = !ask; if (ask) window.IV.renderCallPick($('consentPick'));
+  $('consentOk').checked = false; $('consentRemember').checked = false; $('consentGo').disabled = true;
+  consentGoing = false; $('consent').showModal();
+}
 let consentGoing = false;
 let goPending = false; // Start was clicked in the check and the interview pick is being saved (a few ms): a second click waits
 $('callBtn').addEventListener('click', () => {
@@ -610,14 +624,10 @@ $('callBtn').addEventListener('click', () => {
   // One question first: which interview is this? (Its answer holds for this call only.)
   // Sales calls have no interview, so there is nothing to ask.
   const ask = S.mode !== 'sales' && window.IV;
-  if (S && S.consentRemembered) {
-    if (!ask) { beginCall(); return; }
+  if (S && S.consentRemembered && ask) { // 1.0.17: remembered for practice only. A real call always asks.
     window.IV.renderCallPick($('callPickBox')); consentGoing = false; $('callPickDlg').showModal(); $('callPickGo').focus(); return;
   }
-  $('interviewNote').hidden = S.mode !== 'interview-practice';
-  $('consentPick').hidden = !ask; if (ask) window.IV.renderCallPick($('consentPick'));
-  $('consentOk').checked = false; $('consentRemember').checked = false; $('consentGo').disabled = true;
-  consentGoing = false; $('consent').showModal();
+  openConsent(ask);
 });
 $('consentOk').addEventListener('change', () => { $('consentGo').disabled = !$('consentOk').checked; });
 $('consentCancel').addEventListener('click', () => $('consent').close());
@@ -636,7 +646,8 @@ $('callPickCancel').addEventListener('click', () => $('callPickDlg').close());
 $('callPickGo').addEventListener('click', async () => {
   if (goPending) return;
   consentGoing = true; goPending = true; $('callPickDlg').close();
-  try { await window.IV.applyCallPick($('callPickBox')); } finally { goPending = false; }
+  let p = null; try { p = await window.IV.applyCallPick($('callPickBox')); } finally { goPending = false; }
+  if (p && p.kind === 'real') { openConsent(false); return; }
   beginCall();
 });
 $('consentAgain').addEventListener('click', () => save({ consentRemembered: false }));
@@ -994,6 +1005,13 @@ async function saveRename() {
 }
 $('callRename').addEventListener('click', startRename);
 $('callBack').addEventListener('click', () => { callView(false); renderCallCards(); });
+// Delete: gone from the list at once, and from this laptop when the Undo bar closes.
+$('callDelete').addEventListener('click', () => {
+  const id = callId; if (!id) return; const c = CALLS.find((x) => x.id === id);
+  callId = ''; showCalls();
+  window.Undo.offer({ text: `Deleted ${c && c.title ? `"${String(c.title).slice(0, 50)}"` : 'the call'}.`, hide: [`#callCards [data-call="${CSS.escape(id)}"]`],
+    commit: async () => { const r = await api.callDelete(id); await showCalls(callId, !$('callDetailView').hidden); if (!r.ok) throw new Error(r.error); } });
+});
 $('callPdfBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callPdfBtn'); b.disabled = true; b.textContent = 'Making it...';
   const r = await api.callPdf(CALL.id); b.disabled = false; b.textContent = 'Save as PDF'; if (!r.ok) warn(r.error); else progOk(b);
@@ -1627,7 +1645,7 @@ function showUpdate(u) {
   $('version').textContent = `Version ${u.current}${u.status === 'ready' ? ` (${u.latest} ready)` : ''}`;
 }
 $('updateCheck').addEventListener('click', async () => { $('updateState').textContent = 'Checking for updates...'; showUpdate(await api.updateCheck()); });
-$('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; await api.updateInstall(); });
+$('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; if (!(await api.updateInstall())) $('updateState').textContent = inCall ? 'Finish your call first. Then update.' : 'The update is not ready yet.'; });
 api.updateState().then(showUpdate);
 $('sideUpdateReady').addEventListener('click', () => { showTab('settings'); setSection('help'); });
 

@@ -10,26 +10,30 @@ let notify = () => {};
 
 function set(patch) { state = { ...state, ...patch }; notify(state); }
 
-function startUpdater(onStatus) {
-  notify = onStatus;
+let busy = () => false; // in a call: never download or restart then
+function startUpdater(onStatus, opts = {}) {
+  notify = onStatus; busy = opts.busy || busy;
   if (!app.isPackaged) { set({ status: 'dev', message: 'Updates only run in the installed app.' }); return; }
   try { ({ autoUpdater } = require('electron-updater')); } catch { set({ status: 'error', message: 'The updater is missing.' }); return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('checking-for-update', () => set({ status: 'checking', message: 'Checking for updates...' }));
-  autoUpdater.on('update-not-available', (i) => set({ status: 'latest', latest: i.version, message: `You have the newest version (${state.current}).` }));
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.on('checking-for-update', () => { if (state.status !== 'ready') set({ status: 'checking', message: 'Checking for updates...' }); });
+  autoUpdater.on('update-not-available', (i) => { // also when a version was taken back: it must not install itself on close
+    autoUpdater.autoInstallOnAppQuit = false; set({ status: 'latest', latest: i.version, message: `You have the newest version (${state.current}).` }); });
   autoUpdater.on('update-available', (i) => set({ status: 'downloading', latest: i.version, message: `Downloading version ${i.version}...` }));
   autoUpdater.on('download-progress', (p) => set({ status: 'downloading', message: `Downloading version ${state.latest}... ${Math.round(p.percent)}%` }));
-  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', latest: i.version, message: `Version ${i.version} is ready. Click "Update now", or it installs when you close Kindprep.` }));
-  autoUpdater.on('error', (e) => set({ status: 'error', message: `Could not check for updates (${String(e?.message || e).slice(0, 120)}). Check your internet.` }));
+  autoUpdater.on('update-downloaded', (i) => { autoUpdater.autoInstallOnAppQuit = true; set({ status: 'ready', latest: i.version, message: `Version ${i.version} is ready. Click "Update now", or it installs when you close Kindprep.` }); });
+  autoUpdater.on('error', (e) => { if (state.status !== 'ready') set({ status: 'error', message: `Could not check for updates (${String(e?.message || e).slice(0, 120)}). Check your internet.` }); });
   check();
   setInterval(check, 6 * 60 * 60 * 1000);
 }
 
-function check() { if (autoUpdater) autoUpdater.checkForUpdates().catch(() => {}); return state; }
+function check() { if (autoUpdater && !busy()) autoUpdater.checkForUpdates().catch(() => {}); return state; }
 
 // Closes the app, installs the new version, and opens it again.
 function installNow() {
+  if (busy()) return false;
   if (autoUpdater && state.status === 'ready') { setImmediate(() => autoUpdater.quitAndInstall(true, true)); return true; }
   return false;
 }

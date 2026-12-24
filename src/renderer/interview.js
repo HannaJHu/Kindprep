@@ -1074,6 +1074,7 @@
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'hidden'}>Add to Google Calendar</button>
             <button class="ghost" data-pdf="${x.id}" data-progress ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>
             ${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done. Open it again' : 'Mark as done'}</button>`}
+            <button class="ghost" data-ivdel="${x.id}" data-hold="Hold to delete">Delete interview</button>
           </div></details></div></div>`;
     }).join('') : `<p class="muted">${realIvs().length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     // About me: pinned first. Questions about you, your resume, projects and diagrams, used in every interview.
@@ -1087,6 +1088,11 @@
         <div class="ivcardbtns"><button class="ghost" data-openp="${g.id}">Practice</button></div></div>`);
     }
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
+    $('ivCards').querySelectorAll('[data-ivdel]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.ivdel; const iv = ST.interviews.find((x) => x.id === id); b.closest('details').open = false;
+      window.Undo.offer({ text: `Deleted ${iv ? shortCo(iv.company) : 'the interview'} and its questions. Its call reports stay.`, hide: [`#ivCards .ivcard:has([data-ivdel="${CSS.escape(id)}"])`],
+        commit: async () => { if (pset === id) { pset = ''; psetChosen = false; } render(await api.iv.remove(id)); } });
+    }));
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
     $('ivCards').querySelectorAll('[data-openp]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openp, 'practice')));
     $('ivCards').querySelectorAll('[data-when]').forEach((el) => {

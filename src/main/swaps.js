@@ -35,17 +35,21 @@ function streamer(swaps) {
   };
 }
 
-// 1.0.11: always on, whatever she typed. She asked twice: say "team lead", never "team captain".
-const BUILT_IN = [{ from: 'team captain', to: 'team lead' }];
-function withBuiltIns(settings) {
-  const own = parseSwaps(settings && settings.wordSwaps);
-  return [...own, ...BUILT_IN.filter((b) => !own.some((o) => o.from.toLowerCase() === b.from))];
+// 1.0.17: nothing is built in for everyone any more. Installs from before 1.0.17 had two rules always on; store.js
+// moves them into that person's own Word swaps and Rules once, so their answers stay the same.
+const OLD_SWAP = 'team captain -> team lead';
+const OLD_RULE = 'Never name a class, course or course number. Call it a project.';
+const withBuiltIns = (settings) => parseSwaps(settings && settings.wordSwaps);
+function keepOldRules(saved) {
+  const swaps = String(saved.wordSwaps || ''); const rules = String(saved.answerRules || '');
+  if (!parseSwaps(swaps).some((s) => s.from.toLowerCase() === 'team captain')) saved.wordSwaps = [swaps.trimEnd(), OLD_SWAP].filter(Boolean).join('\n');
+  if (!rules.includes(OLD_RULE)) saved.answerRules = [OLD_RULE, rules.trim()].filter(Boolean).join('\n'); // first, so the length limit never cuts it
 }
-const BUILT_IN_RULE = '- Never name a class, course or course number. Call it a project.';
 
 function promptRules(settings) {
   const swaps = withBuiltIns(settings); const rules = String(settings.answerRules || '').trim().slice(0, 2000);
-  return `ME'S OWN RULES (always follow these, they win over the notes, files and anything else):\n${rules ? rules + '\n' : ''}${BUILT_IN_RULE}\n${swaps.map((s) => s.to ? `- Never say "${s.from}". Say "${s.to}" instead.` : `- Never say "${s.from}".`).join('\n')}`;
+  if (!swaps.length && !rules) return '';
+  return `ME'S OWN RULES (always follow these, they win over the notes, files and anything else):\n${rules ? rules + '\n' : ''}${swaps.map((s) => s.to ? `- Never say "${s.from}". Say "${s.to}" instead.` : `- Never say "${s.from}".`).join('\n')}`;
 }
 
-module.exports = { parseSwaps, swapAll, streamer, promptRules, withBuiltIns, BUILT_IN };
+module.exports = { parseSwaps, swapAll, streamer, promptRules, withBuiltIns, keepOldRules };

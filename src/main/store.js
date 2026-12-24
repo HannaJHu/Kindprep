@@ -3,11 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const { keepOldRules } = require('./swaps');
 
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain', '.kicad_pcb': 'text/plain', '.kicad_sch': 'text/plain' };
 
 const DEFAULTS = {
-  settingsVersion: 5,
+  settingsVersion: 6,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   addonCueCards: false, addonChips: false, addonBrief: false, addonRoundModes: false, // add-ons, off until you turn them on
@@ -112,6 +113,7 @@ function writeSafe(file, text) {
 
 function getSettings() {
   const saved = readJSON(settingsFile(), {});
+  const existing = Object.keys(saved).length > 0; // someone who already used the app, not a new install
   // 0.1 to 0.2: one "model" became a fast and a smart model, and Deepgram is now the default for interviews.
   if (!saved.settingsVersion) { delete saved.model; delete saved.answerLength; saved.sttEngine = 'deepgram'; saved.settingsVersion = 2; }
   // 0.5: she asked for hands-free mode, so it is switched on once. She can turn it off on the Live call page.
@@ -120,6 +122,9 @@ function getSettings() {
   // 0.7.0: answers jump right in (one AI writes the whole answer, so it reads as one clear thought). Untick to bring the headline back.
   if (saved.settingsVersion < 4) { if (!saved.triggerAccelerator) saved.triggerAccelerator = 'Ctrl+Shift+Space'; saved.settingsVersion = 4; }
   if (saved.settingsVersion < 5) { saved.hideHeadline = true; saved.settingsVersion = 5; }
+  // 1.0.17: two rules that used to be on for everyone become this person's own settings, so nothing changes for them.
+  if (saved.settingsVersion < 6 && existing) keepOldRules(saved);
+  saved.settingsVersion = Math.max(6, saved.settingsVersion);
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 
@@ -148,10 +153,10 @@ function getKey(name) {
 
 const hasKey = (name) => Boolean(readJSON(keysFile(), {})[name]);
 
-// The start and end of a saved key (like "sk-ant-api…wXyZ"), so you can match it with the key list on the website.
+// The last 4 characters of a saved key, so you can match it with the key list on the website.
 function keyHint(name) {
   const k = getKey(name);
-  return k ? `${k.slice(0, 10)}…${k.slice(-4)}` : '';
+  return k ? `ends in ${k.slice(-4)}` : '';
 }
 
 // Catches common paste mistakes before saving. Returns a plain-English problem, or '' if it looks fine.

@@ -140,7 +140,7 @@
         <label>Role<input id="ivRole" placeholder="Propulsion Engineering Intern"></label>
         <label>Relevant notes (job posting, research, rough notes or a prep guide)<textarea id="ivPosting" rows="6" placeholder="Paste anything that helps: the job posting, notes about the company, a prep guide. Paste a screenshot (Ctrl+V) or attach a PDF too." data-attach="posting"></textarea></label>
         <label>Interviewer name and job title<input id="ivInterviewer" placeholder="Jane Lee, Senior Propulsion Engineer"></label>
-        <p class="muted small">Only the name and title are sent to the AI. Keep LinkedIn details on your laptop.</p>
+        <p class="muted small">The name and title go to your AI, and names go to the speech service so it spells them right.</p>
       </details>
     </div>
     <div class="row" id="ivList"></div>
@@ -286,7 +286,7 @@
         <div class="card">
           <h2>Paste your resume</h2>
           <p class="muted">A tough recruiter pushes back on one line at a time. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
-          <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop." data-attach="resume"></textarea></label>
+          <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It is saved on this laptop and sent to your AI when it helps you prepare." data-attach="resume"></textarea></label>
           <div class="row savefoot"><span class="muted small">Saves by itself.</span><button id="resumeSave" type="button">Save</button></div>
           <div class="row"><button id="roastGet" data-progress class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
         </div>
@@ -457,7 +457,7 @@
       <div class="card chatpick">
         <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
         <p id="packNote" class="muted small"></p>
-        <p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p>
+        <p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before practice calls again</button></p>
       </div>
     </details>
     <label class="inline small bankmini" hidden title="Which interview this call is for. You can change it any time during the call."><span>This call</span><select id="liveIvTop" aria-label="Which interview this call is for"></select></label>
@@ -504,7 +504,7 @@
     <div class="grid2">
       <div class="card">
         <h2>Claude chats and folders <i class="dot" id="dotLib"></i></h2>
-        <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
+        <p class="muted">Saved on this laptop. During a call, the few pieces that match the question go to your AI. Draft my facts sends more of it.</p>
         <div class="row"><button id="importExport" data-progress class="primary">Import my Claude chats (.zip)</button><button id="importFolder" data-progress class="ghost">Import an unzipped folder</button></div>
         <p class="muted small">Get the export from claude.ai, Settings, Privacy, Export data. It arrives by email. If it came as several .zip files, pick them all at once (hold Ctrl and click each one). Already unzipped it? Use "Import an unzipped folder" and pick that folder.</p>
         <div id="importMsg" class="muted small"></div>
@@ -603,20 +603,20 @@
 
       <section class="setsec" data-sec="keys" aria-label="Keys">
         <h2 class="sethead">Keys</h2>
-        <p class="setlead">You need Claude and Deepgram. Keys stay locked on this laptop and are never shown again.</p>
+        <p class="setlead">You need Claude and Deepgram. Keys stay locked on this laptop. You pay each company directly for what you use.</p>
         <p class="muted small">Optional: Gemini or ChatGPT (under More AIs) also work for Diagram practice and Screen help.</p>
         <div class="setgroup">
           <label class="setrow">
-            <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span></span>
+            <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="anthropic" data-hold="Hold to remove" hidden>Remove key</button></span>
             <span class="setctl wide"><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></span>
           </label>
           <label class="setrow">
-            <span class="setinfo"><b><i data-logo="deepgram"></i> Deepgram key</b><span id="kD" class="muted"></span></span>
+            <span class="setinfo"><b><i data-logo="deepgram"></i> Deepgram key</b><span id="kD" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="deepgram" data-hold="Hold to remove" hidden>Remove key</button></span>
             <span class="setctl wide"><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></span>
           </label>
           <details class="setfold"><summary>More AIs (optional)</summary>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="gemini"></i> Gemini key</b><span id="kG" class="muted"></span></span>
+              <span class="setinfo"><b><i data-logo="gemini"></i> Gemini key</b><span id="kG" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="gemini" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyGemini" type="password" placeholder="Gemini API key"></span>
             </label>
             <label class="setrow">
@@ -624,11 +624,11 @@
               <span class="setctl wide"><select id="geminiKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud</option></select></span>
             </label>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="openai"></i> ChatGPT (OpenAI) API key</b><span id="kO" class="muted"></span></span>
+              <span class="setinfo"><b><i data-logo="openai"></i> ChatGPT (OpenAI) API key</b><span id="kO" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="openai" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyOpenai" type="password" placeholder="sk-..."></span>
             </label>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="groq"></i> Groq key (free)</b><span id="kQ" class="muted"></span></span>
+              <span class="setinfo"><b><i data-logo="groq"></i> Groq key (free)</b><span id="kQ" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="groq" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyGroq" type="password" placeholder="gsk_..."></span>
             </label>
           </details>
@@ -661,7 +661,7 @@
         <div class="setgroup">
           <div class="setrow stack setfield" id="wordSwapsRow">
             <div class="setinfo"><b id="wordSwapsLbl">Word swaps</b><span>One swap per line, written old -> new. Every answer on screen uses the new words.</span></div>
-            <textarea id="wordSwaps" rows="5" aria-labelledby="wordSwapsLbl" placeholder="team captain -> team lead&#10;Engineering 7B -> a project"></textarea>
+            <textarea id="wordSwaps" rows="5" aria-labelledby="wordSwapsLbl" placeholder="clients -> customers&#10;old project name -> new project name"></textarea>
             <div class="setfieldfoot"><span class="muted small">Saves by itself.</span><button id="wordSwapsSave" type="button">Save</button></div>
           </div>
           <div class="setrow stack setfield" id="answerRulesRow">
@@ -953,7 +953,7 @@
       <div class="row"><button id="callBack" class="ghost small">← All call reports</button></div>
       <div class="card calldetail">
         <div class="row callhead"><h2 id="callTitle">Call report</h2>
-          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" data-progress class="ghost small">Save as PDF</button><button id="callAnalyzeBtn" data-progress class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
+          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" data-progress class="ghost small">Save as PDF</button><button id="callAnalyzeBtn" data-progress class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button><button id="callDelete" data-hold="Hold to delete" class="ghost small">Delete</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
         <div class="outcomerow" id="callKindRow"><span class="muted small">This was a</span>
@@ -976,11 +976,12 @@
 <dialog id="consent">
   <h2>Before you start</h2>
   <div id="consentPick" class="callpick"></div>
-  <p>California law says everyone on a call must agree before it is recorded or transcribed.</p>
-  <p id="interviewNote" class="muted" hidden>Interview practice mode is for practice. Many real interviews do not allow AI help.</p>
+  <p id="consentWhere">Kindprep sends the sound of this call, including the other person's voice, to Deepgram to turn it into words. The words and your notes then go to the AI you picked, such as Claude.</p>
+  <p>In many places everyone on a call must agree first. Tell them before you start.</p>
+  <p id="interviewNote" class="muted" hidden>Many real interviews do not allow live AI help. Check the rules first.</p>
   <p class="muted">For the best results, wear headphones so your mic does not pick up the other person.</p>
-  <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I'm using an AI note-taker</label>
-  <label class="check small"><input type="checkbox" id="consentRemember"> Don't ask me again on this laptop</label>
+  <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I use AI that listens and suggests answers, and they agreed</label>
+  <label class="check small" id="consentRememberRow"><input type="checkbox" id="consentRemember"> Don't ask me again for practice calls</label>
   <div class="row"><button id="consentCheck" class="linkbtn small pfcheck" type="button">Check my setup</button><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
 </dialog>
 
