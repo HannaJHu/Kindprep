@@ -60,11 +60,16 @@ class Library {
       found.files++; if (found.names.length < 12) found.names.push(name);
       if (/\.json$/i.test(name)) { found.json++; try { texts.push(readText()); } catch { /* unreadable */ } }
     };
-    const fromZip = (zipPath, buffer) => {
+    let total = 0; // a small zip can unpack to many gigabytes and freeze the app
+    const fromZip = (zipPath, buffer, depth = 0) => {
+      if (depth > 2) return;
       const AdmZip = require('adm-zip');
       for (const e of new AdmZip(buffer || zipPath).getEntries()) {
         if (e.isDirectory) continue;
-        if (/\.zip$/i.test(e.entryName)) { fromZip(e.entryName, e.getData()); continue; } // a zip inside the zip
+        if (!/\.(json|zip)$/i.test(e.entryName)) { take(e.entryName, () => ''); continue; }
+        total += e.header.size;
+        if (e.header.size > 400e6 || total > 800e6) throw new Error('This zip is too big to import. Unzip it and pick the conversations.json file inside.');
+        if (/\.zip$/i.test(e.entryName)) { fromZip(e.entryName, e.getData(), depth + 1); continue; } // a zip inside the zip
         take(e.entryName, () => e.getData().toString('utf8'));
       }
     };
@@ -276,7 +281,7 @@ function parseConversations(list) {
       const t = messageText(m).trim();
       return t ? `${m.sender === 'human' ? 'ME' : 'CLAUDE'}: ${t}` : '';
     }).filter(Boolean);
-    return { uuid: c.uuid, name: c.name || '', date: (c.updated_at || c.created_at || '').slice(0, 10), text: [c.summary, ...lines].filter(Boolean).join('\n\n') };
+    return { uuid: c.uuid, name: c.name || '', date: String(c.updated_at || c.created_at || '').slice(0, 10), text: [c.summary, ...lines].filter(Boolean).join('\n\n') };
   }).filter((c) => c.text.length > 40)
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }

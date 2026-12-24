@@ -65,6 +65,7 @@ const words = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
 // text: their latest line. hasContext: an answer was shown in this call (there is something to follow up on).
 // Returns '' (not a follow-up) or a short reason ('strong', 'ref', 'short'), for perf.log.
 function followUpKind(text, { hasContext = true } = {}) {
+  text = String(text || '').slice(0, 2000); // pasted walls of text
   if (!hasContext) return '';
   let t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim()
     .replace(/\bhow'd\b/g, 'how did').replace(/\bwhat'd\b/g, 'what did').replace(/\bwhy'd\b/g, 'why did').replace(/\bwhere'd\b/g, 'where did');

@@ -778,7 +778,16 @@ api.onCapture((c) => { if (c.stop) { Capture.stop(); setLive(false); } });
 
 // ---------- live data ----------
 const interim = { me: null, them: null };
+// A forgotten call: nobody has said a word for 20 minutes, so it ends by itself and stops costing money.
+const QUIET_END_MS = 20 * 60e3; let lastWords = 0;
+function endIfQuiet(now = Date.now()) {
+  if (!inCall) { lastWords = 0; return; }
+  if (!lastWords) lastWords = now;
+  if (now - lastWords > QUIET_END_MS) { lastWords = 0; stopCall().then(() => warn('Nobody spoke for 20 minutes, so Kindprep ended the call.')); }
+}
+setInterval(endIfQuiet, 30000);
 api.onTranscript((t) => {
+  if (t.text) lastWords = Date.now();
   const box = $('transcript'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   if (!interim[t.speaker]) {
     const el = document.createElement('div'); el.className = `line ${t.speaker}`;
@@ -1163,7 +1172,7 @@ function showCatalog(cat) {
 function renderItems() {
   const f = $('packFilter').value.toLowerCase().trim();
   const items = allItems().filter((i) => !f || i.title.toLowerCase().includes(f));
-  $('packItems').innerHTML = items.slice(0, 400).map((i) => `<label><input type="checkbox" data-id="${esc(i.id)}" ${checked.has(i.id) ? 'checked' : ''}><span class="kind">${i.kind}</span><span>${esc(i.title)}</span><span class="date">${i.date || ''}</span></label>`).join('')
+  $('packItems').innerHTML = items.slice(0, 400).map((i) => `<label><input type="checkbox" data-id="${esc(i.id)}" ${checked.has(i.id) ? 'checked' : ''}><span class="kind">${esc(i.kind)}</span><span>${esc(i.title)}</span><span class="date">${esc(i.date || '')}</span></label>`).join('')
     || '<p class="muted">Nothing yet. Import your Claude chats or add a folder.</p>';
   $('packItems').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => { c.checked ? checked.add(c.dataset.id) : checked.delete(c.dataset.id); countChecked(); }));
   countChecked();
@@ -1644,6 +1653,7 @@ function showUpdate(u) {
   $('sideUpdateReady').hidden = u.status !== 'ready';
   $('version').textContent = `Version ${u.current}${u.status === 'ready' ? ` (${u.latest} ready)` : ''}`;
 }
+$('wipeAll').addEventListener('click', async () => { window.Undo?.flush(); const r = await api.deleteAllData(); if (!r.ok && r.error) warn(r.error); });
 $('updateCheck').addEventListener('click', async () => { $('updateState').textContent = 'Checking for updates...'; showUpdate(await api.updateCheck()); });
 $('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; if (!(await api.updateInstall())) $('updateState').textContent = inCall ? 'Finish your call first. Then update.' : 'The update is not ready yet.'; });
 api.updateState().then(showUpdate);

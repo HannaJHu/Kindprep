@@ -4,6 +4,10 @@ const fs = require('fs');
 const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell, clipboard, nativeImage, globalShortcut } = require('electron');
 const os = require('os');
 const { migrateUserData } = require('./migrate-user-data');
+const wipe = require('./wipe');
+// The installed app only ever talks to the real services: a computer-wide setting for another AI tool must not send her
+// keys and words to a different server.
+if (app.isPackaged) for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_BASE_URL', 'GEMINI_BASE_URL', 'GROQ_BASE_URL', 'DEEPGRAM_URL']) delete process.env[k];
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
@@ -109,6 +113,10 @@ function cacheScreens() {
     .catch(() => { screens = null; return []; });
 }
 function setupLoopback() {
+  // The pages may use the mic and the call's sound. Nothing else (location, camera alerts, MIDI, notifications).
+  const okPerm = (p) => ['media', 'display-capture', 'clipboard-sanitized-write', 'speaker-selection'].includes(p);
+  session.defaultSession.setPermissionRequestHandler((_wc, p, cb) => cb(okPerm(p)));
+  session.defaultSession.setPermissionCheckHandler((_wc, p) => okPerm(p));
   session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
     const t0 = Date.now();
     // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
@@ -142,9 +150,11 @@ function setupTriggers() {
 
 // ---------- the call ----------
 function spend() {
-  if (!call) return claude.usage.usd;
+  // Everything counted by the money tracker, whichever AI it went to (1.0.17: before, only Claude counted).
+  const ai = spending.summary().total;
+  if (!call) return Math.max(0, ai - (spend.base ??= ai)); // since the app opened
   const dgMin = settings.sttEngine === 'local' ? 0 : (call.streams.me?.seconds || 0) / 60 + (call.streams.them?.seconds || 0) / 60;
-  return claude.usage.usd - call.usdAtStart + dgMin * costPerMinute;
+  return ai - call.usdAtStart + dgMin * costPerMinute;
 }
 const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUSD;
 
@@ -160,7 +170,7 @@ function startCall() {
 
   const counter = new WordCounter(settings.fillerWords);
   call = {
-    startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
+    startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: spending.summary().total,
     turns: new Turns(onTurn, { textEcho: settings.echoFilter !== false }), streams: {}, meSpeakingAt: 0, flushing: false,
     // "Which interview is this?" was answered when Start call was clicked: it holds for this call only (see beginCall).
     ivAtStart: '',
@@ -933,7 +943,7 @@ function freeModels() {
 
 // Hands-free hint while you talk: when you pause mid-answer, one short next point (at most every 20 seconds).
 async function maybeExpand(turn) {
-  if (!settings.expandPoints || !call) return;
+  if (!settings.expandPoints || !call || overCap()) return;
   const q = call.turns.lastThem();
   if (!q || turn.text.split(/\s+/).length < 10 || Date.now() - (call.lastExpand || 0) < 20000) return;
   call.lastExpand = Date.now();
@@ -1004,6 +1014,7 @@ function setupIPC() {
   ipcMain.handle('settings:get', () => settings);
   ipcMain.handle('settings:save', (_e, patch) => {
     const was = settings;
+    patch = { ...(patch || {}) }; delete patch.codexPath; // a program to run: no screen sets it, so no page may
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers(); updateSign();
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
@@ -1494,6 +1505,7 @@ function setupIPC() {
   async function screenGo(ivId, question, mode = 'answer', from = 'button', { heardFrom = 'typed' } = {}) {
     if (ov && ov.panicHidden && mode !== 'hold' && from !== 'auto') ov.panic(); // an answer she asked for shows in the captions, so bring them back
     if (!settings.screenHelp) return { ok: false, error: 'Turn on Screen help first.' };
+    if ((call || from === 'auto') && overCap()) return { ok: false, error: 'Spend limit reached. Raise it in Settings, Spending.' };
     const t0 = Date.now(); const tell = (x) => send(panel, 'screenhelp', x);
     let ctl = null;
     try {
@@ -1732,8 +1744,9 @@ function setupIPC() {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
     const todo = iv.questions.filter((q) => !q.answer?.approved && (!q.draft || q.draft.fromCall)); // her call words are not a prepared answer (saved in q.callAnswer)
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
-    let done = 0; let model = ''; let lastErr = null;
+    let done = 0; let model = ''; let lastErr = null; const spent0 = spending.summary().total;
     for (const q of todo) {
+      if (settings.dailyCapUSD > 0 && spending.summary().total - spent0 >= settings.dailyCapUSD) { lastErr = new Error('Spend limit reached.'); break; }
       send(panel, 'prep', { done, total: todo.length, text: q.text });
       const notes = await library.searchAsync(q.text, { limit: 6, maxChars: 7000 }, { timeoutMs: 3000 });
       try {
@@ -1864,6 +1877,14 @@ function setupIPC() {
   ipcMain.handle('arena:pick', (_e, model) => {
     const wins = { ...(settings.arenaWins || {}) }; wins[model] = (wins[model] || 0) + 1;
     settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
+  });
+  ipcMain.handle('data:wipe', async () => {
+    if (call) return { ok: false, error: 'End your call first.' };
+    const r = await dialog.showMessageBox(panel, { type: 'warning', buttons: ['Cancel', 'Delete everything'], defaultId: 0, cancelId: 0, title: 'Delete all my data',
+      message: 'Delete everything Kindprep saved on this laptop?', detail: 'Your interviews, answers, calls, facts, files, photos, settings and keys will be gone. This cannot be undone. Kindprep will restart.' });
+    if (r.response !== 1) return { ok: false, canceled: true };
+    try { wipe.ask(app.getPath('userData')); } catch { return { ok: false, error: 'That did not work. Close Kindprep, open it and try again.' }; }
+    app.relaunch(); app.exit(0); return { ok: true };
   });
   ipcMain.handle('spending:summary', () => spending.summary());
   // Call reports: every saved call, newest first, and one call in full.
@@ -2240,6 +2261,7 @@ If the snippets don't answer the question, say so plainly and say what they do m
 
 // The app id stays com.recordmee.app so updates replace the existing install.
 // Copy old files once, before app ready or any module reads userData; keep RecordMee as a backup.
+wipe.wipeIfAsked(app.getPath('appData')); // only after Delete all my data
 app.setPath('userData', migrateUserData(app.getPath('appData')));
 
 if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // Keep the taskbar id aligned with the update identity.
@@ -2260,6 +2282,7 @@ app.whenReady().then(() => {
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
   interviews = new Interviews(app.getPath('userData'));
+  setTimeout(() => { try { wipe.sweepPictures(app.getPath('userData')); } catch { /* next time */ } }, 20000);
   interviews.setFacts(settings.factSheet); // her project words fix misheard words in questions
   interviews.setWords(settings.myWords); // and so do My words
   attachments = new Attachments(app.getPath('userData'));

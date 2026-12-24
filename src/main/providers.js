@@ -155,7 +155,7 @@ async function streamClaude({ key, model, system, user, maxTokens, onText, signa
 
 // ---------- OpenAI (Responses API) ----------
 async function streamOpenAI({ key, model, system, user, maxTokens, onText, signal, base = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1' }) {
-  const body = { model, instructions: system, input: user, max_output_tokens: maxTokens + 400, stream: true };
+  const body = { model, instructions: system, input: user, max_output_tokens: maxTokens + 400, stream: true, store: false };
   if (/^gpt-5/.test(model)) body.reasoning = { effort: 'minimal' }; // fastest setting on GPT-5 models
   const res = await fetch(`${base}/responses`, {
     method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body),
@@ -289,12 +289,20 @@ const isFree = (model) => ['gemini', 'groq', 'codex'].includes(providerOf(model)
 // Reads the text out of a screenshot, once, so every AI can use it afterwards.
 // Tries Claude, then Gemini, then ChatGPT, then Codex (slow, but free on a ChatGPT plan).
 const READ_PROMPT = 'Copy all the text in this screenshot exactly, as plain text. Keep lists, headings and line breaks. If something is a table, keep one row per line. No comments, no summary, only the text.';
+// What a picture request cost, from the usage each service sends back.
+function paid(model, u = {}) {
+  const p = providerOf(model);
+  const [i, o, c] = p === 'gemini' ? [u.promptTokenCount, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), u.cachedContentTokenCount]
+    : p === 'openai' ? [u.input_tokens, u.output_tokens, u.input_tokens_details?.cached_tokens] : [u.input_tokens, u.output_tokens, 0];
+  spending.record(p, cost(model, i || 0, o || 0, c || 0));
+}
 async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png' }) {
   const data = Buffer.from(bytes).toString('base64'); const errors = [];
   if (keys.claude) {
     try {
       const r = await claudeClient(keys.claude).messages.create({ model: 'claude-haiku-5-5', max_tokens: 4000,
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data } }, { type: 'text', text: READ_PROMPT }] }] });
+      paid('claude-haiku-5-5', r.usage);
       const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       if (text) return { text, model: 'Claude Haiku' };
     } catch (e) { errors.push(`Claude: ${e.message}`); }
@@ -306,6 +314,7 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: READ_PROMPT }] }] }) });
       await checkOk(res, 'Gemini');
       const j = await res.json();
+      paid(CATALOG.gemini.models[0], j.usageMetadata);
       const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
       if (text) return { text, model: 'Gemini' };
     } catch (e) { errors.push(`Gemini: ${e.message}`); }
@@ -314,9 +323,10 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
     try {
       const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
-        body: JSON.stringify({ model: CATALOG.openai.models[0], input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: READ_PROMPT }] }] }) });
+        body: JSON.stringify({ model: CATALOG.openai.models[0], store: false, input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: READ_PROMPT }] }] }) });
       await checkOk(res, 'OpenAI');
       const j = await res.json();
+      paid(CATALOG.openai.models[0], j.usage);
       const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
       if (text) return { text, model: 'ChatGPT' };
     } catch (e) { errors.push(`OpenAI: ${e.message}`); }
@@ -411,6 +421,7 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
       }
       await checkOk(res, 'Gemini');
       const j = await res.json();
+      paid(model, j.usageMetadata);
       const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
       if (text) return { text, model: 'Gemini' };
       errors.push(`Gemini: it sent back no text (${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || 'empty'}).`); // a real error, not "no key"
@@ -423,10 +434,10 @@ async function askImage({ keys, geminiKind = 'studio', geminiModels = [], bytes,
       try {
         const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST', signal,
           headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
-          body: JSON.stringify({ model, instructions: system, max_output_tokens: maxTokens,
+          body: JSON.stringify({ model, store: false, instructions: system, max_output_tokens: maxTokens,
             input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: prompt }] }] }) });
         await checkOk(res, 'OpenAI');
-        const j = await res.json();
+        const j = await res.json(); paid(model, j.usage);
         const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
         if (text) return { text, model: 'ChatGPT' };
         errors.push(`OpenAI (${model}): it sent back no text.`);

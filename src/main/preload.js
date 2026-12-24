@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('rm', {
   onOverlayLive: on('overlay:live'),
   // Timings only (step names and numbers), for perf.log.
   perf: (event, data) => ipcRenderer.send('perf:log', event, data),
+  deleteAllData: () => ipcRenderer.invoke('data:wipe'), // 1.0.17
   copyDiagnostics: () => ipcRenderer.invoke('diag:copy'),
   spending: () => ipcRenderer.invoke('spending:summary'),
   aiPlans: () => ipcRenderer.invoke('ai:plans'),
