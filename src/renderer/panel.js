@@ -100,7 +100,7 @@ function renderSquad(s = S) {
   }));
   box.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.own); if (r && r.error) warn(r.error); }));
   box.querySelectorAll('[data-ownx]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.ownx)));
-  document.querySelectorAll('#squadGrid .sqart').forEach((el) => { Squad.joints(el); if (window.Glitter) Glitter.start(el, { step: 3, fps: 24 }); });
+  document.querySelectorAll('#squadGrid .sqart').forEach((el) => { Squad.joints(el); if (window.Glitter) Glitter.start(el, { step: 2, fps: 20 }); });
 }
 $('squadOn').addEventListener('change', () => save({ squadOn: $('squadOn').checked }));
 $('squadCount').addEventListener('change', () => save({ squadCount: Number($('squadCount').value) }));

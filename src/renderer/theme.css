@@ -2258,16 +2258,13 @@ label.check > input.switch { margin-top: 0; }
 @keyframes sqShake { from { transform: rotate(-14deg) scale(1); } to { transform: rotate(14deg) scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .tw, .pom { animation: none !important; } }
 
-/* Fizzi, the rare one: the pink itself drifts to orchid, violet and rose and back, under the glitter (glitter.js) */
-.shift { animation: glShift 5s ease-in-out infinite; }
-@keyframes glShift { 0%, 100% { fill: #d81b7a; } 30% { fill: #b52fb8; } 50% { fill: #9440cf; } 75% { fill: #dd4f78; } }
+/* Fizzi, the rare one: covered in real glitter (glitter.js), a bit bigger than the others so it shows */
 .walker.glitzy { isolation: isolate; }
 .walker.glitzy::before { content: ""; z-index: -1; /* behind the body, never over it */ position: absolute; inset: -18% -30% 0; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, rgba(255, 190, 230, .85), rgba(207, 163, 255, .4) 55%, transparent); }
+  background: radial-gradient(closest-side, rgba(255, 150, 205, .7), rgba(255, 190, 225, .35) 55%, transparent); }
 .walker.glitzy.cheer::before { animation: glGlow 1.6s ease-out 1 both; }
 @keyframes glGlow { 0% { opacity: 0; transform: scale(.6); } 35% { opacity: 1; transform: scale(1.1); } 100% { opacity: .35; transform: scale(1); } }
 .fallfleck { position: absolute; transform: rotate(45deg); border-radius: 1px; animation: glFall .85s ease-in forwards; }
 @keyframes glFall { 0% { opacity: 1; transform: translate(0, 0) rotate(45deg) scale(1); } 40% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--dx), 46px) rotate(225deg) scale(.4); } }
 .squadtile[data-squad="fizzi"] { border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, #ff9ad2, #cfa3ff, #74d8f0, #ffd84d) border-box; }
 .squadtile[data-squad="fizzi"][aria-pressed="true"] { border-color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .shift { animation: none; } }

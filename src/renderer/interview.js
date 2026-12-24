@@ -1251,13 +1251,14 @@
   let creating = false;
   $('ivCreate').addEventListener('click', async () => {
     const company = $('ivCompany').value.trim(); if (!company) { $('ivCompany').focus(); return; }
-    if (creating) return; creating = true; setTimeout(() => { creating = false; }, 1500); // a double click makes one interview, not two
+    if (creating) return; creating = true; // a double click makes one interview, not two
     const data = { company, stage: $('ivStage').value, role: $('ivRole').value.trim(), posting: $('ivPosting').value.trim(), interviewer: $('ivInterviewer').value.trim(), when: $('ivWhen').value };
     const isEdit = $('ivCreate').textContent === 'Save details' && iv();
     if (isEdit) data.id = iv().id;
     editing = false; $('ivCreate').textContent = 'Create interview';
     const wasOnList = formOnList(); placeForm(false);
-    const st = await api.iv.save(data); pset = st.activeInterview; psetChosen = false; render(st);
+    let st; try { st = await api.iv.save(data); } finally { creating = false; }
+    pset = st.activeInterview; psetChosen = false; render(st);
     if (wasOnList) go('questions'); // open the interview you just made
     window.refreshAttach && window.refreshAttach('posting');
     const fromPic = !isEdit && window.picWaiting && Date.now() - window.picWaiting < 600000;
