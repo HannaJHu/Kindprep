@@ -34,14 +34,20 @@ async function refreshOnce() {
   const file = path.join(dir, 'library-index.json');
   let source = 'disk'; let ms = L.loadIndex(file, p);
   if (!ms) {
-    source = 'build';
+    // Only a little changed (a new chat): keep the older index and add the new pieces. Searches work right after it loads.
+    ms = await L.updateIndexAsync(file, p, { shouldStop: () => again, onReady: (old) => { if (!cur) { cur = { ms: old, p }; say({ type: 'ready', pieces: p.count, ms: Date.now() - t0, source: 'older' }); } } });
+    if (!ms && again) return;
+    if (ms) source = 'update';
+  }
+  if (!ms) {
+    source = 'build'; p.at = null;
     say({ type: 'building', pieces: p.count });
     ms = await L.buildIndexAsync(p, { shouldStop: () => again });
     if (!ms) return; // the library changed again while building: start over with the new one
   }
   cur = { ms, p };
   say({ type: 'ready', pieces: p.count, ms: Date.now() - t0, source });
-  if (source === 'build') saveWhenQuiet(file, cur);
+  if (source !== 'disk') saveWhenQuiet(file, cur);
 }
 
 // Saving a big index takes a few seconds, and searches wait meanwhile. So it waits until no search came for a minute

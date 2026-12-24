@@ -132,7 +132,8 @@ ${swaps.promptRules(settings) ? `${swaps.promptRules(settings)}\n\n` : ''}${prom
   out with real engineering, and say plainly what ME has not measured yet and how ME would check it. Never invent a test result.
 - Never end with a question to THEM, and never ask THEM what interests them, unless THEM asked if ME has questions for them.
 - Talk about ME's startup or side projects only when THEM asks about them. Stay on what THEM asked.
-- Do not build two answers in a row on the same story or project unless THEM asks about it again.
+- Never tell the same story or project twice in one call unless THEM asks about it again. If the message lists what is ALREADY USED,
+  follow that list, even when a library note or prepared answer is about a used project.
 - A safety question (heat, sensors, protection, what happens if a part fails) always gets a serious answer with a plan.
   Never say it doesn't matter.
 - If a term could be misheard as another (TVS or TBS, EDS or EMS), say the term back in the first sentence so ME answers the right one.
@@ -200,10 +201,10 @@ function openersText(openers) {
 }
 // The first few words of an answer, to remember how it started.
 const openerOf = (t) => String(t || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').replace(/[,.;!?]+$/, '');
-function userTurn(notes, transcript, task, said = '', followUp = null, openers = [], ask = null) {
+function userTurn(notes, transcript, task, said = '', followUp = null, openers = [], ask = null, used = '') {
   const q = ask && ask.question ? `THEM'S QUESTION (their last lines joined, from speech-to-text, may be misheard):\n<<${String(ask.question).slice(0, 600)}>>\n\n` : '';
   const len = ask && ask.length ? `THEM ASKED FOR A SHORT ANSWER: exactly ${ask.length.sentences} sentence${ask.length.sentences === 1 ? '' : 's'} in total. This beats every other length rule.\n\n` : '';
-  task = `${q}${len}${task}`;
+  task = `${used ? `${used}\n\n` : ''}${q}${len}${task}`; // right before the task, where the AI reads it last
   const earlier = said ? `EARLIER IN THIS CALL ME ALREADY TALKED ABOUT (do not reuse these stories, projects or examples unless THEM asks to go deeper on one of them; pick a different project or example from ME's facts instead):\n${said}\n\n` : '';
   return [{ role: 'user', content: `${notesText(notes)}${earlier}${openersText(openers)}${followUpText(followUp)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
 }
@@ -248,11 +249,11 @@ numbers, and why it matters. If THEM's question is unclear or off-script, answer
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
-async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null, openers = [], ask = null }) {
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '', followUp = null, openers = [], ask = null, used = '' }) {
   const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
   const r = await providers.stream({
     model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
-    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp, openers, ask)[0].content,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said, followUp, openers, ask, used)[0].content,
   });
   usage.usd += r.usd || 0; usage.calls++;
   onCost?.(r.usd || 0);
@@ -262,11 +263,11 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 // expand: the Expand button. One fuller answer that picks up from what ME has said so far.
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '', followUp = null, openers = [], question = '' }) {
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', used = '', expand = false, task = '', followUp = null, openers = [], question = '' }) {
   // 1.0.10: their whole question goes in, plus the length they asked for and whether it is a calculation (asks.js).
   const length = question && !task ? asks.lengthAsk(question) : null;
   const calc = question && !task && !followUp && asks.isCalc(question);
-  const o = { keys, settings, notes, transcript, signal, said, followUp, openers, ask: question ? { question, length } : null };
+  const o = { keys, settings, notes, transcript, signal, said, used, followUp, openers, ask: question ? { question, length } : null };
   if (length) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 120 + length.sentences * 60, task: SHORT_TASK(length.sentences), onText: onBody }) };
   if (calc) return { head: Promise.resolve(''), body: streamAny({ ...o, model: settings.smartModel, maxTokens: 400, task: CALC_TASK, onText: onBody }) };
   // A special ask (key points, shorter): one stream with that task.
@@ -361,8 +362,8 @@ const FULL_TASK = `Write ME's answer in two parts.
 Line 1: the HEADLINE, at most 12 words, the direct answer or key fact.
 Then a blank line, then 2 to 4 spoken sentences (about 40 to 80 words) with the how, the why and a concrete detail.
 All in ME's voice. No labels, no quotes, no markdown.`;
-function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '', followUp = null, openers = [] }) {
-  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said, followUp, openers });
+function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '', used = '', followUp = null, openers = [] }) {
+  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said, used, followUp, openers });
 }
 
 // ---------- number guard ----------

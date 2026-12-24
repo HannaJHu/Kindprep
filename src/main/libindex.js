@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const MiniSearch = require('minisearch');
 
-const INDEX_VERSION = 1; // bump when the options or the pieces change shape: old saved indexes are then rebuilt
+const INDEX_VERSION = 2; // bump when the options or the pieces change shape: old saved indexes are then rebuilt
 const TEXT_EXT = new Set(['.md', '.txt', '.csv', '.json']);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'AppData']);
 const MAX_FILE = 2 * 1024 * 1024; // skip text files over 2 MB
@@ -66,13 +66,14 @@ function docsForPack(data) {
 
 // The pieces to index, and a fingerprint of all of them (same pieces = same fingerprint = the saved index fits).
 function piecesOf(docs) {
-  const titles = []; const doc = []; const text = [];
-  const h = crypto.createHash('sha1'); h.update(`v${INDEX_VERSION}\n`);
+  const titles = []; const doc = []; const text = []; const hs = []; // hs: a short fingerprint of each piece, to reuse an older index
+  const h = crypto.createHash('sha1'); h.update('v1\n');
   for (const d of docs) {
     const ti = titles.push(String(d.title || '')) - 1; h.update(`\u0001${titles[ti]}\u0002`);
-    for (const piece of chunk(d.text || '')) { doc.push(ti); text.push(piece); h.update(piece); h.update('\u0003'); }
+    for (const piece of chunk(d.text || '')) { doc.push(ti); text.push(piece); hs.push(crypto.createHash('sha1').update(`${titles[ti]}\u0002${piece}`).digest('base64').slice(0, 12)); h.update(piece); h.update('\u0003'); }
   }
-  return { titles, doc, text, count: text.length, key: h.digest('hex') };
+  // at: piece number in the index -> place in these lists. Null means they are the same (a fresh index).
+  return { titles, doc, text, hs, at: null, count: text.length, key: h.digest('hex') };
 }
 
 // Everything the user can choose from, without the full text (for the Library page).
@@ -110,7 +111,8 @@ async function buildIndexAsync(p, { step = 1000, shouldStop = () => false } = {}
 // so an old index is never parsed. Written to a temp file and renamed, so a crash never leaves half a file.
 function saveIndex(file, p, ms) {
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify({ v: INDEX_VERSION, key: p.key, count: p.count })}\n${JSON.stringify(ms)}`);
+  const ids = p.at ? [...p.at.keys()] : null; const hs = ids ? ids.map((i) => p.hs[p.at.get(i)]) : p.hs;
+  fs.writeFileSync(tmp, `${JSON.stringify({ v: INDEX_VERSION, key: p.key, count: p.count, ids, hs })}\n${JSON.stringify(ms)}`);
   try { fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone */ } throw e; } // don't leave a 90 MB temp file
 }
 
@@ -118,8 +120,43 @@ function loadIndex(file, p) {
   let raw; try { raw = fs.readFileSync(file, 'utf8'); } catch { return null; }
   const nl = raw.indexOf('\n'); if (nl < 0) return null;
   let head; try { head = JSON.parse(raw.slice(0, nl)); } catch { return null; }
-  if (!head || head.v !== INDEX_VERSION || head.key !== p.key || head.count !== p.count) return null;
-  try { return MiniSearch.loadJSON(raw.slice(nl + 1), OPTIONS); } catch { return null; }
+  // Version 1 files (before 1.0.17) have no piece fingerprints: they only fit when nothing changed.
+  if (!head || head.key !== p.key || head.count !== p.count || ![1, INDEX_VERSION].includes(head.v)) return null;
+  let ms; try { ms = MiniSearch.loadJSON(raw.slice(nl + 1), OPTIONS); } catch { return null; }
+  if (head.ids) { const m = matchPieces(head, p); if (!m || m.missing.length) return null; p.at = m.at; }
+  return ms;
+}
+
+// Which pieces an older index already has. Returns { at, missing, gone }: at maps its numbers to our places.
+function matchPieces(head, p) {
+  if (!Array.isArray(head.hs) || (head.ids && head.ids.length !== head.hs.length)) return null;
+  const where = new Map(); p.hs.forEach((h, i) => { const l = where.get(h); if (l) l.push(i); else where.set(h, [i]); });
+  const at = new Map(); const gone = [];
+  head.hs.forEach((h, n) => { const id = head.ids ? head.ids[n] : n; const l = where.get(h); if (l && l.length) at.set(id, l.shift()); else gone.push(id); });
+  return { at, gone, missing: [...where.values()].flat().sort((a, b) => a - b) };
+}
+
+// The library changed a little (one new chat): load the older index and add only what is new, instead of building all of
+// it again (a minute for 100,000 pieces). onReady(ms) is called as soon as the older pieces can be searched.
+// Returns the finished index, or null when the saved one can't be used (or more than half of it would change).
+async function updateIndexAsync(file, p, { step = 500, shouldStop = () => false, onReady = () => {} } = {}) {
+  let raw; try { raw = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  const nl = raw.indexOf('\n'); if (nl < 0) return null;
+  let head; try { head = JSON.parse(raw.slice(0, nl)); } catch { return null; }
+  if (!head || head.v !== INDEX_VERSION) return null;
+  const m = matchPieces(head, p); if (!m || m.at.size < p.count / 2) return null;
+  let ms; try { ms = MiniSearch.loadJSON(raw.slice(nl + 1), OPTIONS); } catch { return null; }
+  raw = ''; p.at = m.at; onReady(ms);
+  try {
+    let next = 0; for (const id of [...m.at.keys(), ...m.gone]) if (id >= next) next = id + 1;
+    for (let i = 0; i < m.gone.length; i += step) { if (shouldStop()) return null; for (const id of m.gone.slice(i, i + step)) if (ms.has(id)) ms.discard(id); await new Promise((r) => setImmediate(r)); }
+    for (let i = 0; i < m.missing.length; i += step) {
+      if (shouldStop()) return null;
+      for (const at of m.missing.slice(i, i + step)) { const id = next++; ms.add({ ...docOf(p, at), id }); p.at.set(id, at); }
+      await new Promise((r) => setImmediate(r));
+    }
+  } catch { p.at = null; return null; } // an odd old index: build a fresh one
+  return ms;
 }
 
 // Words that say nothing about the topic. Conversation fillers too, since queries come from speech.
@@ -170,9 +207,9 @@ function searchIndex(ms, p, query, { limit = 6, maxChars = 6000 } = {}) {
   });
   const out = []; let used = 0;
   for (const h of hits) {
-    const text = p.text[h.id]; if (text === undefined) continue;
+    const i = p.at ? p.at.get(h.id) : h.id; const text = p.text[i]; if (text === undefined) continue;
     if (out.length >= limit || used + text.length > maxChars) break;
-    out.push({ title: p.titles[p.doc[h.id]], text, score: Math.round(h.score * 10) / 10 }); used += text.length;
+    out.push({ title: p.titles[p.doc[i]], text, score: Math.round(h.score * 10) / 10 }); used += text.length;
   }
   return out;
 }
@@ -270,5 +307,5 @@ function callsIndexFor(dir, cache = null) {
   return { key, p, ms: buildCallIndex(p), transcripts };
 }
 
-module.exports = { INDEX_VERSION, OPTIONS, CHUNK, chunk, readFolder, docsForPack, catalogOf, piecesOf, buildIndex, buildIndexAsync, saveIndex, loadIndex, queryTerms, searchIndex, STOP,
+module.exports = { INDEX_VERSION, OPTIONS, CHUNK, chunk, readFolder, docsForPack, catalogOf, piecesOf, buildIndex, buildIndexAsync, updateIndexAsync, saveIndex, loadIndex, queryTerms, searchIndex, STOP,
   callTurns, callPiecesOf, buildCallIndex, searchCalls, callsIndexFor };

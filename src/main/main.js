@@ -538,6 +538,9 @@ function sourcesFor(notes, transcript) {
     ...notes.map((n) => n.text), transcript].join('\n');
 }
 
+// Her own answers so far, as plain lines (6 words or more), except the last 20 seconds: she may be reading one right now.
+const herLongLines = (c) => c.turns.transcript.filter((t) => t.speaker === 'me' && t.end < Date.now() - 20000 && t.text.split(/\s+/).length >= 6).map((t) => t.text);
+
 // What ME already said earlier in this call (before the last 2.5 minutes the AI sees anyway), short, so new answers
 // bring new examples. About 1,200 words at most.
 function alreadySaid(c) {
@@ -589,8 +592,11 @@ function showPrepared(prepared, { source, heard, matchInfo, from, qtype = null }
 
 // ---------- follow-ups ----------
 // How each answer in this call started, so the next AI answer starts differently.
-function remember(c, text) {
+// question: what it answered, so the next answer can skip its story (see usedUp in repeat.js).
+function remember(c, text, question = '') {
   if (!c || !text) return;
+  const q = question || (c.match && c.match.heard) || '';
+  c.told = [...(c.told || []).filter((x) => x.q !== q || !q), { q, text: String(text).slice(0, 2500) }].slice(-12);
   c.openers = [...(c.openers || []), claude.openerOf(text)].slice(-6);
   c.shown = [...(c.shown || []), String(text).slice(0, 1200)].slice(-8); // 1.0.8: what was on screen, so New answer can differ
 }
@@ -850,10 +856,14 @@ async function askAnswer(source, line = '') {
   for (const r of earlierLines(call, heard)) notes.push(r);
   // New answer: her prepared follow-up answers for this question are fresh material too.
   if (regen && interviews && call.parentQ) { try { for (const x of interviews.followUpsOf(call.parentQ).slice(0, 6)) notes.push({ title: `ME'S PREPARED FOLLOW-UP ANSWER to "${x.question.text}"`, text: x.answer.full || (x.answer.cues || []).join(' · ') }); } catch { /* none */ } }
+  // 1.0.17: no story twice, even seconds apart. Not for a follow-up, Expand or Shorter: those stay on the same story.
+  const used = settings.avoidRepeats === false || fu || expand || shorter ? null : repeat.usedUp({ shown: call.told || [], said: herLongLines(call), question: heard,
+    projects: repeat.projectNames({ factSheet: settings.factSheet, background: settings.background, stories: interviews ? (interviews.data.stories || []) : [] }) });
+  if (used) { const sorted = repeat.freshFirst(notes, used.list); notes.splice(0, notes.length, ...sorted); perf.log('answer.fresh', { used: used.list.length, shown: (call.told || []).length }); }
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const openers = call.openers || [];
   const { head, body } = claude.answer({
-    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand, followUp: fu, openers, question: heard,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, used: used ? used.text : '', expand, followUp: fu, openers, question: heard,
     task: shorter ? claude.shorterTask(call.lastAnswer) : regen ? claude.regenTask(call.shown || []) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
@@ -874,7 +884,7 @@ async function askAnswer(source, line = '') {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, followUp: fu, openers, onText: (t) => {
+        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, used: used ? used.text : '', followUp: fu, openers, onText: (t) => {
           mark(); const before = all; all += t;
           if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
@@ -887,7 +897,7 @@ async function askAnswer(source, line = '') {
         } });
         const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
         if (call && all.trim()) { // so Shorter works on a backup AI's answer too
-          call.lastAnswer = all.trim(); remember(call, all.trim());
+          call.lastAnswer = all.trim(); remember(call, all.trim(), heard);
           if (!shorter && !points) prepFollowUps(call, { question: heard, answerText: call.lastAnswer, keepOld: Boolean(fu) });
         }
         both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
@@ -906,7 +916,7 @@ async function askAnswer(source, line = '') {
   const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sourcesFor(notes, transcript));
   if (call && (headText || bodyText)) {
     call.lastAnswer = `${headText} ${bodyText}`.trim();
-    remember(call, headText || bodyText);
+    remember(call, call.lastAnswer, heard); // the whole answer, not only its first line
     if (!shorter && !points) prepFollowUps(call, { question: heard, answerText: call.lastAnswer, keepOld: Boolean(fu) });
   }
   both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
