@@ -16,7 +16,7 @@ const SAVED = [
   'Describe a challenge you faced on a project and how you overcame it.',
   'Tell me about a project you are most proud of.',
   'Tell me about a time you failed.',
-  'Walk me through your HyperXite levitation magnet design.',
+  'Walk me through your SolarXite levitation magnet design.',
   'Where do you see yourself in five years?',
   'Tell me about a time you showed leadership.',
 ];
@@ -39,7 +39,7 @@ const MUST_MATCH = [
   ["What's a project you're really proud of?", 6],
   ['Tell me about a time that you failed at something.', 7],
   ['tell me about a failure', 7],
-  ['can you walk me through the design of your levitation magnets for hyperxite', 8],
+  ['can you walk me through the design of your levitation magnets for solarxite', 8],
   ['so where do you see yourself in like five years', 9],
   ['Can you give me an example of a time you showed leadership?', 10],
   ['Tell me about a time you led a team.', 10],
@@ -63,7 +63,7 @@ const MUST_NOT = [
   'Thanks so much for your time today.',
   'Tell me about your experience with SolidWorks.',
   'How do you handle stress and tight deadlines?',
-  'What do you know about our sterilization products?',
+  'What do you know about our surgical products?',
   'Why did you choose electrical engineering?',
   'Tell me about your classes this quarter.',
   'Is there anything else you would like to add?',
@@ -125,7 +125,7 @@ test('word roots: plurals, endings and same-meaning words', () => {
 
 test('the same question in two interviews: the company they name wins, then an open interview', () => {
   const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match4-')));
-  const a = ivs.upsertInterview({ company: 'ASP (Advanced Sterilization Products)', stage: 'recruiter' }).id;
+  const a = ivs.upsertInterview({ company: 'ASP (Atlas Surgical Products)', stage: 'recruiter' }).id;
   const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
   const [qa] = ivs.addQuestions(a, ['Why do you want to work here?'], 'mine');
   const [qb] = ivs.addQuestions(b, ['Why do you want to work here?'], 'mine');
@@ -200,12 +200,12 @@ test('0.8.9: other questions may use any bank, her kept answers first: this inte
 
 test('0.8.9: a company they name picks that bank, never another company\'s "why" answer', () => {
   const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match10-')));
-  const asp = ivs.upsertInterview({ company: 'ASP (Advanced Sterilization Products)', stage: 'recruiter' }).id;
+  const asp = ivs.upsertInterview({ company: 'ASP (Atlas Surgical Products)', stage: 'recruiter' }).id;
   const spx = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
   const add = (iv, text, full) => { const [q] = ivs.addQuestions(iv, [text], 'mine'); ivs.keepAnswer(iv, q.id, { cues: ['c'], full }); };
   add(asp, 'Why ASP?', 'ASP why.'); add(spx, 'Why SpaceX?', 'SpaceX why.'); add(spx, 'Why do you want to work in aerospace?', 'Aerospace why.');
   ivs.setBank('');
-  for (const t of ['why do you want to work at a s p', 'So why A.S.P.?', 'what made you apply to advanced sterilization products']) assert.equal(ivs.matchAnswer(t)?.answer.full, 'ASP why.', t);
+  for (const t of ['why do you want to work at a s p', 'So why A.S.P.?', 'what made you apply to atlas surgical products']) assert.equal(ivs.matchAnswer(t)?.answer.full, 'ASP why.', t);
   for (const t of ['why do you want to work at space x', 'why space ex', 'so why spacex']) assert.equal(ivs.matchAnswer(t)?.answer.full, 'SpaceX why.', t);
   ivs.setBank(spx);
   assert.equal(ivs.matchAnswer('why do you want to work at a s p'), null); // they named ASP in a SpaceX call: a fresh answer
@@ -227,7 +227,7 @@ test('what she said in an earlier call (a transcript draft) is never shown live;
   const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match7-')));
   const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
   const [q] = ivs.addQuestions(a, ['Tell me about yourself.'], 'heard');
-  ivs.saveDraft(a, q.id, { cues: ['Hi, my name is Hannah'], full: 'Hi, my name is Hannah. I am an electrical engineering.', model: 'What you said in the call', fromCall: true });
+  ivs.saveDraft(a, q.id, { cues: ['Hi, my name is Arinah'], full: 'Hi, my name is Arinah. I am an electrical engineering.', model: 'What you said in the call', fromCall: true });
   ivs.setBank(a);
   assert.equal(ivs.matchAnswer('tell me about yourself'), null);
   ivs.setBank('');
@@ -236,12 +236,12 @@ test('what she said in an earlier call (a transcript draft) is never shown live;
   // An AI draft in another bank is not used either: "Tell me about yourself" only uses this interview's bank.
   const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
   const [qb] = ivs.addQuestions(b, ['Tell me about yourself.'], 'ai');
-  ivs.saveDraft(b, qb.id, { cues: ['EE at UCI'], full: 'AI intro.' });
+  ivs.saveDraft(b, qb.id, { cues: ['EE at NSU'], full: 'AI intro.' });
   ivs.setBank(a);
   assert.equal(ivs.matchAnswer('tell me about yourself'), null);
   // Once she keeps it, it is her answer and is used.
-  ivs.keepAnswer(a, q.id, { cues: ['Hi, I am Hanna'], full: 'Hi, I am Hanna, an electrical engineering student.' });
-  assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'Hi, I am Hanna, an electrical engineering student.');
+  ivs.keepAnswer(a, q.id, { cues: ['Hi, I am Arina'], full: 'Hi, I am Arina, an electrical engineering student.' });
+  assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'Hi, I am Arina, an electrical engineering student.');
 });
 
 test('call drafts saved by 0.8.5 (label only) are marked on load and ignored live; an AI sample keeps her call words', () => {
@@ -249,11 +249,11 @@ test('call drafts saved by 0.8.5 (label only) are marked on load and ignored liv
   const ivs = new Interviews(dir);
   const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
   const [q] = ivs.addQuestions(a, ['Tell me about yourself.'], 'heard');
-  ivs.question(a, q.id).draft = { cues: ['Hi'], full: 'Hi, my name is Hannah.', model: 'What you said in the call' }; ivs.save();
+  ivs.question(a, q.id).draft = { cues: ['Hi'], full: 'Hi, my name is Arinah.', model: 'What you said in the call' }; ivs.save();
   const again = new Interviews(dir);
   assert.equal(again.question(a, q.id).draft.fromCall, true);
   assert.equal(again.matchAnswer('tell me about yourself'), null);
   again.saveDraft(a, q.id, { cues: ['EE'], full: 'AI sample.', model: 'Claude' });
-  assert.equal(again.question(a, q.id).callAnswer.full, 'Hi, my name is Hannah.');
+  assert.equal(again.question(a, q.id).callAnswer.full, 'Hi, my name is Arinah.');
   assert.equal(again.matchAnswer('tell me about yourself').answer.full, 'AI sample.');
 });

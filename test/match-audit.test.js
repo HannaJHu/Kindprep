@@ -36,7 +36,7 @@ const MORE = [
  ['where do you want to be in ten years', 'asp', 'Where do you see yourself in five years?'],
  // must NOT match a saved answer
  ['what does a typical day look like for an intern at ASP', 'asp', null],
- ['how many people are on the hyperxite team', 'asp', null],
+ ['how many people are on the solarxite team', 'asp', null],
  ['what did you learn from that', 'asp', null],
  ['can you tell me more about that project', 'asp', null],
  ['why did you choose that magnet', 'spx', null],

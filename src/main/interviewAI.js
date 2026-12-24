@@ -39,6 +39,7 @@ const aboutInterview = (iv) => [
 ].filter(Boolean).join('\n');
 
 const meText = (settings, notes = [], stories = []) => [
+  settings.field?.trim() ? `WHAT ME DOES OR STUDIES: ${settings.field.trim().slice(0, 80)}` : '',
   `ME'S FACT SHEET:\n${settings.factSheet?.trim() || '(empty)'}`,
   (settings.voiceSamples || []).length ? `ME'S RECORDED SAMPLE ANSWERS (how ME really talks):\n${settings.voiceSamples.map((s) => `Q: ${s.q}\nME: ${s.a}`).join('\n\n')}` : '',
   (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
@@ -51,7 +52,7 @@ const meText = (settings, notes = [], stories = []) => [
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
 ].filter(Boolean).join('\n\n');
 
-const SYSTEM = `You are Kindprep's interview coach for ME, a college engineering student.
+const SYSTEM = `You are Kindprep's interview coach for ME, a person getting ready for a job or internship interview.
 Follow this interview skill exactly:
 
 ${SKILL}
@@ -77,8 +78,8 @@ INTERVIEW:
 ${aboutInterview(interview)}
 
 Write 8 thoughtful questions ME can ask the interviewers at the end of this ${STAGES[interview.stage] || interview.stage}.
-Make them specific to this company, team and role, curious and warm, the kind a strong engineering intern asks
-(the actual project, how success is measured, tools and test setups, design reviews, mentorship, what great interns did).
+Make them specific to this company, team and role, curious and warm, the kind a strong candidate asks
+(the actual work, how success is measured, the tools and the team, mentorship, what great people in this role did).
 Never ask something the company website already answers, or about pay. Short, natural, in ME's voice.
 Do not repeat: ${avoid.join(' | ') || '(none)'}
 Return JSON: {"questions":["..."]}` });
@@ -86,7 +87,8 @@ Return JSON: {"questions":["..."]}` });
 }
 
 const TOPIC_NAMES = {
-  resume: "deep questions about the engineering projects and work in ME's resume and fact sheet (how it works, why that design, what ME would change)",
+  resume: "deep questions about the projects and work in ME's resume and fact sheet (how it works, why that design, what ME would change)",
+  field: "the basics of ME's own field (from WHAT ME DOES OR STUDIES, the resume and the job)",
   ee: 'electrical engineering fundamentals (circuits, op-amps, filters, signals, power electronics, digital logic)',
   embedded: 'embedded systems and firmware (microcontrollers like STM32, ADCs, PWM, timers, SPI/I2C/UART, interrupts, control loops)',
   job: 'the technical skills in the job posting and role',
@@ -100,9 +102,9 @@ ${interview && interview.company && interview.id !== 'tech' ? `\nTHE JOB ME IS P
 
 Write 6 technical interview questions for ME to practice out loud, in a random mix of these areas:
 ${want.map((t) => `- ${TOPIC_NAMES[t]}`).join('\n')}
-Make them the kind a real engineering interviewer asks: one clear question each, answerable out loud in 1 to 2 minutes.
+Make them the kind a real interviewer in this field asks: one clear question each, answerable out loud in 1 to 2 minutes.
 Mix easy and hard. Do not repeat or rephrase any of these: ${avoid.slice(-40).join(' | ') || '(none)'}
-Return JSON: {"questions":[{"text":"...","type":"technical","topic":"resume|ee|embedded|job"}]}` });
+Return JSON: {"questions":[{"text":"...","type":"technical","topic":"resume|field|ee|embedded|job"}]}` });
   return { questions: (r.json.questions || []).filter((q) => q && q.text).map((q) => ({ ...q, type: 'technical' })), model: r.model };
 }
 
@@ -148,7 +150,7 @@ QUESTION (${question.type}): ${question.text}
 
 ${question.draft?.full ? `AN EARLIER SAMPLE ME DID NOT LIKE (write a clearly different version, with a different opening and different wording; keep only the true facts):\n${question.draft.full}\n\n` : ''}${question.answer?.full ? `ME'S CURRENT KEPT ANSWER (ME wrote or approved this; write a fresh take that keeps ME's voice, order and favorite lines):\n${question.answer.full}\n\n` : ''}Write ME's answer for this question, using the right shape for its type.
 ${SHAPES}
-${require('./claude').VOICE_RULES}
+${require('./claude').voiceRules(settings)}
 - Sound like ME talking: first person, plain words, warm and a little excited. Pick the 2 or 3 details that matter most and leave the rest for follow-up questions. ${question.type === 'technical' ? '' : 'No more than one or two technical terms.'}
 - cues: 3 to 5 very short cue lines ME can glance at (a few words each), in the order ME would say them.
 - number: the one key number to mention (copied exactly), or "".
@@ -163,8 +165,8 @@ Return JSON: {"cues":["..."],"number":"","storyId":"","full":"...","sources":[".
 //    from her own sentences, and one follow-up question. Technical stage: ask "why / what if", never give the answer.
 const PERSONAS = {
   recruiter: 'THE INTERVIEWER IS A RECRUITER: cares about clear, friendly communication, motivation for the company, and a short, easy-to-follow story. Light on technical depth. The follow-up should be about fit, interest or logistics.',
-  lead: 'THE INTERVIEWER IS AN ENGINEERING LEAD: cares about technical depth, what ME personally built, numbers, tradeoffs and how ME debugged. Be strict on vague parts. The follow-up should dig into a technical detail ("why that part?", "how did you measure it?").',
-  manager: 'THE INTERVIEWER IS A HIRING MANAGER: cares about ownership, results, teamwork, and whether ME would do well on the team this summer. The follow-up should be about impact, a hard moment, or working with others.',
+  lead: 'THE INTERVIEWER IS AN EXPERT IN THIS FIELD: cares about depth, what ME personally built, numbers, tradeoffs and how ME debugged. Be strict on vague parts. The follow-up should dig into a technical detail ("why that part?", "how did you measure it?").',
+  manager: 'THE INTERVIEWER IS A HIRING MANAGER: cares about ownership, results, teamwork, and whether ME would do well on the team. The follow-up should be about impact, a hard moment, or working with others.',
 };
 async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds, persona = '' }) {
   const [lo, hi] = TARGET[question.type] || TARGET.general;
@@ -192,10 +194,10 @@ ${PERSONAS[persona] ? `${PERSONAS[persona]}\n` : ''}- beats: the parts this ques
 - goodLine: ME's single best sentence, copied word for word from the answer.
 - praise: one honest sentence about what worked.
 - fix: the ONE most important thing to fix next time. Short and concrete.
-- better: ${technical ? 'a correct, clear model answer ME could say out loud in 45 to 90 seconds, in ME\'s voice, that fixes any mistakes in ME\'s reasoning. Use correct engineering facts; never invent facts about ME.' : `a stronger version of ME's answer that keeps ME's own sentences and changes at most 2 of them, in ME's voice, about ${lo} to ${hi} seconds. Never add facts that are not in ME's answer or fact sheet.`}
+- better: ${technical ? 'a correct, clear model answer ME could say out loud in 45 to 90 seconds, in ME\'s voice, that fixes any mistakes in ME\'s reasoning. Use correct facts for this field; never invent facts about ME.' : `a stronger version of ME's answer that keeps ME's own sentences and changes at most 2 of them, in ME's voice, about ${lo} to ${hi} seconds. Never add facts that are not in ME's answer or fact sheet.`}
 - changed: the sentences you changed or added in "better", copied exactly (empty if none).
 - styleNotes: compare ME's answer with ME's kept answer or the sample answer (if there is one) and with ME's usual style. List 0 to 3 NEW, short, lasting observations about how ME likes to say things that future sample answers should copy (for example "Starts with the result, then explains how" or "Says 'so basically' instead of 'additionally'"). Only real patterns, not one-off content. Skip anything already in the learned list. Empty if nothing new.
-${roast ? '- This is a RESUME ROAST: judge whether ME defended the resume line with personal ownership, proof for numbers, and how it worked. beats: Ownership, Proof, How it worked, Result.\n' : ''}- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the load doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
+${roast ? '- This is a RESUME ROAST: judge whether ME defended the resume line with personal ownership, proof for numbers, and how it worked. beats: Ownership, Proof, How it worked, Result.\n' : ''}- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the main number doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
 Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"styleNotes":["..."],"scores":{"answered":3,"structure":3,"specific":3,"impact":3,"delivery":3},"followUp":"..."}` });
   return { ...r.json, model: r.model };
 }
@@ -209,7 +211,7 @@ ${interview && interview.company ? `INTERVIEW:\n${aboutInterview(interview)}\n` 
 QUESTION (${question.type}): ${question.text}
 ${question.answer?.full ? `\nME'S OWN KEPT ANSWER (follow it: same points, same order, ME's words):\n${question.answer.full}\n` : ''}
 Give ME 3 or 4 talking points for this question, in the order ME should say them. Each is a few words, like a cue card.${question.answer?.full ? ' Take them from ME\'s kept answer.' : ''} For a question about a past experience, follow STAR (Situation, Task, Action, Result).
-${technical ? 'For a technical question, give the key ideas to cover (definition, principle, example, tradeoff), correct from engineering knowledge.' : "Use only ME's real facts and stories. Copy numbers exactly; if unknown write [check]."}
+${technical ? 'For a technical question, give the key ideas to cover (definition, principle, example, tradeoff), correct for this field.' : "Use only ME's real facts and stories. Copy numbers exactly; if unknown write [check]."}
 Return JSON: {"points":["..."],"number":"the one key number or empty"}` });
   return { points: (r.json.points || []).filter(Boolean).slice(0, 5), number: r.json.number || '', model: r.model };
 }

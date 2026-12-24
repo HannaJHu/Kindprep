@@ -8,7 +8,7 @@ const { normalize } = require('../src/main/qmatch');
 
 const TM='Tell me about yourself.', WHYA='Why ASP?', WHYS='Why SpaceX?', TEAMA='Tell me about a time you worked with a team.', TEAMS='Tell me about a time you worked on a team.';
 const FAIL='Tell me about a time you failed.', WEAK='What is your greatest weakness?', PROUD='Tell me about a project you are most proud of.';
-const HX='Walk me through your HyperXite levitation magnet design.', HAL='Explain how a Halbach array works.', LEAD='Tell me about a time you showed leadership.';
+const HX='Walk me through your SolarXite levitation magnet design.', HAL='Explain how a Halbach array works.', LEAD='Tell me about a time you showed leadership.';
 const CONF='Tell me about a time you had a conflict with a teammate and how you resolved it.', CH='Describe a challenge you faced on a project and how you overcame it.';
 const HARD='Tell me about the hardest technical problem you have solved.', STR='What are your strengths?', QFU='Do you have any questions for us?';
 const PRIO='How do you prioritize when you have multiple deadlines?', DEAD='How do you work under tight deadlines?', SIM='How do you validate a simulation result?';
@@ -34,7 +34,7 @@ const C = [
  ['fail stt','tell me about a time something you worked on didnt go as planned',{asp:[FAIL],spx:[FAIL]}],
  ['mistake','talk about a mistake you made and what you learned',{asp:[FAIL,null],spx:[FAIL,null]}],
  ['proud stt','what project are you most proud of',{asp:[PROUD],spx:[PROUD]}],
- ['hyperxite stt2','tell me more about hyper site and the magnets',{asp:[HX],spx:[HX]}],
+ ['solarxite stt2','tell me more about solar site and the magnets',{asp:[HX],spx:[HX]}],
  ['halbach stt2','so how does the hal bach array actually work',{asp:[HAL],spx:[HAL]}],
  ['lead stt','tell me about a time you stepped up and led a group',{asp:[LEAD],spx:[LEAD]}],
  ['challenge','tell me about a difficult problem you faced on a project',{asp:[CH,HARD],spx:[HARD,CH]}],
@@ -57,7 +57,7 @@ const C = [
  ['NM logistics','are you available for an onsite next week',{asp:[null],spx:[null]}],
  ['NM team size','how big was the team',{asp:[null],spx:[null]}],
  ['NM what intern does','what does an intern on the team usually do day to day',{asp:[null],spx:[null]}],
- ['NM aware of asp','have you used any of a s p sterilization products before',{asp:[null],spx:[null]}],
+ ['NM aware of asp','have you used any of a s p surgical products before',{asp:[null],spx:[null]}],
  ['NM tell about company','let me tell you a bit about the team here',{asp:[null],spx:[null]}],
 ];
 
@@ -102,11 +102,11 @@ test('final review: "instead of SpaceX" in a SpaceX call is about another compan
   assert.equal(a.matchAnswer('why do you want to intern here instead of spacex').question.text, 'Why ASP?');
 });
 
-const FACT = `Name: Hanna Hu. I study Electrical Engineering at UC Irvine, class of 2027. Skills: Python, MATLAB, SolidWorks, Ansys Maxwell, Altium Designer, Arduino, LTspice, Fusion 360, Excel.
-On HyperXite I lead the Levitation team and designed the Halbach array magnets. I did FEA in Ansys and ran Thermal tests.
-I was an RA in Middle Earth housing. I am in the Society of Women Engineers and the Antrepreneur Center at UCI. I founded Nevria, a Startup for Electrolysis devices.
-I interned at Edwards Lifesciences on the Quality team and worked with Medical Device Design Controls, Testing, Verification and Validation. Favorite classes: Circuits, Signals and Systems, Electromagnetics, Embedded Systems.
-I like Hiking, Photography, Leadership, Teamwork, Communication, Problem Solving, Time Management. Hackathon winner at HackUCI. Pitch Competition finalist at Beall Applied Innovation.`;
+const FACT = `Name: Arina Wu. I study Electrical Engineering at State University, class of 2027. Skills: Python, MATLAB, SolidWorks, Ansys Maxwell, Altium Designer, Arduino, LTspice, Fusion 360, Excel.
+On SolarXite I lead the Levitation team and designed the Halbach array magnets. I did FEA in Ansys and ran Thermal tests.
+I was an RA in campus housing. I am in the Society of Women Engineers and the Startup Center at NSU. I founded Lumora, a Startup for Electrolysis devices.
+I interned at Northwind Medical on the Quality team and worked with Medical Device Design Controls, Testing, Verification and Validation. Favorite classes: Circuits, Signals and Systems, Electromagnetics, Embedded Systems.
+I like Hiking, Photography, Leadership, Teamwork, Communication, Problem Solving, Time Management. Hackathon winner at a campus hackathon. Pitch Competition finalist at the campus Innovation Center.`;
 test('final review: a big fact sheet does not change her words, and the audit still passes with it', () => {
   const ivs = build(); ivs.setFacts(FACT); const ctx = ivs.matchCtx();
   for (const w of ['designer', 'controls', 'engineers', 'testing', 'systems', 'leadership', 'problem', 'design']) assert.ok(!ctx.vocab.has(w), w);

@@ -14,8 +14,8 @@ const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 function libData(n = 40) {
   const chats = [];
   for (let i = 0; i < n; i++) chats.push({ uuid: `c${i}`, name: `Chat ${i}`, date: '2026-10-01', text: `ME: question number ${i} about the weather and lunch.\n\nCLAUDE: answer ${i} about the weather.` });
-  chats[7].text += '\n\nME: My levitation magnet test cut drag by 23 percent at the hyperloop competition.';
-  return { chats, notes: [{ id: 'memory-main', source: 'claude-export', title: 'Claude memory about me', text: 'Hanna studies electrical engineering at UCI.' }], folders: [], packs: [], activePack: '' };
+  chats[7].text += '\n\nME: My levitation magnet test cut drag by 23 percent at the solar pod competition.';
+  return { chats, notes: [{ id: 'memory-main', source: 'claude-export', title: 'Claude memory about me', text: 'Arina studies electrical engineering at NSU.' }], folders: [], packs: [], activePack: '' };
 }
 
 test('index: same pieces give the same fingerprint; saved index loads back and finds the same piece', () => {
@@ -57,7 +57,7 @@ test('Library without a helper (tests) still searches in this process; the libra
   fs.writeFileSync(path.join(dir, 'library.json'), JSON.stringify(libData()));
   const lib = new Library(dir);
   assert.equal(lib._data, null); // nothing read at start
-  const hits = await lib.searchAsync('levitation magnet hyperloop');
+  const hits = await lib.searchAsync('levitation magnet solar pod');
   assert.match(hits[0].text, /23 percent/);
   assert.equal(lib.catalog().chats.length, 40);
 });

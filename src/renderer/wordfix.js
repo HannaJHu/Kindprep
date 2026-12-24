@@ -1,7 +1,7 @@
-// "Add HyperXite to My words?": when she fixes a misheard word in a saved answer or a transcript, find the new word.
+// "Add SolarXite to My words?": when she fixes a misheard word in a saved answer or a transcript, find the new word.
 // Compares the text before and after her edit word by word. Only small swaps count (one to four words replaced by one
 // to three), and only words that look like a name or a term (a capital letter mid-sentence, mixed case like
-// "HyperXite", or letters with numbers like "STM32"). Rewrites, new sentences and plain words are ignored.
+// "SolarXite", or letters with numbers like "STM32"). Rewrites, new sentences and plain words are ignored.
 // Works in the windows (window.WordFix) and in tests (module.exports).
 (function (root) {
   const tokens = (t) => String(t || '').split(/\s+/).filter(Boolean);
@@ -19,7 +19,7 @@
     const flush = () => { if (del.length || add.length) out.push({ del, add, at: addAt }); del = []; add = []; };
     while (i < n || j < m) {
       if (i < n && j < m && A[i] === B[j]) {
-        // Same word, but she changed its capitals ("hyperxite" to "HyperXite"): counts as a swap too.
+        // Same word, but she changed its capitals ("solarxite" to "SolarXite"): counts as a swap too.
         if (bare(a[i]) !== bare(b[j]) && /\p{Lu}/u.test(bare(b[j]).slice(1))) { flush(); out.push({ del: [a[i]], add: [b[j]], at: j }); }
         else flush();
         i++; j++;
@@ -35,13 +35,13 @@
     return words.some((w, k) => {
       const x = bare(w);
       if (x.length < 2) return false;
-      if (/\p{Ll}\p{Lu}/u.test(x) || /^\p{Lu}{2,}\d*$/u.test(x) || (/\d/.test(x) && /\p{L}/u.test(x))) return true; // HyperXite, ASP, STM32
+      if (/\p{Ll}\p{Lu}/u.test(x) || /^\p{Lu}{2,}\d*$/u.test(x) || (/\d/.test(x) && /\p{L}/u.test(x))) return true; // SolarXite, ASP, STM32
       return /^\p{Lu}/u.test(x) && !(k === 0 && first) && x.length >= 3;
     });
   }
 
   // before, after: the text before and after her edit. have: words already in My words.
-  // Returns up to 2 new words or phrases to offer, like ["HyperXite"].
+  // Returns up to 2 new words or phrases to offer, like ["SolarXite"].
   function suggestWords(before, after, have = []) {
     const a = tokens(before); const b = tokens(after);
     if (!a.length || !b.length) return [];

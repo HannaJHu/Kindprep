@@ -62,7 +62,7 @@
   <button id="ivBack" class="linkbtn pageback" type="button" hidden>← All my interviews</button>
   <div class="seg pagetabs" id="pageTabs" hidden></div>
   <p id="pageDesc" class="muted small pagedesc" hidden></p>
-  <div id="warn" class="warn" hidden></div>
+  <div id="warn" class="warn" role="alert" hidden></div>
 
   <section id="tab-home" class="tab on">
     <div class="homegrid">
@@ -130,16 +130,16 @@
       <p class="muted">Two things to start. Everything else is optional.</p>
       <p class="muted small">Have a PDF of questions and answers? Create the interview first, then click Bring in a PDF of questions and answers.</p>
       <div class="ivrow">
-        <label>Company<input id="ivCompany" placeholder="SpaceX"></label>
+        <label>Company<input id="ivCompany" placeholder="Acme"></label>
         <label>Which interview<select id="ivStage"></select></label>
         <button id="ivCreate" class="primary big">Create interview</button>
         <button id="ivCancel" class="ghost" hidden>Cancel</button>
       </div>
       <details><summary>More details (optional, makes questions fit better)</summary>
         <label>Date and time<input id="ivWhen" type="datetime-local"></label>
-        <label>Role<input id="ivRole" placeholder="Propulsion Engineering Intern"></label>
+        <label>Role<input id="ivRole" placeholder="Marketing Intern"></label>
         <label>Relevant notes (job posting, research, rough notes or a prep guide)<textarea id="ivPosting" rows="6" placeholder="Paste anything that helps: the job posting, notes about the company, a prep guide. Paste a screenshot (Ctrl+V) or attach a PDF too." data-attach="posting"></textarea></label>
-        <label>Interviewer name and job title<input id="ivInterviewer" placeholder="Jane Lee, Senior Propulsion Engineer"></label>
+        <label>Interviewer name and job title<input id="ivInterviewer" placeholder="Jane Lee, Marketing Manager"></label>
         <p class="muted small">The name and title go to your AI, and names go to the speech service so it spells them right.</p>
       </details>
     </div>
@@ -197,7 +197,7 @@
           </div>
         </div>
         <div class="card scrprac" id="ivScreenCard">
-          <div class="scrprachead"><div class="grow"><h3>Interviewer asks about my screen</h3><p class="muted small">Open your slides or schematic, then click. Kindprep steps aside for a moment and takes one screenshot. You get one question about it. <button id="ivScreenPick" class="linkbtn small">Use a picture file instead</button></p></div>
+          <div class="scrprachead"><div class="grow"><h3>Interviewer asks about my screen</h3><p class="muted small">Open your slides, chart or drawing, then click. Kindprep steps aside for a moment and takes one screenshot. You get one question about it. <button id="ivScreenPick" class="linkbtn small">Use a picture file instead</button></p></div>
             <button id="ivScreenAsk" class="ghost">Ask me about my screen</button></div>
           <div class="row" id="ivScreenMore" hidden><button id="ivScreenAgain" class="ghost small">Ask another about it</button><button id="ivScreenModel" class="ghost small">Show the model answer</button></div>
           <p id="ivScreenState" class="muted small" role="status" aria-live="polite"></p>
@@ -232,7 +232,7 @@
           <div class="row"><button id="ivGuess" data-progress class="primary">Get likely questions</button><button id="ivDraftAll" data-progress class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" data-progress class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <details class="addown" id="ivAddOwn"><summary>Add my own questions</summary>
-          <label>One per line<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep doc with answers to bring them in too."></textarea></label>
+          <label>One per line<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why this company?&#10;Tell me about a time you failed.&#10;Or paste a whole prep doc with answers to bring them in too."></textarea></label>
           <div class="row"><button id="ivAddQs" class="ghost">Add these questions</button><button id="ivImportFile" data-progress class="ghost" title="A PDF, .md or .txt with numbered questions, their answers and likely follow-ups" aria-describedby="ivImportState">Bring in a PDF of questions and answers</button></div>
           <p id="ivImportState" class="muted small" role="status" aria-live="polite">Each numbered question comes in with its answer. Follow-ups in quotes under "Likely follow-ups" come in with their answers too.</p>
           </details>
@@ -250,7 +250,7 @@
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
           <div class="row savefoot"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span><button id="ivNotesSave" type="button">Save</button></div>
-          <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals."></textarea></label>
+          <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Mention my volunteer work when it fits. Say 'around 98%' instead of exact decimals."></textarea></label>
           <div class="row savefoot"><span id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers for this interview follow these rules.</span><button id="ivRulesSave" type="button">Save</button></div></div>
         </details>
       </div>
@@ -272,8 +272,9 @@
           <p class="muted small">Pick at least one topic.</p>
           <div class="row" id="techTopics">
             <label class="check"><input type="checkbox" value="resume"> My resume projects</label>
-            <label class="check"><input type="checkbox" value="ee"> EE fundamentals</label>
-            <label class="check"><input type="checkbox" value="embedded"> Embedded and firmware</label>
+            <label class="check"><input type="checkbox" value="field"> Basics of my field</label>
+            <label class="check" data-eng><input type="checkbox" value="ee"> EE fundamentals</label>
+            <label class="check" data-eng><input type="checkbox" value="embedded"> Embedded and firmware</label>
             <label class="check"><input type="checkbox" value="job"> Matched to this interview</label>
             <select id="techIv" title="Which interview's job description to match"></select>
           </div>
@@ -314,7 +315,7 @@
     <div class="card">
       <h2>Ask every AI the same question</h2>
       <p class="muted">Ask the same question to each AI you have a key for. See which one is fastest and sounds most like you, then use it for your answers. Free ones cost nothing.</p>
-      <label>Question<input id="arenaQ" placeholder="What was the hardest technical problem you solved?"></label>
+      <label>Question<input id="arenaQ" placeholder="What was the hardest problem you solved?"></label>
       <div class="row" id="arenaModels"></div>
       <div class="row"><button id="arenaRun" class="primary">Ask them all</button><span id="arenaState" class="muted"></span></div>
     </div>
@@ -324,7 +325,7 @@
 
   <section id="tab-diagram" class="tab">
     <div class="card" id="picCard">
-      <p class="muted picintro">Practice the questions they ask while pointing at a schematic, a board or a slide. Answer first, then see a model answer.</p>
+      <p class="muted picintro">Practice the questions they ask while pointing at a slide, a chart or a drawing. Answer first, then see a model answer.</p>
       <p id="picKeyNote" class="screennote small" hidden>Pictures need a Claude, Gemini or ChatGPT (OpenAI) API key, or Codex (your ChatGPT plan). You can still practice a picture from your file. Pick it below, type your answer and compare. <button class="linkbtn small" data-keysgo>Add a key in Settings</button> <button class="linkbtn small" data-codexgo>Set up Codex instead</button></p>
       <p id="picBack" hidden><button id="picBack2" class="linkbtn small">Back to my questions</button> <span id="picBackNote" class="small" role="status"></span></p>
       <p id="picOther" hidden><button id="picOtherBtn" class="linkbtn small">Use a different picture</button></p>
@@ -340,7 +341,7 @@
           <details class="small picfold"><summary>iPhone photo or PDF?</summary><p class="muted small">iPhone photos (HEIC): open the photo in the Windows Photos app, click Save as, and pick JPG. PDFs go in on <button id="picPdfGo" class="linkbtn small">Interview questions</button>, and their pictures come in with their questions.</p></details>
         </div></li>
         <li class="pstep"><span class="pnum" aria-hidden="true">2</span><div class="pbody">
-          <label class="picnote"><span class="pstephead">What is it? <span class="muted small">Optional</span></span><input id="picNote" placeholder="My levitation board, top layer" maxlength="300"></label>
+          <label class="picnote"><span class="pstephead">What is it? <span class="muted small">Optional</span></span><input id="picNote" placeholder="My sales chart from last spring" maxlength="300"></label>
         </div></li>
         <li class="pstep"><span class="pnum" aria-hidden="true">3</span><div class="pbody">
           <h3>Ask me about it</h3>
@@ -471,7 +472,7 @@
       <p class="muted">This is the most important page. Without it, answers are generic.</p>
       <div class="row"><button id="draftFacts" data-progress class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Lines marked [check] need you to confirm they're true.</p>
-      <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
+      <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- Food drive: what I did, exact numbers, results&#10;&#10;Key terms: names and words the app should know" data-attach="facts"></textarea>
       <div class="row savefoot"><span id="factsSaved" class="muted small"></span><button id="saveFacts" type="button">Save</button></div>
     </div>
   </section>
@@ -484,7 +485,7 @@
       <label>Question<select id="vq">
         <option>Tell me about yourself.</option>
         <option>Walk me through a project you are proud of.</option>
-        <option>What was the hardest technical problem you solved?</option>
+        <option>What was the hardest problem you solved?</option>
         <option>Tell me about a time something failed. What did you do?</option>
         <option>Why do you want to work here?</option>
         <option>Can you tell me about your product and what it costs?</option>
@@ -519,13 +520,13 @@
       <div class="subcard">
         <h2>Test your library</h2>
         <p class="muted">Type a question an interviewer might ask. See what the app would find.</p>
-        <input id="libQuery" placeholder="What was the error rate on your test stand?">
+        <input id="libQuery" placeholder="How many people came to the food drive?">
         <div id="libHits" class="muted"></div>
       </div>
     <div class="subcard">
       <h2>Topics</h2>
-      <p class="muted">A topic is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the topic at the top before a call, so the AI only looks there.</p>
-      <div class="row"><select id="packPick"><option value="">New topic</option></select><input id="packName" placeholder="Topic name, for example SpaceX interview"><button id="savePack" class="primary">Save topic</button><button id="deletePack" class="ghost" data-hold="Hold to delete" title="Press and hold to delete this topic">Delete</button></div>
+      <p class="muted">A topic is a set of chats and folders for one kind of call, like "Acme interview" or "Sales calls". Pick the topic at the top before a call, so the AI only looks there.</p>
+      <div class="row"><select id="packPick"><option value="">New topic</option></select><input id="packName" placeholder="Topic name, for example Acme interview"><button id="savePack" class="primary">Save topic</button><button id="deletePack" class="ghost" data-hold="Hold to delete" title="Press and hold to delete this topic">Delete</button></div>
       <input id="packFilter" placeholder="Filter, e.g. spacex, internship, resume">
       <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
       <div id="packItems" class="items"></div>
@@ -547,7 +548,7 @@
   <section id="tab-background" class="tab">
     <div class="card">
       <h2>My files</h2>
-      <p class="muted">Add your resume, project docs and KiCad boards or schematics (PDF, TXT, MD, CSV, .kicad_pcb, .kicad_sch). Every AI reads them: sample answers, practice coaching and live answers. A KiCad file is turned into a short list of parts, nets and track widths.</p>
+      <p class="muted">Add your resume, and project files (PDF, TXT, MD, CSV, or KiCad boards and schematics). Every AI reads them: sample answers, practice coaching and live answers. A KiCad file is turned into a short list of parts, nets and track widths.</p>
       <div id="kFiles" class="muted">No files yet</div>
       <div class="row"><button id="addFiles" class="primary">Add files</button><span id="kNote" class="muted"></span></div>
     </div>
@@ -584,6 +585,21 @@
       <section class="setsec" data-sec="general" aria-label="General">
         <h2 class="sethead">General</h2>
         <p class="setlead">The basics for every call.</p>
+        <h3 class="setgtitle">About you</h3>
+        <div class="setgroup" id="aboutYou">
+          <div class="setrow">
+            <div class="setinfo"><b id="userNameLbl">Your name</b><span>So the app hears it and spells it right.</span></div>
+            <div class="setctl wide"><input id="userName" type="text" maxlength="60" autocomplete="off" aria-labelledby="userNameLbl" placeholder="Sam Lee"></div>
+          </div>
+          <div class="setrow">
+            <div class="setinfo"><b id="fieldLbl">What you do or study</b><span>Answers and practice questions fit this field.</span></div>
+            <div class="setctl wide"><input id="field" type="text" maxlength="80" autocomplete="off" aria-labelledby="fieldLbl" placeholder="nursing student"></div>
+          </div>
+          <div class="setrow">
+            <div class="setinfo"><b id="voicePhrasesLbl">Phrases you like to say</b><span>Put commas between them. The AI uses them now and then.</span></div>
+            <div class="setctl wide"><input id="voicePhrases" type="text" maxlength="400" autocomplete="off" aria-labelledby="voicePhrasesLbl" placeholder="to be fair, what I loved about it"></div>
+          </div>
+        </div>
         <h3 class="setgtitle">Look</h3>
         <div class="setgroup" id="lookHelp">
           <div class="setrow" id="lookHelpRow">
@@ -670,7 +686,7 @@
             <div class="setfieldfoot"><span class="muted small">Saves by itself.</span><button id="answerRulesSave" type="button">Save</button></div>
           </div>
         </div>
-        <div class="setgroup codexgroup">
+        <div class="setgroup codexgroup" hidden>
           <details class="setfold" id="codexFold"><summary>Use my ChatGPT plan (advanced)</summary>
           <label class="setrow">
             <span class="setinfo"><b>Use Codex first for interview prep</b><span>Questions, sample answers and practice feedback run on your ChatGPT plan instead of a paid key. It's slower, so live calls use your other AIs unless you pick Codex.</span></span>
@@ -709,7 +725,7 @@
             <div class="setctl"><button id="dlModel" class="ghost">Download free speech model</button></div>
           </div>
           <div class="setrow stack" id="myWordsRow">
-            <div class="setinfo"><b>My words</b><span>Names and terms the app should always hear and spell right, like HyperXite. Type one and press Enter.</span></div>
+            <div class="setinfo"><b>My words</b><span>Names and terms the app should always hear and spell right, like a project or a professor. Type one and press Enter.</span></div>
             <div class="setctl wide mywords">
               <div id="myWordsList" class="wordchips" aria-live="polite"></div>
               <div class="row wordadd"><input id="myWordsNew" placeholder="Add a word, then press Enter" aria-label="Add a word to My words"><button id="myWordsAdd" class="ghost small">Add</button></div>
@@ -909,6 +925,17 @@
             <div class="setctl sideupdate"><button id="updateInstall" class="primary small" hidden>Update now</button><button id="updateCheck" class="ghost small">Check for updates</button></div>
           </div>
         </div>
+        <h3 class="setgtitle">Privacy and contact</h3>
+        <div class="setgroup">
+          <div class="setrow">
+            <div class="setinfo"><b>Your privacy</b><span>What stays on your laptop and what goes to other companies.</span></div>
+            <div class="setctl"><button class="ghost" data-link="https://github.com/HannaJHu/kindprep-download/blob/main/PRIVACY.md">Read it</button></div>
+          </div>
+          <div class="setrow">
+            <div class="setinfo"><b>Found a problem?</b><span>Tell us on GitHub. Anyone can read what you post, so leave out private things.</span></div>
+            <div class="setctl"><button class="ghost" data-link="https://github.com/HannaJHu/kindprep-download/issues">Report it</button></div>
+          </div>
+        </div>
         <h3 class="setgtitle">Help us fix it</h3>
         <div class="setgroup" id="diagCard">
           <div class="setrow stack">
@@ -938,7 +965,7 @@
   <section id="tab-report" class="tab">
     <div class="card askcalls" id="askCard">
       <h2>Ask your calls</h2>
-      <form class="row askrow" id="askCallsForm"><input id="askCallsInput" type="search" placeholder="What did the SpaceX recruiter say about start dates?" aria-label="Ask a question about your calls" maxlength="500"><button id="askCallsGo" data-progress class="primary" type="submit">Ask</button></form>
+      <form class="row askrow" id="askCallsForm"><input id="askCallsInput" type="search" placeholder="What did the Acme recruiter say about start dates?" aria-label="Ask a question about your calls" maxlength="500"><button id="askCallsGo" data-progress class="primary" type="submit">Ask</button></form>
       <p class="muted small" id="askCallsPrivacy">Your calls are searched on this laptop. Only the few best snippets go to your AI.</p>
       <div id="askCallsOut" class="askout" role="status" aria-live="polite" hidden></div>
     </div>
@@ -980,7 +1007,7 @@
   </section>
 </div><!-- /pagecol -->
 
-<dialog id="consent">
+<dialog id="consent" aria-label="Before you start">
   <h2>Before you start</h2>
   <div id="consentPick" class="callpick"></div>
   <p id="consentWhere">Kindprep sends the sound of this call, including the other person's voice, to Deepgram to turn it into words. The words and your notes then go to the AI you picked, such as Claude.</p>
@@ -993,13 +1020,33 @@
 </dialog>
 
 <!-- Start call when "Don't ask me again" is on: only the question of which interview this is. -->
-<dialog id="callPickDlg">
+<dialog id="callPickDlg" aria-label="Start call">
   <h2>Start call</h2>
   <div id="callPickBox" class="callpick"></div>
   <div class="row"><button id="callPickCheck" class="linkbtn small pfcheck" type="button">Check my setup</button><button id="callPickCancel" class="ghost">Cancel</button><button id="callPickGo" class="primary">Start</button></div>
 </dialog>
 
-<dialog id="guide" class="guide"><button id="gClose" class="guidex" title="Close the setup guide">×</button><div id="guideBody"></div>
+<!-- First run: what leaves the laptop. Shown once, before any key is saved. -->
+<dialog id="privacyDlg" aria-labelledby="privacyH">
+  <h2 id="privacyH">Before you use Kindprep</h2>
+  <p>Kindprep is a test version. It can make mistakes, and it comes with no warranty.</p>
+  <p><b>What leaves your laptop</b></p>
+  <ul>
+    <li>During a call, the sound of <b>both sides</b> goes to Deepgram. You can pick free speech-to-text on your laptop instead.</li>
+    <li>The words, your facts, resume and notes go to the AI companies you add keys for.</li>
+    <li>Answer about screen sends one picture of your screen when you use it.</li>
+    <li>With a free Gemini key, Google may use what you send, and people may read it.</li>
+  </ul>
+  <p><b>What stays</b></p>
+  <p>Calls and notes are plain files on your laptop. Only your keys are encrypted. The maker of Kindprep never gets any of it.</p>
+  <p><b>Your part</b></p>
+  <p>Tell everyone on the call first. Many employers and schools do not allow live AI help, so ask, or only practice.</p>
+  <label class="check"><input type="checkbox" id="privacyOk"> I read this, and I will ask everyone before I use Kindprep on a call</label>
+  <div class="row"><button id="privacyMore" type="button" class="linkbtn small">Read the privacy page</button><span class="grow"></span><button id="privacyGo" class="primary" disabled>I agree, start</button></div>
+</dialog>
+<dialog id="careDlg" aria-labelledby="careH"><h2 id="careH">Please talk to someone</h2><p id="careText"></p><div class="row"><span class="grow"></span><button id="careClose" class="primary">Close</button></div></dialog>
+
+<dialog id="guide" class="guide" aria-label="Setup guide"><button id="gClose" class="guidex" title="Close the setup guide" aria-label="Close the setup guide">×</button><div id="guideBody"></div>
   <div class="foot"><button id="gBack" class="ghost">Back</button><span id="gStep" class="muted small"></span><span class="grow"></span><button id="gSkip" class="ghost">Skip for now</button><button id="gNext" class="primary">Next</button></div>
 </dialog>
 

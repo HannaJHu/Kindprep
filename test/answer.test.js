@@ -3,8 +3,8 @@ const assert = require('node:assert');
 const { uncheckedNumbers, fallbackLine, keyTermsFrom, systemBlocks, friendlyError } = require('../src/main/claude');
 
 const FACTS = `Projects
-- HyperXite pod: built the test stand. Cut thrust error from 8% to 1.5%. Ran 42 hot fires. Budget $1,200.
-Key terms: HyperXite, Halbach array, Maxwell, Ansys, PID loop`;
+- SolarXite pod: built the test stand. Cut thrust error from 8% to 1.5%. Ran 42 hot fires. Budget $1,200.
+Key terms: SolarXite, Halbach array, Maxwell, Ansys, PID loop`;
 
 test('number guard flags only numbers missing from her sources', () => {
   const ans = 'I cut the error from 8% to 1.5% over 42 hot fires, and it saved about 30% on cost. We had two reasons.';
@@ -18,7 +18,7 @@ test('offline backup finds the best fact-sheet line', () => {
 });
 
 test('reads key terms for the speech-to-text engine', () => {
-  assert.deepEqual(keyTermsFrom(FACTS), ['HyperXite', 'Halbach array', 'Maxwell', 'Ansys', 'PID loop']);
+  assert.deepEqual(keyTermsFrom(FACTS), ['SolarXite', 'Halbach array', 'Maxwell', 'Ansys', 'PID loop']);
 });
 
 test('prompt has her facts, voice samples and the number rule, and is cached', () => {

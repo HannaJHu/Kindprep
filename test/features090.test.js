@@ -38,7 +38,7 @@ test('question type tag: the kind of question and how to shape the answer', () =
 test('question type tag uses the company question kinds (qmatch), even with misheard company names', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-qtype-'));
   const ivs = new Interviews(dir);
-  ivs.upsertInterview({ company: 'ASP (Advanced Sterilization Products)', stage: 'final' });
+  ivs.upsertInterview({ company: 'ASP (Atlas Surgical Products)', stage: 'final' });
   ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' });
   const k = (q) => tagFor(q, { kind: ivs.questionKindOf(q) });
   assert.equal(k('What made you want to apply to A S P?').label, 'Why this company');
@@ -82,11 +82,11 @@ test('follow-up detector: nothing to follow up on (first question of the call) m
 test('her last lines: what she said right before their follow-up, newest last, capped', () => {
   const t = [
     { speaker: 'them', text: 'Tell me about a time you failed.' },
-    { speaker: 'me', text: 'On HyperXite our first magnet array cracked during testing.' },
+    { speaker: 'me', text: 'On SolarXite our first magnet array cracked during testing.' },
     { speaker: 'me', text: 'So I redesigned the mount and we cut the stress by forty percent.' },
     { speaker: 'them', text: 'How did you measure that?' },
   ];
-  assert.equal(herLastLines(t), 'On HyperXite our first magnet array cracked during testing. So I redesigned the mount and we cut the stress by forty percent.');
+  assert.equal(herLastLines(t), 'On SolarXite our first magnet array cracked during testing. So I redesigned the mount and we cut the stress by forty percent.');
   assert.ok(herLastLines([{ speaker: 'me', text: 'word '.repeat(400) }, { speaker: 'them', text: 'why?' }], { maxWords: 50 }).split(' ').length <= 50);
   assert.equal(herLastLines([{ speaker: 'them', text: 'Hi' }]), '');
 });
@@ -100,47 +100,47 @@ test('a follow-up goes into the AI prompt with her last answer and her own words
 
 // ---------- My words ----------
 test('My words: merged with her name, typed special words and fact sheet terms, no repeats, capped', () => {
-  const out = W.mergeKeyterms({ name: ['Hanna Hu', 'Hanna'], myWords: ['HyperXite', 'hyperxite', 'Halbach array', ''], typed: 'Ansys, halbach ARRAY, PID loop', facts: ['SolidWorks', 'Ansys'] });
-  assert.deepEqual(out, ['Hanna Hu', 'Hanna', 'HyperXite', 'Halbach array', 'Ansys', 'PID loop', 'SolidWorks']);
+  const out = W.mergeKeyterms({ name: ['Arina Wu', 'Arina'], myWords: ['SolarXite', 'solarxite', 'Halbach array', ''], typed: 'Ansys, halbach ARRAY, PID loop', facts: ['SolidWorks', 'Ansys'] });
+  assert.deepEqual(out, ['Arina Wu', 'Arina', 'SolarXite', 'Halbach array', 'Ansys', 'PID loop', 'SolidWorks']);
   const many = Array.from({ length: 120 }, (_, i) => `Word${i}`);
-  const capped = W.mergeKeyterms({ name: ['Hanna'], myWords: many, typed: 'Extra', facts: ['Fact'] });
+  const capped = W.mergeKeyterms({ name: ['Arina'], myWords: many, typed: 'Extra', facts: ['Fact'] });
   assert.equal(capped.length, W.MAX_TERMS);
-  assert.equal(capped[0], 'Hanna'); assert.equal(capped[1], 'Word0'); // her name first, then My words
+  assert.equal(capped[0], 'Arina'); assert.equal(capped[1], 'Word0'); // her name first, then My words
   assert.ok(cleanKeyterms(capped).length <= 100); // within what Deepgram Nova-3 takes (1.0.10: 100)
   assert.deepEqual(W.mergeKeyterms({}), []);
   assert.deepEqual(W.cleanList(['  A  ', 'x', 'Ok!!', '<b>', 'ok']), ['Ok']); // too short, symbols only, repeats: gone
 });
 test('My words: single words for the question matcher, and a line for the AI', () => {
-  assert.deepEqual([...W.matchVocab(['HyperXite', 'Halbach array', 'PCB', 'Ansys Maxwell'])].sort(), ['ansys', 'ansysmaxwell', 'array', 'halbach', 'halbacharray', 'hyperxite', 'maxwell']);
+  assert.deepEqual([...W.matchVocab(['SolarXite', 'Halbach array', 'PCB', 'Ansys Maxwell'])].sort(), ['ansys', 'ansysmaxwell', 'array', 'halbach', 'halbacharray', 'maxwell', 'solarxite']);
   assert.equal(W.promptLine([]), '');
-  assert.match(W.promptLine(['HyperXite']), /HyperXite/);
-  const sys = claude.systemBlocks({ mode: 'interview-practice', myWords: ['HyperXite', 'Halbach array'] })[0].text;
-  assert.match(sys, /ME'S OWN WORDS[^\n]*HyperXite, Halbach array/);
+  assert.match(W.promptLine(['SolarXite']), /SolarXite/);
+  const sys = claude.systemBlocks({ mode: 'interview-practice', myWords: ['SolarXite', 'Halbach array'] })[0].text;
+  assert.match(sys, /ME'S OWN WORDS[^\n]*SolarXite, Halbach array/);
   assert.doesNotMatch(claude.systemBlocks({ mode: 'interview-practice' })[0].text, /ME'S OWN WORDS/);
 });
 test('My words fix a misheard word in a question so her saved answer still matches', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-words-'));
   const ivs = new Interviews(dir);
   const iv = ivs.upsertInterview({ company: 'Tesla', stage: 'technical' });
-  const [q] = ivs.addQuestions(iv.id, ['what did you build on the hyperxite pod levitation system'], 'mine');
+  const [q] = ivs.addQuestions(iv.id, ['what did you build on the solarxite pod levitation system'], 'mine');
   ivs.keepAnswer(iv.id, q.id, { cues: ['I built the magnets'], full: 'I built the levitation magnets.' });
-  const heard = 'What did you build on the hyper excite pod levitation system?';
+  const heard = 'What did you build on the solar excite pod levitation system?';
   const before = ivs.matchCandidates(heard, 1)[0];
-  ivs.setWords(['HyperXite']);
+  ivs.setWords(['SolarXite']);
   const after = ivs.matchCandidates(heard, 1)[0];
   assert.ok(after && after.score >= (before ? before.score : 0));
   assert.ok(after.score > 0.9, `score ${after.score}`);
 });
 test('word fix offer: a fixed misheard word is offered, plain edits are not', () => {
-  assert.deepEqual(suggestWords('On hyper excite I designed the magnets.', 'On HyperXite I designed the magnets.'), ['HyperXite']);
+  assert.deepEqual(suggestWords('On solar excite I designed the magnets.', 'On SolarXite I designed the magnets.'), ['SolarXite']);
   assert.deepEqual(suggestWords('I modeled it in and sis.', 'I modeled it in Ansys.'), ['Ansys']);
   assert.deepEqual(suggestWords('we used an stm 32 board', 'we used an STM32 board'), ['STM32']);
-  assert.deepEqual(suggestWords('i led the hyperxite team', 'i led the HyperXite team'), ['HyperXite']); // only the capitals changed
-  assert.deepEqual(suggestWords('On hyper excite I designed it.', 'On HyperXite I designed it.', ['hyperxite']), []); // already in My words
+  assert.deepEqual(suggestWords('i led the solarxite team', 'i led the SolarXite team'), ['SolarXite']); // only the capitals changed
+  assert.deepEqual(suggestWords('On solar excite I designed it.', 'On SolarXite I designed it.', ['solarxite']), []); // already in My words
   assert.deepEqual(suggestWords('It was fun. the team was nice.', 'It was fun. The team was nice.'), []); // a capital at the start of a sentence
   assert.deepEqual(suggestWords('I liked it.', 'I liked it. I also learned a lot about Kalman filters and teamwork.'), []); // new text, not a fix
   assert.deepEqual(suggestWords('I worked hard on it.', 'I worked very hard on it.'), []);
-  assert.deepEqual(suggestWords('', 'HyperXite'), []);
+  assert.deepEqual(suggestWords('', 'SolarXite'), []);
 });
 
 // ---------- Ask your calls: search ranking ----------
@@ -148,7 +148,7 @@ const callFile = (dir, name, rec) => fs.writeFileSync(path.join(dir, name), JSON
 test('Ask your calls: the right call and the right line come first; damaged files are skipped', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-calls-'));
   callFile(dir, '2026-11-01T10-00-00-000Z.json', { startedAt: '2026-11-01T10:00:00Z', name: 'SpaceX Recruiter or HR screen', transcript: [
-    'THEM: Thanks for joining. Tell me about yourself.', 'ME: I study electrical engineering at UC Irvine and I work on HyperXite.',
+    'THEM: Thanks for joining. Tell me about yourself.', 'ME: I study electrical engineering at State University and I work on SolarXite.',
     'THEM: Great. Our summer internships have a start date in early June, usually June 9th, and they run twelve weeks.',
     'ME: That works for me, my finals end June 6th.', 'THEM: Perfect. Any questions for me?', 'ME: What does the team work on day to day?'].join('\n') });
   callFile(dir, '2026-11-05T10-00-00-000Z.json', { startedAt: '2026-11-05T10:00:00Z', name: 'ASP Hiring manager or final round', transcript: [
@@ -204,9 +204,9 @@ async function fakeDeepgram(answer) {
 }
 test('Check my setup: Deepgram connects (with My words as key terms), a bad key and no internet are told apart', async () => {
   const ok = await fakeDeepgram(() => null);
-  const r1 = await probe({ apiKey: 'k', url: ok.url, keyterms: ['HyperXite', 'Halbach array'] });
+  const r1 = await probe({ apiKey: 'k', url: ok.url, keyterms: ['SolarXite', 'Halbach array'] });
   assert.equal(r1.ok, true); assert.ok(r1.ms >= 0);
-  assert.match(ok.seen[0], /keyterm=HyperXite/); assert.match(ok.seen[0], /keyterm=Halbach\+array/);
+  assert.match(ok.seen[0], /keyterm=SolarXite/); assert.match(ok.seen[0], /keyterm=Halbach\+array/);
   ok.close();
   const bad = await fakeDeepgram(() => '401 Unauthorized');
   const r2 = await probe({ apiKey: 'bad', url: bad.url }); bad.close();

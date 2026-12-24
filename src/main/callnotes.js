@@ -7,7 +7,7 @@ const noStars = (t) => String(t).replace(/\*+/g, '').trim();
 // The report's "Summary" section, first sentence. '' if there is no report.
 function summaryLine(report) {
   // "**Summary**" on its own line, or "**Summary:** text" on the same line
-  // At the start of a line, so a title like "# Call summary with Dad" is not taken for the heading.
+  // At the start of a line, so a title like "# Call summary with a mentor" is not taken for the heading.
   const m = String(report || '').match(/(?:^|\n)[ \t#]*\*{0,2}Summary:?\*{0,2}:?[ \t]*\n*[ \t]*([^\n]+)/i);
   return m ? noStars(firstSentence(m[1])).slice(0, 160) : '';
 }
@@ -28,7 +28,7 @@ const GENERIC_TITLE = /^(?:(?:your|my|the)\s+)?(?:(?:after|post)[- ]?call|call|i
 function autoTitle(rec) {
   if (rec.title && String(rec.title).trim()) return String(rec.title).trim();
   if (rec.name && String(rec.name).trim() && rec.name !== 'Practice call') return String(rec.name).trim();
-  // 1.0.7: the report's own title line ("# Buck converter walkthrough with Dad").
+  // 1.0.7: the report's own title line ("# Buck converter walkthrough with a mentor").
   // Older reports can start with "# After-Call Report": that is not a name, so they keep the question as before.
   const top = String(rec.report || '').match(/^\s*#\s+(.+)$/m);
   const named = top ? cleanTitle(top[1]) : '';

@@ -3,11 +3,11 @@
 // No AI: plain rules, so the same file always gives the same result, and nothing is sent anywhere.
 //
 // What it understands (the layout of the prep PDFs Claude makes, and most hand-made ones):
-//   Part 2. Technical questions for John            <- a section (questions under it remember "for John")
+//   Part 2. Technical questions for Alex            <- a section (questions under it remember "for Alex")
 //   16. What is RF, in your own words? [Q4]          <- a numbered question (a long one may wrap to a second line)
 //   So RF means ...                                   <- the answer, any number of paragraphs
 //   Likely follow-ups                                 <- the follow-ups of that question start here
-//   "Why 13.56 MHz?" (Shay)                           <- a follow-up in quotes, with who may ask it
+//   "Why 13.56 MHz?" (Riya)                           <- a follow-up in quotes, with who may ask it
 //   It's one of the ISM bands ...                     <- the follow-up's answer
 //   Part 8. Questions to ask them                    <- numbered or bulleted lines here become "Questions to ask them"
 //   Part 9. Plain explainers / Appendix / Videos      <- skipped, they are not questions
@@ -35,7 +35,7 @@ const SKIP_SECTION = /explainer|glossar|appendix|video|watch|resource|reading|li
 const ASK_SECTION = /(?:questions?\s+(?:to|i\s+(?:can|could|will|should|might)|you\s+(?:can|could|should))\s+ask)|(?:ask\s+(?:them|the\s+(?:panel|interviewers?|team)|your\s+interviewers?|us))|(?:questions?\s+for\s+(?:them|the\s+(?:panel|interviewers?|team)))|reverse\s+questions?/i;
 
 const clean = (s) => String(s || '').replace(/ /g, ' ').replace(/[​﻿]/g, '').replace(/\s+/g, ' ').trim();
-// Markdown bold and italics around a whole line or phrase: **"Why?"** (Shay) -> "Why?" (Shay).
+// Markdown bold and italics around a whole line or phrase: **"Why?"** (Riya) -> "Why?" (Riya).
 const unmark = (s) => s.replace(/\*\*|__/g, '').replace(/(^|\s)[*_](\S[^*_]*?)[*_](?=\s|$|[.,:;?!)])/g, '$1$2');
 const isQuestionLike = (t) => /\?\s*$/.test(t) || TAG.test(t) || ASKS.test(t.replace(/^["“]/, ''));
 const endsSentence = (t) => /[.!?:;"”')\]]$/.test(t);
@@ -103,13 +103,13 @@ function cuesFrom(full) {
   }).filter(Boolean);
 }
 
-// Who a section is for: "Technical questions for John" -> "John".
+// Who a section is for: "Technical questions for Alex" -> "Alex".
 function sectionFor(title) {
   const m = String(title || '').match(/\bfor\s+([A-Z][\w'’.-]*(?:\s+[A-Z][\w'’.-]*)?)\s*$/);
   return m && !/^(the|this|your|my|our)$/i.test(m[1]) ? m[1] : '';
 }
 
-// A follow-up in quotes: "Why 13.56 MHz?" (Shay). Returns { text, who, used } or null. used: how many lines it took.
+// A follow-up in quotes: "Why 13.56 MHz?" (Riya). Returns { text, who, used } or null. used: how many lines it took.
 function quotedFollowUp(lines, i, W) {
   const first = lines[i].text.replace(BULLET, '');
   if (!QUOTE_OPEN.test(first)) return null;
@@ -117,7 +117,7 @@ function quotedFollowUp(lines, i, W) {
   while (!QUOTE_CLOSE.test(body) && used < 4 && lines[i + used] && !lines[i + used].blankBefore) { body += ` ${lines[i + used].text}`; used++; }
   const close = body.search(QUOTE_CLOSE); if (close < 0) return null;
   let text = clean(body.slice(0, close)); const rest = clean(body.slice(close + 1));
-  // (Shay) after the quote. A PDF can print a symbol from inside the quote just after it ("cos ?"φ (John)): put it back.
+  // (Riya) after the quote. A PDF can print a symbol from inside the quote just after it ("cos ?"φ (Alex)): put it back.
   const m = rest.match(/^([^\s()A-Za-z0-9]{0,2})\s*(?:\(([^()]{1,40})\))?\s*\.?$/);
   if (!m) return null; // a quote inside a sentence, not a follow-up heading
   const who = m[2] || '';
@@ -130,7 +130,7 @@ function quotedFollowUp(lines, i, W) {
 }
 
 // A follow-up written as a plain line ending in a question mark, under a "Likely follow-ups" heading:
-//   Which classes have you taken? (Shay)
+//   Which classes have you taken? (Riya)
 function plainFollowUp(lines, i, W) {
   const l = lines[i]; const t = l.text.replace(BULLET, '');
   const m = t.match(/^(.{6,300}?\?)\s*(?:\(([^()]{1,40})\))?\s*$/); if (!m) return null;
@@ -183,7 +183,7 @@ function parseQA(text) {
       continue;
     }
 
-    // A section heading: "Part 3. Technical questions for Shay", "Appendix ...", or a # / ## Markdown heading.
+    // A section heading: "Part 3. Technical questions for Riya", "Appendix ...", or a # / ## Markdown heading.
     const sec = t.match(SECTION) || t.match(APPENDIX);
     const mdSection = l.level && l.level <= 2 && !NUMBERED.test(t) && !(l.level === 2 && isQuestionLike(t) && /\?$/.test(t));
     const secTitle = sec ? sec[1] : '';
@@ -208,7 +208,7 @@ function parseQA(text) {
       const item = t.match(/^\d{1,3}\s*[.)]\s+/) || BULLET.test(l.raw.replace(/^>\s?/, '')) || BULLET.test(t);
       if (item) { closeAsk(); ask = t; continue; }
       if (ask && !/[?.!]$/.test(ask) && !l.blankBefore) { ask += ` ${t}`; continue; }
-      closeAsk(); // a sub-heading ("For John") or a note: not a question to ask
+      closeAsk(); // a sub-heading ("For Alex") or a note: not a question to ask
       continue;
     }
 

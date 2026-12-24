@@ -3,15 +3,15 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { parseSwaps, swapAll, streamer, promptRules } = require('../src/main/swaps');
 
-const list = parseSwaps('team captain -> team lead\ncaptain => team lead\n\nEngineering 7B -> a project\nnot a rule');
+const list = parseSwaps('team captain -> team lead\ncaptain => team lead\n\nEngineering 12A -> a project\nnot a rule');
 test('swap lines are read, longest first', () => {
-  assert.deepEqual(list.map((s) => s.from), ['Engineering 7B', 'team captain', 'captain']);
+  assert.deepEqual(list.map((s) => s.from), ['Engineering 12A', 'team captain', 'captain']);
 });
 test('every form gets swapped, with capitals kept', () => {
   assert.equal(swapAll('I was team captain.', list), 'I was team lead.');
-  assert.equal(swapAll('Team Captain of HyperXite', list), 'Team lead of HyperXite');
+  assert.equal(swapAll('Team Captain of SolarXite', list), 'Team lead of SolarXite');
   assert.equal(swapAll('As captain, I led it.', list), 'As team lead, I led it.');
-  assert.equal(swapAll('In Engineering 7B we built it.', list), 'In a project we built it.');
+  assert.equal(swapAll('In Engineering 12A we built it.', list), 'In a project we built it.');
   assert.equal(swapAll('The captains club', list), 'The captains club'); // only whole words
 });
 test('a word split across streamed pieces still gets swapped', () => {

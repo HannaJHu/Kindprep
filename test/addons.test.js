@@ -9,7 +9,7 @@ test('cue card task asks for 3 short points on one line', () => {
 });
 
 test('shorter task carries the last answer and asks for 2 or 3 sentences', () => {
-  const t = claude.shorterTask('I built the magnet model for HyperXite and it matched within 2.3%.');
-  assert.match(t, /HyperXite/);
+  const t = claude.shorterTask('I built the magnet model for SolarXite and it matched within 2.3%.');
+  assert.match(t, /SolarXite/);
   assert.match(t, /2 or 3 spoken sentences/);
 });

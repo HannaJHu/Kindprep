@@ -12,7 +12,7 @@ const tmp = () => new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'kp1010-'
 const kept = (full) => ({ full, cues: [], approved: true, at: new Date().toISOString() });
 function setup() {
   const I = tmp();
-  const asp = I.upsertInterview({ company: 'ASP Advanced Sterilization Products', role: 'EE intern', stage: 'final' });
+  const asp = I.upsertInterview({ company: 'ASP Atlas Surgical Products', role: 'EE intern', stage: 'final' });
   const sx = I.upsertInterview({ company: 'SpaceX', role: 'Avionics intern', stage: 'recruiter' });
   const add = (iv, text, full) => { I.addQuestions(iv.id, [text], 'test'); const q = I.get(iv.id).questions.find((x) => x.text === text); I.keepAnswer(iv.id, q.id, kept(full)); return q; };
   add(asp, 'Tell me about yourself', 'ASP intro answer');
@@ -115,7 +115,7 @@ test('calculation questions are spotted, plain questions are not', () => {
 test('earlierLines finds what she said long ago when they point back', () => {
   const now = 3600000;
   const tr = [
-    { speaker: 'me', text: 'On HyperXite I modeled the Halbach array in Ansys Maxwell and ran seventy eight simulations.', end: now - 40 * 60000 },
+    { speaker: 'me', text: 'On SolarXite I modeled the Halbach array in Ansys Maxwell and ran seventy eight simulations.', end: now - 40 * 60000 },
     { speaker: 'them', text: 'Nice. What tools do you use for PCB layout?', end: now - 39 * 60000 },
     { speaker: 'me', text: 'Mostly KiCad and some Altium.', end: now - 38 * 60000 },
     { speaker: 'me', text: 'Something recent.', end: now - 60000 },

@@ -233,7 +233,7 @@ function showTab(name) {
   if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
   if (sec === 'live') renderBrief();
   const navOn = document.querySelector(`#sidenav button[data-tab="${name}"]:not([hidden])`) ? name : (pg.nav || pg.group || name); // its own sidebar button if it has one
-  document.querySelectorAll('#sidenav button[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === navOn));
+  document.querySelectorAll('#sidenav button[data-tab]').forEach((x) => { const on = x.dataset.tab === navOn; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
@@ -329,7 +329,11 @@ function fill(s) {
   applyPhotos(s.photos || {});
   renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
   if (document.activeElement !== $('resumeText') && !SB.resume.dirty()) { $('resumeText').value = s.resumeText || ''; SB.resume.reset(); }
+  for (const k of ['userName', 'field', 'voicePhrases']) if (document.activeElement !== $(k)) $(k).value = s[k] || '';
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
+  const eng = /engineer|electr|embedded|firmware|robot|hardware/i.test(s.field || ''); // these two topics only make sense for some fields
+  document.querySelectorAll('#techTopics [data-eng]').forEach((l) => { l.hidden = !eng && !l.querySelector('input').checked; });
+  document.querySelector('.codexgroup').hidden = !s.codexOn;
   if (window.Vision) window.Vision.settings(s); // Screen help and Diagrams follow the settings
 }
 
@@ -370,6 +374,9 @@ document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener
 const save = (patch) => api.saveSettings(patch).then(fill);
 // The Save buttons for the text boxes in Settings, My facts and Resume roast (see SaveBtn above).
 const tbox = (id, key, opts = {}) => SaveBtn($(opts.btn || `${id}Save`), { read: () => $(id).value, write: (v) => save({ [key]: opts.conv ? opts.conv(v) : v }), fields: [$(id)], auto: true, ...opts });
+for (const k of ['userName', 'field', 'voicePhrases']) $(k).addEventListener('change', () => save({ [k]: $(k).value.trim() }));
+document.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => api.openLink(b.dataset.link)));
+$('careClose').addEventListener('click', () => $('careDlg').close());
 const SB = {
   wordSwaps: tbox('wordSwaps', 'wordSwaps', { conv: (v) => v.slice(0, 2000) }),
   answerRules: tbox('answerRules', 'answerRules', { conv: (v) => v.slice(0, 2000) }),
@@ -537,7 +544,7 @@ async function refreshKeys() {
   if (S && Object.keys(CATALOG).length) renderArenaPicks();
   refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
-  warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On this laptop (free)" in Settings.' : '', 'settings');
+  warn(!(k.anthropic || k.gemini || k.openai || k.groq) ? 'Add an AI key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On this laptop (free)" in Settings.' : '', 'settings');
 }
 // Save keys: on when a key box has something in it. The boxes empty after saving (keys are never shown again).
 document.querySelectorAll('[data-keydel]').forEach((b) => b.addEventListener('click', async (e) => {
@@ -899,6 +906,7 @@ api.onStatus((st) => {
   if (st.catalog) buildModelMenus(st.catalog);
   if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so Kindprep switched to current ones: ${st.modelChanges.join(', ')}.`);
   if (st.update) showUpdate(st.update);
+  if (st.care && !$('careDlg').open) { $('careText').textContent = st.care; $('careDlg').showModal(); }
   if (st.stt) {
     const who = st.stt.speaker === 'me' ? 'your mic' : 'their audio';
     if (st.stt.status.startsWith('error')) { sttWarned = true; warn(`Listening to ${who}: ${st.stt.status.replace(/^error:\s*/, '')}`); }
@@ -1292,7 +1300,7 @@ $('vRec').addEventListener('click', async () => {
     $('vText').value = r.text || $('vText').value; vHeard = $('vText').value; vSaveState(); $('vState').textContent = 'Fix any misheard words, then Save.';
   }
 });
-let vHeard = ''; // what speech-to-text wrote, before her fixes (for "Add HyperXite to My words?")
+let vHeard = ''; // what speech-to-text wrote, before her fixes (for "Add SolarXite to My words?")
 api.onVoice((v) => { if (recording) { $('vText').value = v.text; vHeard = v.text || ''; vSaveState(); } });
 // Save this sample: only when there is something to save.
 function vSaveState() { $('vSave').disabled = !$('vText').value.trim(); }
@@ -1348,7 +1356,7 @@ function renderMyWords(list) {
   const box = $('myWordsList');
   const key = JSON.stringify(list); if (box.dataset.key === key) return; box.dataset.key = key;
   box.innerHTML = list.length ? list.map((w) => `<span class="wordchip">${esc(w)}<button type="button" class="wordx" data-word="${esc(w)}" aria-label="Remove ${esc(w)}" title="Remove">×</button></span>`).join('')
-    : '<span class="muted small">None yet. Add names and project words, like HyperXite or Halbach array.</span>';
+    : '<span class="muted small">None yet. Add names and project words, like a project, a tool or a professor.</span>';
   box.querySelectorAll('[data-word]').forEach((b) => b.addEventListener('click', () => { const k = wordKey(b.dataset.word); const old = String(S.keyterms || '').split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
     save({ myWords: (S.myWords || []).filter((x) => wordKey(x) !== k), ...(old.some((w) => wordKey(w) === k) ? { keyterms: old.filter((w) => wordKey(w) !== k).join(', ') } : {}) }); })); // also from the older list, or it would come back
 }
@@ -1367,7 +1375,7 @@ $('keytermsMove').addEventListener('click', async () => {
 });
 $('myWordsAdd').addEventListener('click', () => { const v = $('myWordsNew').value; if (!v.trim()) { $('myWordsNew').focus(); return; } addMyWords(v.split(',')).then(() => flashSaved($('myWordsAdd'))); $('myWordsNew').value = ''; $('myWordsNew').focus(); });
 $('myWordsNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('myWordsAdd').click(); } });
-// "Add HyperXite to My words?" after she fixes a misheard word (a saved answer, or a sample's transcript).
+// "Add SolarXite to My words?" after she fixes a misheard word (a saved answer, or a sample's transcript).
 const wordsSkipped = new Set(); let offerTimer = null;
 function offerMyWords(before, after) {
   if (!window.WordFix || !S) return [];
@@ -1675,7 +1683,7 @@ function renderStats(st) {
   $('stWordsTile').hidden = none; $('stLine').hidden = none; $('stEmpty').hidden = !none;
   $('stWpmTile').hidden = none; $('stStreakTile').hidden = none;
 }
-// "ASP (Advanced Sterilization Products) Manufacturing..." → "ASP". Long names are cut. Same rule as the call picker.
+// "ASP (Atlas Surgical Products) Manufacturing..." → "ASP". Long names are cut. Same rule as the call picker.
 function shortCompany(c) {
   const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
   if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];

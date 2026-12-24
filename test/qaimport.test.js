@@ -13,11 +13,11 @@ const SAMPLE = [
   '',
   '1. Tell me about yourself. [Q1]',
   '',
-  'I study electrical engineering at UCI. I build the levitation board for HyperXite.',
+  'I study electrical engineering at NSU. I build the levitation board for SolarXite.',
   '',
   'Likely follow-ups',
   '',
-  '“Why HyperXite?” (John)',
+  '“Why SolarXite?” (Alex)',
   '',
   'I wanted hands-on hardware work.',
   '',
@@ -56,10 +56,10 @@ test('reads numbered questions, answers and quoted follow-ups', () => {
   const [a, b] = r.questions;
   assert.equal(a.text, 'Tell me about yourself.');
   assert.equal(a.ref, 'Q1');
-  assert.match(a.answer, /^I study electrical engineering at UCI\./);
-  assert.doesNotMatch(a.answer, /Why HyperXite/);
+  assert.match(a.answer, /^I study electrical engineering at NSU\./);
+  assert.doesNotMatch(a.answer, /Why SolarXite/);
   assert.equal(a.followUps.length, 2);
-  assert.deepEqual(a.followUps.map((f) => [f.text, f.who]), [['Why HyperXite?', 'John'], ['What was hardest?', 'Anyone']]);
+  assert.deepEqual(a.followUps.map((f) => [f.text, f.who]), [['Why SolarXite?', 'Alex'], ['What was hardest?', 'Anyone']]);
   assert.equal(a.followUps[0].answer, 'I wanted hands-on hardware work.');
   // Wrapped title is joined, and a list inside the answer stays in the answer.
   assert.equal(b.text, 'Walk me through a time something went wrong on a hardware project that you were leading for the team.');
@@ -73,19 +73,19 @@ test('reads numbered questions, answers and quoted follow-ups', () => {
 });
 
 test('a stray PDF glyph after a closing quote keeps the follow-up', () => {
-  const r = parseQA('1. What is power factor?\n\nIt is real power over apparent power.\n\nLikely follow-ups\n\n“How does it relate to cos ?”φ (John)\n\nFor a pure sine wave it equals cos φ.');
+  const r = parseQA('1. What is power factor?\n\nIt is real power over apparent power.\n\nLikely follow-ups\n\n“How does it relate to cos ?”φ (Alex)\n\nFor a pure sine wave it equals cos φ.');
   assert.equal(r.questions[0].followUps.length, 1);
-  assert.equal(r.questions[0].followUps[0].who, 'John');
+  assert.equal(r.questions[0].followUps[0].who, 'Alex');
   assert.match(r.questions[0].followUps[0].text, /cos φ\?$/);
 });
 
 test('reads Q and A and markdown heading formats', () => {
   const qa = parseQA('Q: Why this company?\nA: Your work on test tools.\n\nQ: When can you start?\nA: June 2027.');
   assert.deepEqual(qa.questions.map((q) => [q.text, q.answer]), [['Why this company?', 'Your work on test tools.'], ['When can you start?', 'June 2027.']]);
-  const md = parseQA('## Part 1. Technical questions for Sourov\n\n### 1. **What is a PCB stackup?**\n\nThe order of copper and core layers.\n\n**Likely follow-ups**\n\n> “Why four layers?” (Sourov)\n\nOne full ground layer.');
+  const md = parseQA('## Part 1. Technical questions for Mateo\n\n### 1. **What is a PCB stackup?**\n\nThe order of copper and core layers.\n\n**Likely follow-ups**\n\n> “Why four layers?” (Mateo)\n\nOne full ground layer.');
   assert.equal(md.questions.length, 1);
   assert.equal(md.questions[0].text, 'What is a PCB stackup?');
-  assert.equal(md.questions[0].for, 'Sourov');
+  assert.equal(md.questions[0].for, 'Mateo');
   assert.equal(md.questions[0].followUps[0].answer, 'One full ground layer.');
 });
 
@@ -95,7 +95,7 @@ test('text with no questions gives nothing', () => {
 });
 
 test('cues are short lines from the answer', () => {
-  const c = cuesFrom('So I study EE at UCI. And I build boards. I like hardware. I want to learn more. Extra.');
+  const c = cuesFrom('So I study EE at NSU. And I build boards. I like hardware. I want to learn more. Extra.');
   assert.equal(c.length, 4);
   assert.ok(c.every((x) => x.split(/\s+/).length <= 8));
   assert.ok(!/^so\b/i.test(c[0]));
@@ -121,7 +121,7 @@ test('import keeps her own answers and is safe to run twice', () => {
   // Follow-ups come right after their question.
   const i = qs.findIndex((q) => q.id === mine.id);
   assert.equal(qs[i + 1].parentId, mine.id);
-  assert.equal(qs[i + 1].askedBy, 'John');
+  assert.equal(qs[i + 1].askedBy, 'Alex');
   assert.equal(qs[i + 1].answer.full, 'I wanted hands-on hardware work.');
   const other = top.find((q) => q.id !== mine.id);
   assert.match(other.answer.full, /first enclosure/);
@@ -144,7 +144,7 @@ test('a numbered list inside an answer is not a question, and numbering can rest
 });
 
 test('notes for her eyes only stay out of the answers', () => {
-  const r = parseQA('1. What would you work on?\n\nThe reader.\n\nLikely follow-ups\n\n“Why that one?” (John)\n\nIt fits my lab work.\n\nOptions list, for you to read, not to say\n\n1. Reader front end.\n2. Dose monitoring.\n\n2. Any questions for us?\n\nYes, a few.');
+  const r = parseQA('1. What would you work on?\n\nThe reader.\n\nLikely follow-ups\n\n“Why that one?” (Alex)\n\nIt fits my lab work.\n\nOptions list, for you to read, not to say\n\n1. Reader front end.\n2. Dose monitoring.\n\n2. Any questions for us?\n\nYes, a few.');
   assert.equal(r.questions.length, 2);
   assert.equal(r.questions[0].followUps[0].answer, 'It fits my lab work.');
   assert.match(r.questions[0].notes, /^Options list/);
@@ -212,7 +212,7 @@ test('an ordinary paste stays one question per line', () => {
   ];
   for (const t of plain) assert.equal(pasteLooksLikeQA(t, parseQA(t)), false, t);
   assert.equal(pasteLooksLikeQA(SAMPLE, parseQA(SAMPLE)), true); // a real prep doc still brings its answers in
-  const md = '# My prep\n\nShort intro line.\n\n## 1. Why ASP?\n\nI like building test hardware that ships and helps real teams. ASP builds the test stands I want to learn from, and the team is small enough that I would own real parts of a project.\n\n## 2. Tell me about a project.\n\nI led the levitation board for HyperXite and brought it up on the bench. I picked the parts, laid out the four-layer board and tested each power rail before we ran the magnets.';
+  const md = '# My prep\n\nShort intro line.\n\n## 1. Why ASP?\n\nI like building test hardware that ships and helps real teams. ASP builds the test stands I want to learn from, and the team is small enough that I would own real parts of a project.\n\n## 2. Tell me about a project.\n\nI led the levitation board for SolarXite and brought it up on the bench. I picked the parts, laid out the four-layer board and tested each power rail before we ran the magnets.';
   assert.equal(pasteLooksLikeQA(md, parseQA(md)), true);
 });
 

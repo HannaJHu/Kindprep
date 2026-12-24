@@ -53,6 +53,7 @@ const text = (msg) => msg.content.filter((b) => b.type === 'text').map((b) => b.
 // Names the right AI. Errors from providers.js start with "Gemini error", "OpenAI error" or "Groq error".
 function friendlyError(e) {
   let m = String(e?.message || e);
+  if (e?.plain) return m; // already written for the user
   const raw = m; // before the JSON is trimmed, so a Gemini 429 is still seen as one
   // Errors often hold JSON like {"error":{"message":"..."}}. Keep just the message.
   const inner = m.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/);
@@ -71,15 +72,18 @@ function friendlyError(e) {
 }
 
 // ---------- the shared, cached prefix ----------
-const VOICE_RULES = `HOW ME TALKS (match this voice):
-- Sound like ME in a real interview: a warm, curious engineering student talking, not writing. First person.
+// What ME does or studies, from Settings. Blank: nothing is assumed.
+const fieldOf = (settings) => String((settings && settings.field) || '').replace(/[\r\n`]+/g, ' ').trim().slice(0, 80);
+const voiceRules = (settings = {}) => {
+  const field = fieldOf(settings); const phrases = String(settings.voicePhrases || '').split(/[,\n]/).map((x) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 12);
+  return `HOW ME TALKS (match this voice):
+- Sound like ME in a real interview: a warm, curious ${field || 'person'} talking, not writing. First person.
 - Every sentence must make sense on its own and follow from the one before. Full thoughts, never fragments,
   never a list of buzzwords. If a sentence would not make sense said out loud to a person, rewrite it.
 - Natural spoken sentences. Mix short and medium ones. Contractions are good.
-- ME shows real feeling in ME's own words: "I resonate with", "I think that's so cool", "what I find really exciting",
-  "I love", "I'm really interested in". Use them where they are true, not in every sentence.
-- ME connects things: a company detail, then a project of ME's that is like it, then what ME can bring. And ME's future goals.
-- ME's connectors: "For example,", "Also,", "So overall,", "One other thing that stood out to me", "I think".
+- ME shows real feeling in ME's own plain words, where it is true, not in every sentence.
+${phrases.length ? `- Phrases ME really uses (now and then, never all at once): ${phrases.map((p) => `"${p}"`).join(', ')}.\n` : ''}- ME connects things: a company detail, then a project of ME's that is like it, then what ME can bring. And ME's future goals.
+- ME's connectors: "For example,", "Also,", "So overall,", "I think".
 - Give real details: what ME did, why, and the result. Say numbers the way ME would say them out loud.
 - Never use: leverage, delve, circle back, touch base, synergy, additionally, utilize, robust, seamless, spearheaded,
   "passionate about", "in today's world", "I'm excited to", "aligns with", "drive impact", "cutting-edge", or "honestly" as filler.
@@ -95,6 +99,7 @@ SOUND LIKE REAL SPEECH, NEVER SCRIPTED:
   and never "The situation was", "My task was", "The result was". Just tell it like a story.
 - No perfect list-like structure: no "First... Second... Third...", no "There are three reasons". Let it flow like talking.
 - No polished closers like "Overall, this experience taught me" or "In conclusion".`;
+};
 
 // What the app learned about how ME talks, from practice (the "What I learned" page). ME can edit or delete these.
 function styleText(settings) {
@@ -111,7 +116,7 @@ function systemBlocks(settings) {
   const sales = settings.mode !== 'interview-practice';
   const role = sales
     ? 'ME is on a sales or customer call. THEM is the customer. ME sells the product.'
-    : 'ME is in a job or internship interview (often technical engineering). THEM is the interviewer.';
+    : `ME is in a job or internship interview. THEM is the interviewer.${fieldOf(settings) ? ` ME is: ${fieldOf(settings)}.` : ''}`;
   const samples = (settings.voiceSamples || []).filter((s) => s.a && s.a.trim());
   const rules = `You are Kindprep, a live assistant. Your words appear as captions over a video call.
 ME reads them in a glance and says them out loud. ${role}
@@ -127,30 +132,30 @@ ${swaps.promptRules(settings) ? `${swaps.promptRules(settings)}\n\n` : ''}${prom
   If it is for a SIMILAR question, reuse ME's facts and wording from it, but answer what THEM actually asked.
 - If THEM asks for a length ("in two sentences", "briefly", "in 30 seconds"), that length wins over every other length rule.
 - A calculation: say the formula in words, then the numbers with units step by step, then the result with units.
-  Example: "It's current times shunt resistance times gain. 7 amps times 3 milliohms is 21 millivolts, times 50 is about 1.05 volts."
-- A technical question about ME's project that the notes don't cover (heat, limits, what fails, what changes over time): reason it
-  out with real engineering, and say plainly what ME has not measured yet and how ME would check it. Never invent a test result.
+  Example: "It's distance divided by time. 150 miles over 2.5 hours is 60 miles an hour."
+- A question about ME's project that the notes don't cover (limits, what fails, what changes over time): reason it
+  out with real knowledge of the field, and say plainly what ME has not measured yet and how ME would check it. Never invent a test result.
 - Never end with a question to THEM, and never ask THEM what interests them, unless THEM asked if ME has questions for them.
 - Talk about ME's startup or side projects only when THEM asks about them. Stay on what THEM asked.
 - Never tell the same story or project twice in one call unless THEM asks about it again. If the message lists what is ALREADY USED,
   follow that list, even when a library note or prepared answer is about a used project.
-- A safety question (heat, sensors, protection, what happens if a part fails) always gets a serious answer with a plan.
+- A safety question (what could go wrong, protection, what happens if something fails) always gets a serious answer with a plan.
   Never say it doesn't matter.
-- If a term could be misheard as another (TVS or TBS, EDS or EMS), say the term back in the first sentence so ME answers the right one.
+- If a term could be misheard as another (two abbreviations that sound alike), say the term back in the first sentence so ME answers the right one.
 - If the notes say a number on ME's resume was corrected or outdated, use the corrected number and say it changed.
 - Credit teammates by their role when the notes say who did what. Never claim their part as ME's.
 - With no length asked, follow the length the task below gives. Never pad an answer to make it longer.
 - For ME's own projects, experience, prices and specs, use ONLY the fact sheet, the library notes, the sample answers
   and the transcript.
-- For general technical questions (physics, electronics, math, engineering concepts), answer correctly from your own
-  knowledge, and explain it the way a sharp student would say it out loud.
+- For general questions about ME's field (concepts, methods, math), answer correctly from your own
+  knowledge, and explain it the way a well-prepared person would say it out loud.
 
 NUMBERS ARE SACRED
 - Every number about ME or the product (measurements, percent, money, dates, counts, part numbers) must be copied
   exactly from the fact sheet, library notes, sample answers or transcript.
 - If you need a number you do not have, write [check] in its place. Never guess a number.
 
-${VOICE_RULES}
+${voiceRules(settings)}
 
 ME'S FACT SHEET:
 ${settings.factSheet?.trim() || '(empty: ME has not written a fact sheet yet)'}
@@ -430,14 +435,14 @@ function keyTermsFrom(factSheet) {
   return list.split(',').map((t) => t.replace(/^[-*•\s]+/, '').trim()).filter((t) => t && t.length <= 40).slice(0, 60);
 }
 
-// Her name, so speech-to-text spells it right ("Hanna", not "Hannah"). From settings.userName if there is one,
+// Her name, so speech-to-text spells it right ("Arina", not "Arinah"). From settings.userName if there is one,
 // else a "Name: ..." line or "My name is ..." in the fact sheet, else the first line of her resume when it looks like a name.
 // Returns [full name, first name] (empty when no name is found; nothing is made up).
 function nameTermsFrom({ userName = '', factSheet = '', resumeText = '' } = {}) {
   const ok = (t) => /^[A-Z][a-zA-Z'-]{1,20}(?: [A-Z][a-zA-Z'-]{0,20}){0,2}$/.test(t);
   const tidy = (t) => String(t || '').replace(/[*_#]/g, '').replace(/[,.;|(].*$/, '').trim();
   const fs = String(factSheet || '');
-  // A resume's first line, only when it is 2 or 3 words ("Hanna Hu", or "HANNA HU" made "Hanna Hu"), so a heading isn't taken.
+  // A resume's first line, only when it is 2 or 3 words ("Arina Wu", or "ARINA WU" made "Arina Wu"), so a heading isn't taken.
   let firstLine = tidy(String(resumeText || '').split('\n').map((x) => x.trim()).find(Boolean) || '');
   if (!/^\S+(?: \S+){1,2}$/.test(firstLine)) firstLine = '';
   else if (firstLine === firstLine.toUpperCase()) firstLine = firstLine.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -502,7 +507,7 @@ The text comes from speech-to-text, so ignore small misheard words.` }]),
 const REPORT_RULES = `The report is read by ME. Write to ME as "you". Call the other person "the interviewer" (or "they").
 Never write the words ME or THEM in the report: they are only labels in the transcript, and they may be wrong
 (both voices can land in one mic). Work out who said what from the content.
-Start with one line: "# " and a short title for this call, 3 to 7 words, like "Buck converter walkthrough with Dad"
+Start with one line: "# " and a short title for this call, 3 to 7 words, like "Practice on teamwork questions"
 or "Practice on why this internship". The title is not a question, has no colon, and has no brackets or notes.
 Then these headings, each on its own line in bold:
 Summary, Questions they asked, How you did, Filler words, Best lines you said (copy your strongest spoken answers word for word),
@@ -524,7 +529,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { REPORT_RULES, POINTS_TASK, shorterTask, regenTask, VOICE_RULES, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
+module.exports = { REPORT_RULES, POINTS_TASK, shorterTask, regenTask, voiceRules, fieldOf, userTurn, FOLLOWUP_TASK, HONEST_RESULTS, prepTask, parseFollowUps, prepFollowUps, openerOf,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage, track,
 };

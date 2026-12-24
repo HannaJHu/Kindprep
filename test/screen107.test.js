@@ -155,7 +155,7 @@ test('the after-call report talks to her as you, with a clean title', () => {
   assert.match(REPORT_RULES, /Never write the words ME or THEM/);
   assert.match(REPORT_RULES, /not a question, has no colon/);
   const { autoTitle, cleanTitle } = require('../src/main/callnotes');
-  assert.equal(autoTitle({ report: '# Buck converter walkthrough with Dad\n\n**Summary**\nYou explained it well.' }), 'Buck converter walkthrough with Dad');
+  assert.equal(autoTitle({ report: '# Buck converter walkthrough with a mentor\n\n**Summary**\nYou explained it well.' }), 'Buck converter walkthrough with a mentor');
   assert.equal(autoTitle({ report: '**Questions they asked**\n1. Why are you interested in this opportunity? (the one real interview question)\n' }), 'Why are you interested in this opportunity?');
   assert.equal(cleanTitle('Title: Practice call [draft]'), 'Practice call');
   assert.equal(cleanTitle('Mock interview: ASP'), 'Mock interview ASP');
@@ -179,6 +179,6 @@ test('the mic check listens longer, stops when it hears her, and tells silence f
 test('old reports that start with "# After-Call Report" keep their question title; summary skips the title line', () => {
   const { autoTitle, summaryLine } = require('../src/main/callnotes');
   assert.equal(autoTitle({ report: '# After-Call Report\n\n**Questions they asked**\n1. Why this job? (answered)\n' }), 'Why this job?');
-  assert.equal(autoTitle({ report: '# Buck converter walkthrough with Dad\n\n**Summary**\nGood.' }), 'Buck converter walkthrough with Dad');
-  assert.equal(summaryLine('# Call summary with Dad\n\n**Summary**\nIt went well. More.'), 'It went well.');
+  assert.equal(autoTitle({ report: '# Buck converter walkthrough with a mentor\n\n**Summary**\nGood.' }), 'Buck converter walkthrough with a mentor');
+  assert.equal(summaryLine('# Call summary with a mentor\n\n**Summary**\nIt went well. More.'), 'It went well.');
 });

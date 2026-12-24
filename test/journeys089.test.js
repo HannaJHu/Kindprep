@@ -31,7 +31,7 @@ function freshStore() {
 }
 
 // ---------- upgrade path ----------
-const ASP = 'ASP (Advanced Sterilization Products)';
+const ASP = 'ASP (Atlas Surgical Products)';
 const V084 = { activeInterview: 'iv1', liveInterview: 'iv1', stories: [{ id: 'st1', title: 'Pod magnets', kept: true }], interviews: [
   { id: 'iv1', company: ASP, stage: 'recruiter', status: 'active', notes: 'Bring water', rounds: [{ stage: 'recruiter', outcome: 'next', at: '2026-09-01' }], futureField: { keep: 1 }, questions: [
     K('q1', 'Tell me about yourself.', 'My kept ASP intro.', { history: [{ cues: ['old'], number: '', full: 'Old intro', keptAt: '2026-08-01' }] }),
@@ -84,7 +84,7 @@ test('upgrade from 0.8.8: the old live interview wins over the bank and over the
 
 test('upgrade: an old settings.json keeps every saved value and only gains defaults', () => {
   const { store, dir } = freshStore();
-  const old = { settingsVersion: 5, factSheet: 'Name: Hanna Hu', alwaysAnswer: false, theme: 'dark', overlay: { fontSize: 31, x: 40 }, voiceSamples: [{ q: 'Q', a: 'A' }], triggerAccelerator: 'Ctrl+F9', liveInterview: 'iv1', someOldThing: 7 };
+  const old = { settingsVersion: 5, factSheet: 'Name: Arina Wu', alwaysAnswer: false, theme: 'dark', overlay: { fontSize: 31, x: 40 }, voiceSamples: [{ q: 'Q', a: 'A' }], triggerAccelerator: 'Ctrl+F9', liveInterview: 'iv1', someOldThing: 7 };
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(old));
   const s = store.getSettings();
   for (const k of ['factSheet', 'alwaysAnswer', 'theme', 'triggerAccelerator', 'someOldThing']) assert.deepEqual(s[k], old[k], k);
@@ -93,13 +93,13 @@ test('upgrade: an old settings.json keeps every saved value and only gains defau
   assert.equal(s.consentRemembered, false);
   store.saveSettings({ theme: 'light' });
   const back = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
-  assert.equal(back.factSheet, 'Name: Hanna Hu'); assert.equal(back.someOldThing, 7); assert.equal(back.voiceSamples[0].a, 'A');
+  assert.equal(back.factSheet, 'Name: Arina Wu'); assert.equal(back.someOldThing, 7); assert.equal(back.voiceSamples[0].a, 'A');
 });
 
 // ---------- damaged files ----------
 test('a damaged settings.json or keys.json never crashes the app ("null", a list, half a file)', () => {
   const { store, dir } = freshStore();
-  for (const bad of ['null', '[]', '"text"', '', '{"factSheet": "Name: Hanna', '{"overlay": null}']) {
+  for (const bad of ['null', '[]', '"text"', '', '{"factSheet": "Name: Arina', '{"overlay": null}']) {
     fs.writeFileSync(path.join(dir, 'settings.json'), bad);
     const s = store.getSettings();
     assert.equal(s.overlay.fontSize, 26, `defaults for ${JSON.stringify(bad)}`);
@@ -161,7 +161,7 @@ test('a damaged library.json is copied before anything is saved over it, and sav
 
 test('a damaged or old library-index.json is never used (rebuilt instead), and chats with no text still list', () => {
   const d = tmp('rm-idx-'); const file = path.join(d, 'library-index.json');
-  const p = L.piecesOf([{ title: 'Chat', text: 'levitation magnets on the hyperloop pod' }]);
+  const p = L.piecesOf([{ title: 'Chat', text: 'levitation magnets on the solar pod pod' }]);
   for (const bad of ['', 'garbage', '{"v":1,"key":"x","count":1}\n{', `${JSON.stringify({ v: L.INDEX_VERSION, key: p.key, count: p.count })}\n{not json`, `${JSON.stringify({ v: 0, key: p.key, count: p.count })}\n{}`]) {
     fs.writeFileSync(file, bad);
     assert.equal(L.loadIndex(file, p), null, JSON.stringify(bad.slice(0, 30)));
@@ -188,7 +188,7 @@ test('"What made you want to apply to ASP?" is a why-this-company question and f
   assert.equal(questionKind('what made you want to intern at spacex', ['spacex']), 'whyCompany');
   assert.equal(questionKind('what made you want to apply for this role', []), 'whyRole');
   const iv = new Interviews(ivDir({ interviews: [{ id: 'spx', company: 'SpaceX', questions: [] },
-    { id: 'asp', company: 'ASP (Advanced Sterilization Products) Manufacturing Engineering Intern, Irvine California', questions: [K('q4', 'Why ASP?', 'ASP makes sterilization safer.'), K('q1', 'Tell me about yourself.', 'intro')] }] }));
+    { id: 'asp', company: 'ASP (Atlas Surgical Products) Manufacturing Engineering Intern, Springfield California', questions: [K('q4', 'Why ASP?', 'ASP makes sterilization safer.'), K('q1', 'Tell me about yourself.', 'intro')] }] }));
   iv.choose('asp', 'real'); iv.beginCall();
   for (const h of ['What made you want to apply to A S P?', 'What made you want to apply to ASP?', 'Why do you want to work at ASP?']) {
     assert.match(iv.matchAnswer(h)?.answer.full || '', /sterilization safer/, h);
@@ -223,30 +223,30 @@ test('path logic works with Windows separators', () => {
   const title = 'ASP: screen with Dana / "final" | round? *';
   assert.doesNotMatch(title.replace(/[\\/:*?"<>|]/g, ''), /[<>:"/\\|?*]/);
   // The installed app runs its helpers from app.asar.unpacked, with either separator.
-  const winDir = 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar\\src\\main';
-  assert.equal(helperScript('library-host.js', winDir, () => true).replace(/\//g, '\\'), 'C:\\Users\\Hanna\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar.unpacked\\src\\main\\library-host.js');
+  const winDir = 'C:\\Users\\Arina\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar\\src\\main';
+  assert.equal(helperScript('library-host.js', winDir, () => true).replace(/\//g, '\\'), 'C:\\Users\\Arina\\AppData\\Local\\Programs\\Kindprep\\resources\\app.asar.unpacked\\src\\main\\library-host.js');
   assert.equal(helperScript('library-host.js', winDir, () => false).replace(/\//g, '\\'), `${winDir}\\library-host.js`);
   // Claude Code memory notes are found with Windows separators too (libindex.readFolder).
-  assert.ok(/[\\/]memory[\\/]/.test('C:\\Users\\Hanna\\.claude\\projects\\x\\memory\\note.md'));
-  assert.equal(W.relative('C:\\Users\\Hanna\\Notes', 'C:\\Users\\Hanna\\Notes\\HyperXite\\magnets.md'), 'HyperXite\\magnets.md');
+  assert.ok(/[\\/]memory[\\/]/.test('C:\\Users\\Arina\\.claude\\projects\\x\\memory\\note.md'));
+  assert.equal(W.relative('C:\\Users\\Arina\\Notes', 'C:\\Users\\Arina\\Notes\\SolarXite\\magnets.md'), 'SolarXite\\magnets.md');
 });
 
 test('a notes folder is read with this system\'s separators, and file titles are relative', () => {
-  const root = tmp('rm-fold-'); fs.mkdirSync(path.join(root, 'HyperXite', 'memory'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'HyperXite', 'magnets.md'), 'Halbach array notes');
-  fs.writeFileSync(path.join(root, 'HyperXite', 'memory', 'm.md'), 'memory note');
+  const root = tmp('rm-fold-'); fs.mkdirSync(path.join(root, 'SolarXite', 'memory'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'SolarXite', 'magnets.md'), 'Halbach array notes');
+  fs.writeFileSync(path.join(root, 'SolarXite', 'memory', 'm.md'), 'memory note');
   fs.writeFileSync(path.join(root, 'CLAUDE.md'), 'claude md');
   const docs = L.readFolder({ path: root, kind: 'folder' });
-  assert.ok(docs.some((x) => x.title === path.join('HyperXite', 'magnets.md')));
+  assert.ok(docs.some((x) => x.title === path.join('SolarXite', 'magnets.md')));
   const cc = L.readFolder({ path: root, kind: 'claude-code' }).map((x) => x.title).sort();
-  assert.deepEqual(cc, ['CLAUDE.md', path.join('HyperXite', 'memory', 'm.md')].sort());
+  assert.deepEqual(cc, ['CLAUDE.md', path.join('SolarXite', 'memory', 'm.md')].sort());
 });
 
 // ---------- long calls and other languages ----------
 test('a two-hour call stays quick: transcript, recent lines and matching', () => {
   const t = new Turns(() => {}, { textEcho: false }); // headphones: every line is kept
   const t0 = Date.now();
-  for (let i = 0; i < 3000; i++) t.segment({ speaker: i % 2 ? 'me' : 'them', text: `Line ${i} about the levitation magnets and the hyperloop pod test number ${i}.`, isFinal: true, endOfTurn: true });
+  for (let i = 0; i < 3000; i++) t.segment({ speaker: i % 2 ? 'me' : 'them', text: `Line ${i} about the levitation magnets and the solar pod pod test number ${i}.`, isFinal: true, endOfTurn: true });
   assert.equal(t.transcript.length, 3000);
   assert.ok(t.recent(150).split('\n').length >= 1);
   assert.equal(t.full().split('\n').length, 3000);
@@ -257,7 +257,7 @@ test('a two-hour call stays quick: transcript, recent lines and matching', () =>
 });
 
 test('non-English text in questions, answers and the transcript never crashes matching', () => {
-  const iv = new Interviews(ivDir({ interviews: [{ id: 'a', company: 'Société Générale 日本', questions: [K('q', '自己紹介をしてください', '私はハンナです。'), K('q2', 'Tell me about yourself.', 'Résumé: Hanna, électrique.')] }] }));
+  const iv = new Interviews(ivDir({ interviews: [{ id: 'a', company: 'Société Générale 日本', questions: [K('q', '自己紹介をしてください', '私はハンナです。'), K('q2', 'Tell me about yourself.', 'Résumé: Arina, électrique.')] }] }));
   iv.choose('a', 'real'); iv.beginCall();
   assert.doesNotThrow(() => iv.matchCandidates('自己紹介をしてください 🙂', 3));
   assert.doesNotThrow(() => iv.closest('¿Por qué quieres trabajar aquí?'));

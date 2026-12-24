@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-12-23T00:00:00Z');
 const rec = { id: 'rec', startedAt: '2026-12-01T21:34:00Z', kind: 'real', title: 'REAL ASP Interview with Recruiter', outcome: 'next' }; // an old call with no interview saved
 const fin = { id: 'fin', startedAt: '2026-12-16T21:26:00Z', kind: 'real', ivId: 'asp', name: 'ASP final round' };
 const prac = { id: 'prac', startedAt: '2026-12-14T21:00:00Z', kind: 'practice', ivId: 'asp' };
-const asp = (rounds, status = 'offer') => ({ id: 'asp', company: 'ASP (Advanced Sterilization Products)', stage: 'final', status, rounds });
+const asp = (rounds, status = 'offer') => ({ id: 'asp', company: 'ASP (Atlas Surgical Products)', stage: 'final', status, rounds });
 const R = (stage, outcome, at) => ({ stage, outcome, at });
 const offerRounds = [R('recruiter', 'next', '2026-12-02T00:00:00Z'), R('final', 'next', '2026-12-17T00:00:00Z'), R('final', 'offer', '2026-12-22T00:00:00Z')];
 
@@ -34,5 +34,5 @@ test('past interviews: one row each, upcoming ones left out, loose real calls ke
   assert.deepEqual(rows.map((r) => [r.company.split(' ')[0], r.result, r.calls.length]), [['ASP', 'offer', 2], ['Boeing', 'open', 1], ['SpaceX', 'done', 0]]);
 });
 test('a report heading with a name after it is not a call title', () => {
-  assert.notEqual(autoTitle({ report: '# After-Call Report Hanna Hu\n', transcript: 'THEM: What is the K on the screen?', mode: 'interview-practice' }), 'After-Call Report Hanna Hu');
+  assert.notEqual(autoTitle({ report: '# After-Call Report Arina Wu\n', transcript: 'THEM: What is the K on the screen?', mode: 'interview-practice' }), 'After-Call Report Arina Wu');
 });
