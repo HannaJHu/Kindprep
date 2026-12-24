@@ -1849,6 +1849,7 @@ function setupIPC() {
     const open = (x) => x && !['rejected', 'offer', 'done'].includes(x.status);
     const now = Date.now();
     let iv = interviews.get(interviews.liveId());
+    if (iv && !open(iv)) return null; // practicing with a finished interview: there is nothing to join
     let soon = false;
     if (!open(iv)) {
       iv = interviews.data.interviews.filter((x) => open(x) && x.when).map((x) => ({ x, t: +new Date(x.when) }))

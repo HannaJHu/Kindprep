@@ -1118,11 +1118,17 @@
   const roundsOf = (x) => { const r = [...(x.rounds || []).map((y) => y.stage), x.stage].filter((k) => k && ST.stages[k]); return [...new Set(r)].sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b)); };
   const roundName = (k) => window.shortStage(k, ST.stages);
   const hasGeneral = () => ST.interviews.some((x) => isGen(x) && x.questions.length);
+  const lastDay = (x) => Math.max(Date.parse(x.when || '') || 0, ...(x.rounds || []).map((r) => Date.parse(r.at || '') || 0));
+  // A finished interview starts as practice, an open one as real. Between two of the same kind, your choice stays.
+  const kindFor = (ivId, was) => { const x = ST.interviews.find((i) => i.id === ivId); const w = ST.interviews.find((i) => i.id === was.ivId); if (!x || !isOpen(x)) return 'practice'; return w && isOpen(w) ? was.kind : 'real'; };
   // One option per interview per round, then Just practice. Value "ivId|stage" ("|" for Just practice).
   function pickOptions(p) {
-    const list = realIvs().filter((x) => isOpen(x) || x.id === p.ivId);
-    return [...list.flatMap((x) => roundsOf(x).map((k) => `<option value="${esc(`${x.id}|${k}`)}" ${p.ivId === x.id && p.stage === k ? 'selected' : ''}>${esc(`${shortCo(x.company)} · ${roundName(k)}`)}</option>`)),
-      `<option value="|" ${p.ivId ? '' : 'selected'}>Just practice · any answers</option>`].join('');
+    // Finished interviews stay here too (1.0.15): their answers are good for practice and for the next interview.
+    const opts = (list) => list.flatMap((x) => roundsOf(x).map((k) => `<option value="${esc(`${x.id}|${k}`)}" ${p.ivId === x.id && p.stage === k ? 'selected' : ''}>${esc(`${shortCo(x.company)} · ${roundName(k)}`)}</option>`)).join('');
+    const open = realIvs().filter(isOpen);
+    const past = realIvs().filter((x) => !isOpen(x)).sort((a, b) => lastDay(b) - lastDay(a));
+    const group = (label, list) => (list.length ? `<optgroup label="${label}">${opts(list)}</optgroup>` : '');
+    return `${past.length ? group('My interviews', open) : opts(open)}${group('Past interviews', past)}<option value="|" ${p.ivId ? '' : 'selected'}>Just practice · any answers</option>`;
   }
   // The pick shown now: the call's (during a call), else the default for the next Start call.
   function currentPick() {
@@ -1143,7 +1149,7 @@
   function renderCallPick(box) {
     if (!ST) return;
     const pre = preselect && realIvs().find((x) => x.id === preselect);
-    const want = pre ? { ivId: pre.id, kind: 'real', stage: pre.stage } : currentPick();
+    const want = pre ? { ivId: pre.id, kind: isOpen(pre) ? 'real' : 'practice', stage: pre.stage } : currentPick();
     const id = `${box.id}-iv`;
     box.innerHTML = `<label class="pickq" for="${id}">Which interview is this?</label>
       <div class="row pickline"><select id="${id}" class="pickselect">${pickOptions(want)}</select>
@@ -1156,7 +1162,7 @@
       box.querySelectorAll('.pickkind button').forEach((b) => { b.classList.toggle('on', b.dataset.kind === box.dataset.kind); b.setAttribute('aria-pressed', String(b.dataset.kind === box.dataset.kind)); });
       box.querySelector('.pickhint').textContent = pickHint(readPick(box));
     };
-    box.querySelector('select').addEventListener('change', (e) => { if (e.target.value.split('|')[0] && !box.dataset.touched) box.dataset.kind = 'real'; sync(); });
+    box.querySelector('select').addEventListener('change', (e) => { const v = e.target.value.split('|')[0]; if (v && !box.dataset.touched) box.dataset.kind = kindFor(v, { ivId: '' }); sync(); });
     box.querySelectorAll('.pickkind button').forEach((b) => b.addEventListener('click', () => { box.dataset.kind = b.dataset.kind; box.dataset.touched = '1'; sync(); }));
     delete box.dataset.touched;
     sync();
@@ -1190,7 +1196,7 @@
   }
   for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => {
     const [ivId, stage] = $(id).value.split('|'); const was = currentPick();
-    render(await api.iv.setPick(ivId, ivId ? (was.ivId ? was.kind : 'real') : 'practice', stage));
+    render(await api.iv.setPick(ivId, kindFor(ivId, was), stage));
   });
   $('liveKind').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
     const p = currentPick(); if (!p.ivId) return; render(await api.iv.setPick(p.ivId, b.dataset.kind, p.stage));

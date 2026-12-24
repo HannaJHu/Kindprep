@@ -242,7 +242,10 @@ class Interviews {
     if (outcome !== 'next' && iv.status === outcome) return iv; // already saved: don't add the same round twice
     iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString(), ...(iv.when ? { when: iv.when } : {}) }]; // when: so Undo can put the date back
     if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; }
-    else iv.status = outcome;
+    else {
+      iv.status = outcome; const p = this.data.lastCallPick;
+      if (p && p.ivId === ivId) p.kind = 'practice'; // it's over: the next Start call suggests practice, not a real interview
+    }
     this.save(); return iv;
   }
 
