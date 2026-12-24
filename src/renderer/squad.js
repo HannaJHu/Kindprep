@@ -9,7 +9,7 @@
   const cheeks = (x1, x2, y) => [x1, x2].map((x) => `<ellipse cx="${x}" cy="${y}" rx="4.5" ry="2.8" fill="#FF8FB1" opacity=".55"/>`).join('');
   // A limb with an ink outline, so it looks hand-drawn. side -1 = left, 1 = right.
   const stroke2 = (d, color, w = 6.5) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 3}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
-  const arm = (side, x, y, color, pom) => `<g class="limb ${side < 0 ? 'al' : 'ar'}" data-o="${x}px ${y}px">${stroke2(`M${x} ${y} q${side * 8} 8 ${side * 12} 18`, color)}<circle cx="${x + side * 12}" cy="${y + 18}" r="5" fill="${color}" stroke="${INK}" stroke-width="1.8"/>${pom ? pomPom(x + side * 12, y + 20, pom) : ''}</g>`;
+  const arm = (side, x, y, color, pom, glitter) => `<g class="limb ${side < 0 ? 'al' : 'ar'}" data-o="${x}px ${y}px">${stroke2(`M${x} ${y} q${side * 8} 8 ${side * 12} 18`, color)}<circle cx="${x + side * 12}" cy="${y + 18}" r="5" fill="${color}" stroke="${INK}" stroke-width="1.8"/>${pom ? pomPom(x + side * 12, y + 20, pom, glitter) : ''}</g>`;
   const leg = (side, x, y, color, shoe) => {
     const len = Math.max(10, 128 - y);
     return `<g class="limb ${side < 0 ? 'll' : 'lr'}" data-o="${x}px ${y}px">${stroke2(`M${x} ${y} v${len}`, color, 6)}<ellipse cx="${x + side * 3}" cy="${y + len + 2}" rx="8.5" ry="4.6" fill="${shoe}" stroke="${INK}" stroke-width="2"/></g>`;
@@ -78,9 +78,9 @@
         <rect x="24" y="94" width="52" height="8" rx="3" fill="#FF5C7A" stroke="${INK}" stroke-width="2"/>
         ${eyes(41, 59, 68)}${smile(50, 76, 5)}` },
     // 1.0.15: ten more, first drawn by Gemini and ChatGPT for this app. pom = pom-poms in both hands, sparkle = little twinkling stars.
-    { id: 'fizzi', name: 'Fizzi', line: 'Pink, sparkly and full of cheer',
-      arms: [32, 68, 79, '#ffc2df'], legs: [41, 59, 106, '#ffc2df', '#ff4d94'], pom: '#ff5fa2', sparkle: true,
-      body: `<g><path d="M35,70 L22,103 Q29,110 36,105 Q43,110 50,105 Q57,110 64,105 Q71,110 78,103 L65,70 Z" fill="#ff66a8"/><path d="M32.6,76 L50,87 L67.4,76 L69.7,82 L50,94 L30.3,82 Z" fill="#fff5fa"/><path d="M24.4,97 Q50,101 75.6,97 L77.2,101 Q50,105 22.8,101 Z" fill="#fff5fa"/><line x1="42" y1="89" x2="36" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><line x1="50" y1="94" x2="50" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><line x1="58" y1="89" x2="64" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><path d="M35,70 L22,103 Q29,110 36,105 Q43,110 50,105 Q57,110 64,105 Q71,110 78,103 L65,70 Z" fill="none" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><polygon points="50,75 51.8,78.5 55.5,80 51.8,81.5 50,85 48.2,81.5 44.5,80 48.2,78.5" fill="#ffe066" stroke="#2b2540" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="50" cy="54" rx="22" ry="20" fill="#ffc2df"/><path d="M29,48 Q38,34 50,34 Q62,34 71,48 Q64,42 56,45 Q50,39 44,45 Q36,42 29,48 Z" fill="#ff5fa2" stroke="#2b2540" stroke-width="2" stroke-linejoin="round"/><ellipse cx="50" cy="54" rx="22" ry="20" fill="none" stroke="#2b2540" stroke-width="2.5"/><path d="M48,35 C37,22 25,27 28,38 C30,45 41,42 48,37 Z" fill="#ff4d94" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><path d="M52,35 C63,22 75,27 72,38 C70,45 59,42 52,37 Z" fill="#ff4d94" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><path d="M33,31 Q37,29 41,32" fill="none" stroke="#ffc2df" stroke-width="2" stroke-linecap="round"/><path d="M59,32 Q63,29 67,31" fill="none" stroke="#ffc2df" stroke-width="2" stroke-linecap="round"/><circle cx="50" cy="36" r="5" fill="#ffe066" stroke="#2b2540" stroke-width="2.5"/><circle cx="42" cy="56" r="3" fill="#2b2540"/><circle cx="58" cy="56" r="3" fill="#2b2540"/><circle cx="43.1" cy="54.8" r="1.1" fill="#ffffff"/><circle cx="59.1" cy="54.8" r="1.1" fill="#ffffff"/><ellipse cx="35.5" cy="61.5" rx="4.2" ry="2.6" fill="#ff5fa2"/><ellipse cx="64.5" cy="61.5" rx="4.2" ry="2.6" fill="#ff5fa2"/><path d="M46,61.5 Q50,66 54,61.5" fill="none" stroke="#2b2540" stroke-width="2.2" stroke-linecap="round"/></g>` },
+    { id: 'fizzi', name: 'Fizzi', line: 'Pink and full of glitter. A rare surprise',
+      arms: [32, 68, 79, '#ffc2df'], legs: [41, 59, 106, '#ffc2df', '#ff4d94'], pom: '#d81b7a', glitter: true,
+      body: `<g><path d="M35,70 L22,103 Q29,110 36,105 Q43,110 50,105 Q57,110 64,105 Q71,110 78,103 L65,70 Z" fill="#d81b7a" class="shift" data-glitter="1"/><path d="M32.6,76 L50,87 L67.4,76 L69.7,82 L50,94 L30.3,82 Z" fill="#fff5fa"/><path d="M24.4,97 Q50,101 75.6,97 L77.2,101 Q50,105 22.8,101 Z" fill="#fff5fa"/><line x1="42" y1="89" x2="36" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><line x1="50" y1="94" x2="50" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><line x1="58" y1="89" x2="64" y2="105" stroke="#c93877" stroke-width="2" stroke-linecap="round"/><path d="M35,70 L22,103 Q29,110 36,105 Q43,110 50,105 Q57,110 64,105 Q71,110 78,103 L65,70 Z" fill="none" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><polygon points="50,75 51.8,78.5 55.5,80 51.8,81.5 50,85 48.2,81.5 44.5,80 48.2,78.5" fill="#ffe066" stroke="#2b2540" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="50" cy="54" rx="22" ry="20" fill="#ffc2df"/><path d="M29,48 Q38,34 50,34 Q62,34 71,48 Q64,42 56,45 Q50,39 44,45 Q36,42 29,48 Z" fill="#ff5fa2" stroke="#2b2540" stroke-width="2" stroke-linejoin="round"/><ellipse cx="50" cy="54" rx="22" ry="20" fill="none" stroke="#2b2540" stroke-width="2.5"/><path d="M48,35 C37,22 25,27 28,38 C30,45 41,42 48,37 Z" fill="#c9156d" class="shift" data-glitter="1" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><path d="M52,35 C63,22 75,27 72,38 C70,45 59,42 52,37 Z" fill="#c9156d" class="shift" data-glitter="1" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><path d="M33,31 Q37,29 41,32" fill="none" stroke="#ffc2df" stroke-width="2" stroke-linecap="round"/><path d="M59,32 Q63,29 67,31" fill="none" stroke="#ffc2df" stroke-width="2" stroke-linecap="round"/><circle cx="50" cy="36" r="5" fill="#ffe066" stroke="#2b2540" stroke-width="2.5"/><circle cx="42" cy="56" r="3" fill="#2b2540"/><circle cx="58" cy="56" r="3" fill="#2b2540"/><circle cx="43.1" cy="54.8" r="1.1" fill="#ffffff"/><circle cx="59.1" cy="54.8" r="1.1" fill="#ffffff"/><ellipse cx="35.5" cy="61.5" rx="4.2" ry="2.6" fill="#ff5fa2"/><ellipse cx="64.5" cy="61.5" rx="4.2" ry="2.6" fill="#ff5fa2"/><path d="M46,61.5 Q50,66 54,61.5" fill="none" stroke="#2b2540" stroke-width="2.2" stroke-linecap="round"/></g>` },
     { id: 'puddle', name: 'Puddle', line: 'A frog who leaps for good news',
       arms: [22, 78, 72, '#6be09d'], legs: [38, 62, 103, '#6be09d', '#47c480'],
       body: `<g><path d="M 50,46 C 46,34 26,34 27,50 C 19,62 19,88 30,99 C 38,106 62,106 70,99 C 81,88 81,62 73,50 C 74,34 54,34 50,46 Z" fill="#6be09d" stroke="#2b2540" stroke-width="2.5" stroke-linejoin="round"/><ellipse cx="50" cy="84" rx="19" ry="15" fill="#fff3c4"/><circle cx="29" cy="72" r="2.4" fill="#47c480"/><circle cx="71" cy="72" r="2.4" fill="#47c480"/><ellipse cx="32" cy="59" rx="4.5" ry="2.8" fill="#ff94b8"/><ellipse cx="68" cy="59" rx="4.5" ry="2.8" fill="#ff94b8"/><circle cx="36" cy="46" r="3.4" fill="#2b2540"/><circle cx="35" cy="44.7" r="1.3" fill="#ffffff"/><circle cx="64" cy="46" r="3.4" fill="#2b2540"/><circle cx="63" cy="44.7" r="1.3" fill="#ffffff"/><path d="M 41,58 Q 50,66 59,58" fill="none" stroke="#2b2540" stroke-width="2.5" stroke-linecap="round"/></g>` },
@@ -111,17 +111,17 @@
   ];
 
   // A fluffy pom-pom in the hand. It is part of the arm, so it swings and shakes with it.
-  const pomPom = (cx, cy, color) => {
+  const pomPom = (cx, cy, color, glitter) => {
     const puffs = Array.from({ length: 9 }, (_, i) => { const t = (i / 9) * Math.PI * 2; return [(cx + Math.cos(t) * 8).toFixed(1), (cy + Math.sin(t) * 8).toFixed(1)]; });
     const rays = Array.from({ length: 9 }, (_, i) => { const t = ((i + 0.5) / 9) * Math.PI * 2; return `M${(cx + Math.cos(t) * 3).toFixed(1)} ${(cy + Math.sin(t) * 3).toFixed(1)} L${(cx + Math.cos(t) * 9).toFixed(1)} ${(cy + Math.sin(t) * 9).toFixed(1)}`; }).join(' ');
-    return `<g class="pom">${puffs.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${color}" stroke="${INK}" stroke-width="3.4"/>`).join('')}${puffs.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${color}"/>`).join('')}<circle cx="${cx}" cy="${cy}" r="8" fill="${color}"/><path d="${rays}" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".75"/></g>`;
+    return `<g class="pom">${puffs.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${color}" stroke="${INK}" stroke-width="3.4"/>`).join('')}${puffs.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${color}"${glitter ? ' class="shift"' : ''}/>`).join('')}<circle cx="${cx}" cy="${cy}" r="${glitter ? 11.4 : 8}" fill="${color}"${glitter ? ' class="shift" data-glitter="1"' : ''}/><path d="${rays}" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity="${glitter ? 0.25 : 0.75}"/></g>`;
   };
   const star = (x, y, r, i) => `<path class="tw tw${i}" d="M${x} ${y - r} L${x + r * 0.28} ${y - r * 0.28} L${x + r} ${y} L${x + r * 0.28} ${y + r * 0.28} L${x} ${y + r} L${x - r * 0.28} ${y + r * 0.28} L${x - r} ${y} L${x - r * 0.28} ${y - r * 0.28}Z" fill="#FFD84D" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`;
   const SPARKLES = [[12, 44, 6], [89, 36, 7], [15, 18, 5], [84, 62, 4.5], [70, 12, 4.5]].map(([x, y, r], i) => star(x, y, r, i % 3)).join('');
 
   function svg(c) {
     const [axl, axr, ay, acol] = c.arms; const [lxl, lxr, ly, lcol, shoe] = c.legs;
-    return `<svg viewBox="0 0 100 140" aria-hidden="true"><g class="fig">${leg(-1, lxl, ly, lcol, shoe)}${leg(1, lxr, ly, lcol, shoe)}${c.body}${arm(-1, axl, ay, acol, c.pom)}${arm(1, axr, ay, acol, c.pom)}${c.sparkle ? SPARKLES : ''}</g></svg>`;
+    return `<svg viewBox="0 0 100 140" aria-hidden="true"><g class="fig">${leg(-1, lxl, ly, lcol, shoe)}${leg(1, lxr, ly, lcol, shoe)}${c.body}${arm(-1, axl, ay, acol, c.pom, c.glitter)}${arm(1, axr, ay, acol, c.pom, c.glitter)}${c.sparkle ? SPARKLES : ''}</g></svg>`;
   }
   // Limbs turn around their joint (set here because the origin is in the drawing's own units).
   const joints = (root) => root.querySelectorAll('[data-o]').forEach((g) => { g.style.transformOrigin = g.dataset.o; });
@@ -131,7 +131,28 @@
     try { const r = await window.rm.photoGet(slot); return r ? URL.createObjectURL(new Blob([r.bytes], { type: r.mime })) : ''; } catch { return ''; }
   }
 
-  async function play() {
+  // Fizzi is the rare one. When the app picks (nothing picked in Settings), Fizzi comes about 1 time in 10,
+  // and always by the 8th celebration, so it's a surprise but nobody waits forever. If you pick Fizzi, Fizzi always comes.
+  const RARE = 'fizzi'; const RARE_ODDS = 0.1; const RARE_BY = 8;
+  function rareTurn() {
+    let waited = 0; try { waited = Number(localStorage.getItem('rmFizziWait')) || 0; } catch { /* ignore */ }
+    const yes = Math.random() < RARE_ODDS || waited >= RARE_BY - 1;
+    try { localStorage.setItem('rmFizziWait', String(yes ? 0 : waited + 1)); } catch { /* ignore */ }
+    return yes;
+  }
+  // Flecks that fall off on the move. At most 24 at a time, each gone in under a second.
+  function trail(stage) {
+    let last = 0;
+    return (now, box) => {
+      if (now - last < 45 || stage.querySelectorAll('.fallfleck').length >= 24) return; last = now;
+      const f = document.createElement('i'); f.className = 'fallfleck'; const size = 2 + Math.random() * 3; const base = stage.getBoundingClientRect();
+      f.style.cssText = `left:${box.left - base.left + Math.random() * box.width}px;top:${box.top - base.top + box.height * (0.25 + Math.random() * 0.55)}px;width:${size}px;height:${size}px;background:${window.Glitter.COLORS[Math.floor(Math.random() * 5)]};--dx:${Math.round(Math.random() * 30 - 15)}px`;
+      f.addEventListener('animationend', () => f.remove()); stage.appendChild(f);
+    };
+  }
+
+  // test: the Try it button. It always shows Fizzi when nothing is picked, and never uses up the surprise.
+  async function play({ test = false } = {}) {
     const S = (window.RM && window.RM.S) || {};
     if (S.squadOn === false) return;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -139,9 +160,10 @@
     const custom = ['cheer1', 'cheer2', 'cheer3'].filter((k) => (S.photos || {})[k]);
     const all = [...CAST.map((c) => c.id), ...custom];
     let pool = (S.squadPicks || []).filter((id) => all.includes(id));
-    if (!pool.length) pool = all; // none picked = surprise me
+    const surprise = !pool.length; if (surprise) pool = all.filter((id) => id !== RARE); // none picked = surprise me
     const n = Math.max(1, Math.min(4, Number(S.squadCount) || 3, pool.length));
     const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, n);
+    const lucky = surprise && (test || rareTurn()); if (lucky) picks[Math.floor(Math.random() * picks.length)] = RARE;
 
     const stage = document.createElement('div'); stage.className = 'squad'; document.body.appendChild(stage);
     const W = innerWidth; const size = Math.max(70, Math.min(104, W * 0.09));
@@ -152,7 +174,7 @@
       const c = CAST.find((x) => x.id === id);
       if (c) el.innerHTML = svg(c);
       else { const url = await customUrl(id); if (!url) continue; el.innerHTML = `<img class="fig own" src="${url}" alt="">`; }
-      el.insertAdjacentHTML('beforeend', `<div class="bubble${i % 2 ? ' high' : ''}">${CHEERS[i % CHEERS.length]}</div>`);
+      el.insertAdjacentHTML('beforeend', `<div class="bubble${i % 2 ? ' high' : ''}">${id !== RARE ? CHEERS[i % CHEERS.length] : lucky ? "Surprise! It's Fizzi!" : 'Sparkle time!'}</div>`);
       joints(el);
       // Left half walks in from the left, right half from the right. They stop spread out along the bottom.
       const slot = picks.length === 1 ? 0.14 : 0.08 + (i / (picks.length - 1)) * 0.84;
@@ -160,7 +182,8 @@
       const target = Math.round(W * slot - size / 2);
       const start = fromLeft ? -size - 20 : W + 20;
       el.style.left = `${start}px`; stage.appendChild(el);
-      walkers.push({ el, start, target, delay: (fromLeft ? i : picks.length - 1 - i) * 300 });
+      if (c && c.glitter && window.Glitter) { el.classList.add('glitzy'); window.Glitter.start(el, { onFrame: trail(stage) }); }
+      walkers.push({ el, start, target, delay: (fromLeft ? i : picks.length - 1 - i) * 300 + (id === RARE && picks.length > 1 ? 600 : 0) }); // Fizzi comes in last
     }
     const speed = 240; // pixels a second
     for (const w of walkers) {

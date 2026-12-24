@@ -301,8 +301,10 @@
   });
   $('picStop').addEventListener('click', () => { api.vision.diagramStop(); D.ask++; D.busy = false; $('picStop').hidden = true; $('picStop2').hidden = true; $('picAsk').disabled = !D.image || !picKey(); $('picMore').disabled = false; picSay(`Stopped. Click ${$('picAsk').textContent} to try again.`); });
   $('picStop2').addEventListener('click', () => $('picStop').click());
+  const DRILLS = ['tech', 'roast']; // Tech questions and Resume roast have their own pages
   function backToQuestions() {
     const f = D.from; if (!f) return;
+    if (DRILLS.includes(f.ivId)) { window.RM.showTab(f.ivId); return; }
     window.RM.showTab('questions');
     if (window.IV && window.IV.showQuestion) window.IV.showQuestion(f.ivId, f.qId);
   }
@@ -382,7 +384,7 @@
   }
   // Say it out loud with coaching: save this question (with the picture) to the picked interview, then practice it there.
   $('picSay').addEventListener('click', async () => {
-    const q = D.list[D.i]; const ivId = $('picIv').value; if (!q || !ivId) return;
+    const q = D.list[D.i]; const ivId = q && q.own && D.from && DRILLS.includes(D.from.ivId) ? D.from.ivId : $('picIv').value; if (!q || !ivId) return;
     const b = $('picSay'); b.disabled = true; const t = b.textContent; b.textContent = 'Opening...';
     try {
       let qId = q.own && D.from && D.from.ivId === ivId ? D.from.qId : ''; let st = null;

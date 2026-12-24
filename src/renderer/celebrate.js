@@ -80,6 +80,6 @@
     const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!calm && !running) confetti();
     setTimeout(() => banner(opts), calm ? 0 : 250);
-    if (window.Squad && !opts.noSquad) setTimeout(() => window.Squad.play(), calm ? 0 : 500);
+    if (window.Squad && !opts.noSquad) setTimeout(() => window.Squad.play({ test: Boolean(opts.test) }), calm ? 0 : 500);
   };
 })();

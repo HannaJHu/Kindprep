@@ -5,6 +5,7 @@
 // so taking a result back never erases a mark the call already had.
 const { callKind } = require('./callnotes');
 const { callResults } = require('./results');
+const { reopenPick } = require('./interviews');
 const KEEP = ['rounds', 'stage', 'status', 'when'];
 const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
@@ -52,7 +53,7 @@ function createOutcomes({ interviews, stages, calls, write }) {
     const u = undos.get(id); if (!u) return { ok: false, error: 'There is nothing to undo here.' };
     undos.delete(id); const iv = interviews.get(u.shot.ivId);
     if (JSON.stringify(ivShot(iv)) !== u.after) return { ok: false, error: 'This interview was changed since then, so it was left as it is.' };
-    if (iv) { for (const k of KEEP) put(iv, k, u.shot.iv[k]); interviews.save(); }
+    if (iv) { for (const k of KEEP) put(iv, k, u.shot.iv[k]); if (!['done', 'rejected', 'offer'].includes(iv.status)) reopenPick(interviews.data, iv); interviews.save(); }
     for (const c of u.shot.calls) write(c.id, (rec) => { put(rec, 'outcome', c.outcome); put(rec, 'outcomeBefore', c.before); });
     return { ok: true };
   }

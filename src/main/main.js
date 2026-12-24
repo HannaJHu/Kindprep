@@ -236,7 +236,7 @@ async function stopCall() {
   const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog,
     ivId: pickIv ? pickIv.id : '', kind: realIv ? 'real' : 'practice',
     // A clear name: "ASP Recruiter or HR screen", "ASP practice", or "Practice call"
-    name: realIv ? `${realIv.company} ${STAGES[realIv.stage] || realIv.stage}` : pickIv ? `${pickIv.company} practice` : 'Practice call' };
+    name: realIv ? `${realIv.company} ${STAGES[pick.stage || realIv.stage] || realIv.stage}` : pickIv ? `${pickIv.company} practice` : 'Practice call' };
   const dir = path.join(app.getPath('userData'), 'calls');
   const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
   // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
@@ -605,7 +605,7 @@ const earlierLines = (c, q) => (c ? repeat.earlierLines(c.turns.transcript, q) :
 // answer, word for word. Instant, no AI call. Returns true when one showed.
 function expandFromPrep() {
   const c = call; if (!c || !interviews) return false;
-  const parent = c.parentQ || c.lastPreparedQ; if (!parent) return false;
+  const parent = c.parentQ; if (!parent) return false;
   let list = []; try { list = interviews.followUpsOf(parent); } catch { list = []; }
   c.usedFu = c.usedFu || new Set();
   const asked = c.turns.transcript.filter((t) => t.speaker === 'them').slice(-12).map((t) => t.text.toLowerCase());
@@ -771,7 +771,8 @@ async function askAnswer(source, line = '') {
   if (fuKind && showReadyFollowUp({ source, heard, heardFrom, fu, qtype: interviews ? tagFor(heard, { kind: '', followUp: true }) : null })) return;
   let asked = ''; // the text that was looked up (their question, or the question part of her line)
   const found = !expand && !shorter && !nextAi && interviews
-    ? findPrepared({ turns: call.turns.transcript, source, lastAnswer: source === 'auto-me' ? call.lastAnswer : '', shown: call.lastAnswer || '',
+    ? source === 'line' ? ((m) => (m && !(fuKind && m.score < FOLLOWUP_MATCH) ? { prepared: m, heard, from: heardFrom } : null))(interviews.matchAnswer(asked = heard))
+    : findPrepared({ turns: call.turns.transcript, source, lastAnswer: source === 'auto-me' ? call.lastAnswer : '', shown: call.lastAnswer || '',
       match: (t) => { asked = t; const m = interviews.matchAnswer(t); return m && fuKind && m.score < FOLLOWUP_MATCH ? null : m; } })
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
@@ -1147,7 +1148,7 @@ function setupIPC() {
     const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const fb = String(feedback || '').trim(); if (!fb) throw new Error('Say what you would like changed first.');
     const text = String(current || q.answer?.full || q.draft?.full || '').trim();
-    return await interviewAI.consult({ ...prepModels(), question: q, current: text, feedback: fb, facts: settings.facts || '', rules: settings.answerRules || '' });
+    return await interviewAI.consult({ ...prepModels(), question: q, current: text, feedback: fb, facts: settings.factSheet || '', rules: settings.answerRules || '' });
   }));
   ipcMain.handle('iv:bank', (_e, id) => { interviews.setBank(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
@@ -1258,9 +1259,11 @@ function setupIPC() {
       let buf; let mime;
       if (image && image.data) { buf = Buffer.from(String(image.data), 'base64'); mime = image.mime; }
       else if (image && image.clipboard) {
-        const img = clipboard.readImage();
-        if (img.isEmpty()) return { ok: false, error: 'No picture to paste. Copy a screenshot first (Windows key + Shift + S), then click Paste a picture.' };
-        buf = img.toPNG(); mime = 'image/png';
+        for (const it of await clipboard.read()) { // Electron 45: the clipboard answers later (async)
+          const t = (it.types || []).find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x));
+          if (t) { buf = Buffer.from(await (await it.getType(t)).arrayBuffer()); mime = t; break; }
+        }
+        if (!buf) return { ok: false, error: 'No picture to paste. Copy a screenshot first (Windows key + Shift + S), then click Paste a picture.' };
       } else {
         const r = await dialog.showOpenDialog(panel, { title: 'Pick a picture for this question', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'heif'] }] });
         if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };

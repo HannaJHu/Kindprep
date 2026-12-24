@@ -101,6 +101,12 @@ const LIVE_MATCH = 0.45; // the same for every bank (0.8.8 asked 60% from other 
 const FROM_CALL = 'What you said in the call';
 const fromCall = (d) => Boolean(d && (d.fromCall || d.model === FROM_CALL));
 
+// Open again (Undo, or Done taken back): the next Start call suggests what it did before, on the round it is on now.
+function reopenPick(data, iv) {
+  const p = data.lastCallPick; if (!p || p.ivId !== iv.id) return;
+  p.stage = iv.stage; if (p.wasReal) { p.kind = 'real'; delete p.wasReal; }
+}
+
 class Interviews {
   constructor(dir) { this.file = path.join(dir, 'interviews.json'); this.data = this.load(); }
 
@@ -181,21 +187,28 @@ class Interviews {
     const iv = this.get(ivId); if (!iv || iv.general) return { moved: 0, merged: 0 };
     const g = this.ensureGeneral(); const want = new Set(qIds || []);
     const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const stamp = (q) => Date.parse(q.answer?.at || q.answer?.keptAt || q.draft?.at || q.createdAt || 0) || 0;
-    let moved = 0; let merged = 0; const keep = [];
+    const stamp = (a) => Date.parse(a?.at || a?.keptAt || 0) || 0;
+    const all = new Set(); for (const id of want) for (const x of this.family(ivId, id)) all.add(x); // the follow-ups go along, at any depth
+    const kept = (q) => (q.answer?.approved ? q.answer : null);
+    let moved = 0; let merged = 0; const keep = []; const toId = new Map(); // toId: old id to its id in About me
     for (const q of iv.questions) {
-      const go = want.has(q.id) || (q.parentId && want.has(q.parentId));
-      if (!go) { keep.push(q); continue; }
+      if (!all.has(q.id)) { keep.push(q); continue; }
       const same = !q.parentId && g.questions.find((x) => !x.parentId && norm(x.text) === norm(q.text));
       if (same) {
-        const newer = stamp(q) >= stamp(same) ? q : same; const older = newer === q ? same : q;
-        same.history = [...(same.history || []), ...(older.answer?.full ? [{ ...older.answer, from: iv.company || '', at: older.answer.at || new Date().toISOString() }] : [])];
-        if (newer === q) { same.answer = q.answer; same.draft = q.draft; }
-        // its follow-ups now belong to the question in the About me bank
-        for (const f of iv.questions) if (f.parentId === q.id) f.parentId = same.id;
+        toId.set(q.id, same.id);
+        // A kept answer always beats a sample. Between two kept ones the newer wins and the other goes into the history.
+        const mine = kept(q); const there = kept(same); const older = mine && there ? (stamp(mine) >= stamp(there) ? there : mine) : null;
+        same.answer = mine && older !== mine ? mine : there || same.answer || q.answer;
+        if (!same.draft && q.draft) same.draft = q.draft;
+        const old = older && older.full && older.full !== same.answer.full ? [{ ...older, from: iv.company || '', at: older.at || older.keptAt || new Date().toISOString() }] : [];
+        same.history = [...old, ...(same.history || []), ...(q.history || [])];
+        same.attempts = [...(same.attempts || []), ...(q.attempts || [])].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        for (const p of q.pictures || []) if (!(same.pictures || []).some((x) => x.file === p.file)) (same.pictures || (same.pictures = [])).push(p);
+        if (!same.notes && q.notes) same.notes = q.notes;
         merged++;
       } else { g.questions.push({ ...q, from: q.from || iv.company || '' }); moved++; }
     }
+    for (const q of g.questions) if (toId.has(q.parentId)) q.parentId = toId.get(q.parentId);
     iv.questions = keep; this.ctxKey = '';
     this.save(); return { moved, merged };
   }
@@ -214,7 +227,9 @@ class Interviews {
     const prevActive = this.data.activeInterview;
     if (old) Object.assign(old, iv, { questions: old.questions });
     else this.data.interviews.unshift({ id: id('iv'), questions: [], createdAt: new Date().toISOString(), ...iv, questions: [] });
-    const saved = old || this.data.interviews[0];
+    const saved = old || this.data.interviews[0]; const p = this.data.lastCallPick;
+    if (old && p && p.ivId === old.id && iv.status === 'done' && p.kind === 'real') { p.kind = 'practice'; p.wasReal = true; }
+    if (old && iv.status === 'active') reopenPick(this.data, old);
     this.data.activeInterview = small ? prevActive : saved.id;
     this.save();
     return saved;
@@ -235,16 +250,17 @@ class Interviews {
   undoOutcome(ivId) {
     const iv = this.get(ivId); if (!iv || !(iv.rounds || []).length) return null;
     const last = iv.rounds.pop(); iv.stage = last.stage; iv.status = 'active'; if (!iv.when && last.when) iv.when = last.when;
+    reopenPick(this.data, iv);
     this.save(); return iv;
   }
   setOutcome(ivId, outcome, nextStage) {
     const iv = this.get(ivId); if (!iv || !['next', 'rejected', 'offer'].includes(outcome)) return null;
     if (outcome !== 'next' && iv.status === outcome) return iv; // already saved: don't add the same round twice
     iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString(), ...(iv.when ? { when: iv.when } : {}) }]; // when: so Undo can put the date back
-    if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; }
+    if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; const p = this.data.lastCallPick; if (p && p.ivId === ivId) p.stage = nextStage; }
     else {
       iv.status = outcome; const p = this.data.lastCallPick;
-      if (p && p.ivId === ivId) p.kind = 'practice'; // it's over: the next Start call suggests practice, not a real interview
+      if (p && p.ivId === ivId && p.kind !== 'practice') { p.kind = 'practice'; p.wasReal = true; } // it's over: the next Start call suggests practice, not a real interview
     }
     this.save(); return iv;
   }
@@ -681,9 +697,18 @@ class Interviews {
   // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.
   closeAnswers(heard, n = 2) {
     if (!heard) return [];
-    return this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.loose >= 0.3)
+    const own = this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.loose >= 0.3)
       .sort((a, b) => (b.live - a.live) || (b.score - a.score)).slice(0, n)
       .map((x) => ({ title: `ME'S PREPARED ANSWER to "${x.question.text}"`, text: x.question.answer.full }));
+    // "Tell me about yourself" or "your weakness" with no answer in this interview or About me: the AI gets the one
+    // from another interview to adapt. It never shows word for word (see scored()).
+    const ctx = this.matchCtx(); const kind = this.questionKindOf(heard); const picked = this.bankId();
+    if (!picked || own.length || !PERSONAL.has(kind)) return own;
+    for (const iv of this.data.interviews) if (iv.id !== picked) for (const q of iv.questions) {
+      if (q.parentId || !q.answer?.approved || !q.answer.full || this.savedInfo(q, ctx).kind !== kind) continue;
+      return [{ title: `ME'S ANSWER to "${q.text}" from ANOTHER interview${iv.general ? '' : ` (${iv.company})`}. Reuse ME's facts and words for this interview. Never mention that other company`, text: q.answer.full }];
+    }
+    return own;
   }
 
   // ---------- kept follow-ups (the Follow-up drill in Practice) ----------
@@ -714,9 +739,11 @@ class Interviews {
     const parents = new Set(); for (const iv of this.allSets()) for (const q of iv.questions) if (q.parentId && q.answer?.approved) parents.add(q.parentId);
     if (!parents.size) return '';
     const ctx = this.matchCtx(); const H = normalize(heard, ctx); const h = keyWords(H.text);
-    let best = ''; let score = 0;
+    const picked = this.bankId(); let best = ''; let score = 0;
     for (const iv of this.allSets()) for (const q of iv.questions) {
       if (!parents.has(q.id)) continue;
+      // "Why ASP?" and its follow-ups never answer "Why SpaceX?" (the same rule as scored()).
+      if (this.savedInfo(q, ctx).kind && !iv.general && (picked ? iv.id !== picked : H.named.size && !H.named.has(ctx.byIv[iv.id]))) continue;
       const s = matchScore(normalize(q.text, ctx).text, H.text, h);
       if (s > score) { score = s; best = q.id; }
     }
@@ -754,4 +781,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { GENERAL_ID, PERSONAL, COMPANY_QUESTIONS, FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { reopenPick, GENERAL_ID, PERSONAL, COMPANY_QUESTIONS, FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

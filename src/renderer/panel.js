@@ -100,12 +100,12 @@ function renderSquad(s = S) {
   }));
   box.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.own); if (r && r.error) warn(r.error); }));
   box.querySelectorAll('[data-ownx]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.ownx)));
-  document.querySelectorAll('#squadGrid .sqart').forEach((el) => Squad.joints(el));
+  document.querySelectorAll('#squadGrid .sqart').forEach((el) => { Squad.joints(el); if (window.Glitter) Glitter.start(el, { step: 3, fps: 24 }); });
 }
 $('squadOn').addEventListener('change', () => save({ squadOn: $('squadOn').checked }));
 $('squadCount').addEventListener('change', () => save({ squadCount: Number($('squadCount').value) }));
 $('squadClear').addEventListener('click', () => save({ squadPicks: [] }));
-$('squadTry').addEventListener('click', () => window.celebrate({ title: 'Whoop whoop!', text: 'This is how your squad cheers for you.' }));
+$('squadTry').addEventListener('click', () => window.celebrate({ title: 'Whoop whoop!', text: 'This is how your squad cheers for you.', test: true }));
 
 function renderPhotoList(photos = {}) {
   renderSquad();
