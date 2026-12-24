@@ -2246,3 +2246,14 @@ label.check > input.switch { margin-top: 0; }
 #tab-home .homeup .cardhead { display: flex; align-items: center; }
 #tab-home #homeNewIv { margin-left: auto; }
 #tab-home .uplist .askres .ava { background: var(--card); }
+
+/* 1.0.15 cheer squad: sparkles twinkle, pom-poms shake */
+.tw { transform-box: fill-box; transform-origin: center; }
+.walker .tw, .squadtile:hover .tw, .squadtile:focus-visible .tw { animation: sqTwinkle 1.1s ease-in-out infinite; }
+.walker .tw1, .squadtile:hover .tw1, .squadtile:focus-visible .tw1 { animation-delay: -.4s; }
+.walker .tw2, .squadtile:hover .tw2, .squadtile:focus-visible .tw2 { animation-delay: -.75s; }
+.pom { transform-box: fill-box; transform-origin: center; }
+.walker.cheer .pom { animation: sqShake .16s linear infinite alternate; }
+@keyframes sqTwinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(.35) rotate(45deg); opacity: .5; } }
+@keyframes sqShake { from { transform: rotate(-14deg) scale(1); } to { transform: rotate(14deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .tw, .pom { animation: none !important; } }
