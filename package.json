@@ -1,6 +1,6 @@
 {
-  "name": "recordmee",
-  "version": "0.3.0",
+  "name": "kindprep",
+  "version": "1.0.20",
   "description": "Live AI call assistant: answers on top of your call, plus a live speaking coach.",
   "main": "src/main/main.js",
   "private": true,
@@ -15,6 +15,7 @@
     "electron-updater": "^6.8.11",
     "minisearch": "^7.2.0",
     "sherpa-onnx-node": "^2.0.3",
+    "unpdf": "^2.2.3",
     "ws": "^8.18.0"
   },
   "optionalDependencies": {
@@ -26,7 +27,7 @@
   },
   "build": {
     "appId": "com.recordmee.app",
-    "productName": "RecordMee",
+    "productName": "Kindprep",
     "files": [
       "src/**/*",
       "build/icon.*",
@@ -35,17 +36,26 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico",
-      "artifactName": "RecordMee-Setup-${version}.${ext}"
+      "artifactName": "Kindprep-Setup-${version}.${ext}"
     },
     "asarUnpack": [
       "node_modules/sherpa-onnx-*/**",
-      "node_modules/uiohook-napi/**"
+      "src/main/localstt.js",
+      "src/main/localstt-host.js",
+      "src/main/helperpath.js",
+      "src/main/hook-host.js",
+      "src/main/hookwatch.js",
+      "src/main/library-host.js",
+      "src/main/libindex.js",
+      "node_modules/minisearch/**",
+      "node_modules/uiohook-napi/**",
+      "node_modules/node-gyp-build/**"
     ],
     "publish": [
       {
         "provider": "github",
         "owner": "HannaJHu",
-        "repo": "RecordMee",
+        "repo": "Kindprep",
         "releaseType": "release"
       }
     ],
@@ -54,7 +64,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "RecordMee"
+      "shortcutName": "Kindprep",
+      "deleteAppDataOnUninstall": false
     }
   }
 }
