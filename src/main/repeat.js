@@ -34,7 +34,7 @@ function earlierLines(all, q, now = Date.now()) {
 
 // 1.0.17: the projects and stories already used in this call, counting answers she was SHOWN a moment ago, not only
 // words she said minutes earlier. So two answers in a row don't both tell the same story.
-// A project name is a name in her facts that starts a line ("Harbor Robotics - soil sensor", "## SolarXite") or a story title.
+// A project name is a name in her facts that starts a line ("Legacy Robotics - soil sensor", "## HyperXite") or a story title.
 const plain = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function projectNames({ factSheet = '', background = '', stories = [] } = {}) {
   const out = new Map();

@@ -1174,8 +1174,8 @@ body:not(.incall) .topbar #spend { display: none !important; } /* "This call" on
 
 /* ===================== 0.8.9: Which interview is this? =====================
    One calm question at Start call (inside "Before you start", or on its own). Hairline rows, one purple accent. */
-dialog:is(#callPickDlg, #privacyDlg, #careDlg) { background: var(--card); color: var(--text); border: none; border-radius: 20px; width: min(460px, 92vw); padding: 24px 28px; box-shadow: 0 20px 60px rgba(40,30,10,.25); }
-dialog:is(#callPickDlg, #privacyDlg, #careDlg)::backdrop { background: rgba(40, 32, 20, .35); }
+dialog#callPickDlg { background: var(--card); color: var(--text); border: none; border-radius: 20px; width: min(460px, 92vw); padding: 24px 28px; box-shadow: 0 20px 60px rgba(40,30,10,.25); }
+dialog#callPickDlg::backdrop { background: rgba(40, 32, 20, .35); }
 dialog#consent { width: min(460px, 92vw); max-height: 92vh; overflow-y: auto; }
 .callpick { margin: 4px 0 14px; }
 .callpick[hidden] { display: none; }
@@ -1213,10 +1213,10 @@ button.primary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--card),
 :root[data-theme="dark"] button.primary:disabled { color: var(--muted); background: var(--surface-2); }
 
 /* ---- Start call dialogs: one title, one question, hairline rows ---- */
-dialog#consent, dialog:is(#callPickDlg, #privacyDlg, #careDlg) { border: 1px solid var(--line); }
-:root[data-theme="dark"] dialog#consent, :root[data-theme="dark"] dialog:is(#callPickDlg, #privacyDlg, #careDlg), :root[data-theme="dark"] dialog.guide { border: 1px solid var(--line-strong); box-shadow: 0 24px 70px rgba(0,0,0,.6); }
-:root[data-theme="dark"] dialog#consent::backdrop, :root[data-theme="dark"] dialog:is(#callPickDlg, #privacyDlg, #careDlg)::backdrop, :root[data-theme="dark"] dialog.guide::backdrop { background: rgba(0, 0, 0, .55); }
-dialog#consent > h2, dialog:is(#callPickDlg, #privacyDlg, #careDlg) > h2 { font: 400 22px/1.25 var(--serif); margin: 0 0 14px; }
+dialog#consent, dialog#callPickDlg { border: 1px solid var(--line); }
+:root[data-theme="dark"] dialog#consent, :root[data-theme="dark"] dialog#callPickDlg, :root[data-theme="dark"] dialog.guide { border: 1px solid var(--line-strong); box-shadow: 0 24px 70px rgba(0,0,0,.6); }
+:root[data-theme="dark"] dialog#consent::backdrop, :root[data-theme="dark"] dialog#callPickDlg::backdrop, :root[data-theme="dark"] dialog.guide::backdrop { background: rgba(0, 0, 0, .55); }
+dialog#consent > h2, dialog#callPickDlg > h2 { font: 400 22px/1.25 var(--serif); margin: 0 0 14px; }
 .callpick .pickq { font: 600 13px/1.3 var(--sans); color: var(--ink-2); margin: 0 0 8px; letter-spacing: .01em; }
 .callpick .pickrows { gap: 6px; }
 .callpick .pickrow { padding: 7px 12px; align-items: center; }
@@ -1227,7 +1227,7 @@ dialog#consent > h2, dialog:is(#callPickDlg, #privacyDlg, #careDlg) > h2 { font:
 .callpick .pickhint { color: var(--muted); line-height: 1.45; }
 dialog#consent .callpick { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 dialog#consent > p:not(.muted) { font-weight: 500; }
-dialog#consent > .row:last-child, dialog:is(#callPickDlg, #privacyDlg, #careDlg) > .row:last-child { justify-content: flex-end; margin-top: 16px; gap: 8px; }
+dialog#consent > .row:last-child, dialog#callPickDlg > .row:last-child { justify-content: flex-end; margin-top: 16px; gap: 8px; }
 
 /* ---- Live call ---- */
 /* The match line: a quiet note above the answer, not a second box. Next match sits beside it. */
@@ -1362,7 +1362,7 @@ body.incall #pfCard { display: none; }
 .wordx:focus-visible { outline: 2px solid var(--accent); }
 .wordadd { gap: 8px; flex-wrap: nowrap; margin: 0; }
 .wordadd input { flex: 1 1 auto; min-width: 0; max-width: 360px; margin: 0; }
-/* "Add SolarXite to My words?": a small note at the bottom right. */
+/* "Add HyperXite to My words?": a small note at the bottom right. */
 .wordoffer { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 40px));
   padding: 10px 12px 10px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 30px rgba(0,0,0,.14); font-size: 13.5px; }
 .wordoffer[hidden] { display: none; }
@@ -1393,13 +1393,13 @@ body.incall #pfCard { display: none; }
 .drillcard .fix[hidden], #ivDrillAfter[hidden] { display: none; }
 .checknote { margin: -6px 0 10px 28px; }
 
-/* ---------- Kindprep look (1.0.1): Pool Aqua instead of purple, Schibsted Grotesk for headings (SIL Open Font License) ----------
+/* ---------- Kindprep look (1.0.1): Pool Aqua instead of purple, ZT Nature for headings ----------
    Only the accent color and heading font change. Backgrounds, cards and your own banner photos stay as they were. */
-@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/SchibstedGrotesk-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "ZT Nature"; src: url("fonts/ZTNature-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; }
 :root {
   --accent: #257F7B; --accent-hover: #1D6965; --accent-soft: #E0F2F0;
   --lilac: #E5F0EE; --mark: #D4ECE9;
-  --serif: "Schibsted Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --serif: "ZT Nature", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
 :root[data-theme="dark"] {
   --accent: #6FD0CA; --accent-hover: #88DDD8; --accent-soft: #183231;
@@ -2269,18 +2269,3 @@ label.check > input.switch { margin-top: 0; }
 .squadtile.ownpic .row { justify-content: center; }
 /* 1.0.17: Remove key sits under the key's name */
 .keydel { align-self: flex-start; width: fit-content; }
-
-/* ---------- 1.0.18: privacy step, clearer guide ---------- */
-.guide .warn-msg { color: var(--warn); font-weight: 600; }
-dialog#privacyDlg, dialog#careDlg { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px rgba(40,30,10,.25); }
-dialog#privacyDlg::backdrop, dialog#careDlg::backdrop { background: rgba(40, 32, 20, .35); }
-:root[data-theme="dark"] dialog#privacyDlg, :root[data-theme="dark"] dialog#careDlg { border-color: var(--line-strong); }
-dialog#privacyDlg > h2, dialog#careDlg > h2 { font: 400 22px/1.25 var(--serif); margin: 0 0 12px; }
-#privacyDlg { width: min(620px, 92vw); max-height: calc(100vh - 32px); overflow-y: auto; }
-#privacyDlg > .row, #careDlg > .row { margin-top: 14px; justify-content: flex-end; }
-#privacyDlg p, #privacyDlg ul { margin: 0 0 10px; }
-#privacyDlg ul { padding-left: 20px; }
-#privacyDlg li { margin: 4px 0; }
-#careDlg { width: min(480px, 92vw); }
-.guide .setfold { margin: 10px 0; }
-#techTopics [hidden], .codexgroup[hidden] { display: none; }

@@ -105,7 +105,7 @@
   let ownUrl = ''; // Blob URL made for a picked or pasted picture. Saved pictures keep theirs in the cache.
 
   // Which interview's prep to use, and where Save puts the questions.
-  // Same short name as the call picker: "ASP Atlas Surgical Products" → "ASP".
+  // Same short name as the call picker: "ASP Advanced Sterilization Products" → "ASP".
   const shortCo = (c) => {
     const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
     if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];

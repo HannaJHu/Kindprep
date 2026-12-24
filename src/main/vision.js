@@ -24,20 +24,20 @@ function prepContext({ settings = {}, interview = null, max = MAX_CONTEXT } = {}
 }
 
 const DIAGRAM_SYSTEM = [
-  'You are a friendly interviewer in the person\'s own field, helping them practice for an interview.',
-  'You get a picture (a chart, slide, diagram, schematic, product drawing or a screenshot) and the person\'s own prep notes.',
+  'You are a friendly engineer helping a student practice for a technical interview.',
+  'You get a picture (a schematic, PCB layout, block diagram, product drawing or a screenshot) and the student\'s own prep notes.',
   'Write 3 questions an interviewer might ask while pointing at this picture, such as what a part does, why it is there,',
   'or what happens if it is removed or changed. Point at real things you can see, and say where they are in the picture',
   '(for example "the capacitor next to the regulator, top left").',
-  'For each, write a model answer the person could say out loud in 3 to 5 short sentences. Use their notes where they fit.',
-  'Never make up the person\'s experience: only mention their projects if their notes say so. If you are not sure what a part is, say so in the answer.',
+  'For each, write a model answer the student could say out loud in 3 to 5 short sentences. Use their notes where they fit.',
+  'Never make up the student\'s experience: only mention their projects if their notes say so. If you are not sure what a part is, say so in the answer.',
   'Reply with JSON only: {"questions":[{"q":"...","where":"...","answer":"..."}]}',
 ].join(' ');
 
 function diagramUser(context, note, asked = []) {
   const had = (asked || []).map((x) => String(x || '').slice(0, 200)).filter(Boolean).slice(0, 30);
-  return [note ? `What the picture is, in the person's words: ${String(note).slice(0, 400)}` : '',
-    context ? `The person's prep notes:\n${context}` : 'The person has no prep notes yet.',
+  return [note ? `What the picture is, in the student's words: ${String(note).slice(0, 400)}` : '',
+    context ? `The student's prep notes:\n${context}` : 'The student has no prep notes yet.',
     had.length ? `Already asked (ask about other parts of the picture, not these again):\n${had.map((x) => `- ${x}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
 }
 

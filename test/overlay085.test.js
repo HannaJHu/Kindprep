@@ -106,7 +106,7 @@ test('perf.log: only names and numbers, never text; keeps the last 500 lines', (
   const perf = require('../src/main/perf');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-perf-'));
   perf.init(dir);
-  assert.deepEqual(perf.clean({ ms: 12.345, ok: true, engine: 'deepgram', text: 'Tell me about yourself, I led the SolarXite pod team!', 'bad key': 1, key: { a: 1 } }),
+  assert.deepEqual(perf.clean({ ms: 12.345, ok: true, engine: 'deepgram', text: 'Tell me about yourself, I led the HyperXite pod team!', 'bad key': 1, key: { a: 1 } }),
     { ms: 12.3, ok: true, engine: 'deepgram' });
   for (let i = 0; i < 520; i++) perf.log('call.start', { ms: i });
   perf.flush();
@@ -118,10 +118,10 @@ test('perf.log: only names and numbers, never text; keeps the last 500 lines', (
 
 test('her own line: the question part only', () => {
   const { questionPart, looksLikeQuestion } = require('../src/main/prepared');
-  assert.equal(questionPart('Tell me about a time you worked with a team. So on SolarXite I led the pod build.'), 'Tell me about a time you worked with a team.');
+  assert.equal(questionPart('Tell me about a time you worked with a team. So on HyperXite I led the pod build.'), 'Tell me about a time you worked with a team.');
   assert.equal(questionPart('So, what is your greatest weakness? I would say I over prepare.'), 'So, what is your greatest weakness?');
   assert.equal(questionPart('tell me about a time you worked on a team'), 'tell me about a time you worked on a team'); // free speech-to-text: no punctuation
-  assert.equal(questionPart('On SolarXite I worked with twelve engineers on the pod.'), '');
+  assert.equal(questionPart('On HyperXite I worked with twelve engineers on the pod.'), '');
   assert.equal(questionPart('so I think the team part was the hardest'), '');
   assert.equal(looksLikeQuestion('Why ASP?'), false); // too short to trust on its own
   assert.equal(looksLikeQuestion('Why do you want to work at ASP?'), true);
@@ -133,14 +133,14 @@ test('prepared answer when she reads the question herself (ME), on tap and hands
   const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-prep-')));
   const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
   const [q1, q2] = ivs.addQuestions(a, ['Tell me about a time you worked with a team.', 'What is your greatest weakness?'], 'mine');
-  ivs.saveDraft(a, q1.id, { cues: ['Pod team'], full: 'On SolarXite I worked with twelve engineers.' });
+  ivs.saveDraft(a, q1.id, { cues: ['Pod team'], full: 'On HyperXite I worked with twelve engineers.' });
   ivs.saveDraft(a, q2.id, { cues: ['Over prepare'], full: 'I over prepare.' });
   const match = (t) => ivs.matchAnswer(t);
   const me = (text) => ({ speaker: 'me', text }); const them = (text) => ({ speaker: 'them', text });
 
   // Hands-free, her own question
   let r = findPrepared({ turns: [me('Okay. Tell me about a time when you worked in a team?')], source: 'auto-me', match });
-  assert.equal(r.prepared.answer.full, 'On SolarXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
   // Hands-free, her answer (not a question) never triggers, even though it shares words with a saved question
   r = findPrepared({ turns: [me('So the team and I worked on the pod for a whole year and I led the build.')], source: 'auto-me', match });
   assert.equal(r, null);
@@ -151,28 +151,28 @@ test('prepared answer when she reads the question herself (ME), on tap and hands
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('Um, let me think.')], source: 'button', match });
   assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
   // Tap: they asked no question lately, so her own question counts
-  r = findPrepared({ turns: [them('Okay, sounds good.'), me('Tell me about a time you worked with a team. Um so on SolarXite')], source: 'manual', match });
-  assert.equal(r.prepared.answer.full, 'On SolarXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  r = findPrepared({ turns: [them('Okay, sounds good.'), me('Tell me about a time you worked with a team. Um so on HyperXite')], source: 'manual', match });
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
   // 0.9.2: after a real question of theirs, a plain question of hers does not replace it (0.8.9 rule, which 0.9.1 broke:
   // "Where should I start?" was answered instead of their question)...
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('So tell me about a time you worked with a team, right?')], source: 'manual', match });
   assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
   // ... but her question said with a cue ("So you're asking...") is the one to answer (theirs was misheard)
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me("So you're asking about a time you worked with a team?")], source: 'manual', match });
-  assert.equal(r.prepared.answer.full, 'On SolarXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
   // ... but once she has started answering, their question still wins
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('So what I did was over prepare for everything.')], source: 'manual', match });
   assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
   // ... but a question of theirs from more than 30 s ago does not
   const now = Date.now();
   r = findPrepared({ turns: [{ ...them('What would you say is your biggest weakness?'), end: now - 45000 }, { ...me('Tell me about a time you worked with a team.'), end: now - 1000 }], source: 'manual', match, now });
-  assert.equal(r.prepared.answer.full, 'On SolarXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
   // Her answer that starts like a question ("What I did was...") is never taken for a question
-  r = findPrepared({ turns: [them('Tell me about a time you worked with a team.'), me('Yeah. What I did on SolarXite was lead the magnet team.')], source: 'manual', match });
+  r = findPrepared({ turns: [them('Tell me about a time you worked with a team.'), me('Yeah. What I did on HyperXite was lead the magnet team.')], source: 'manual', match });
   assert.equal(r.from, 'them');
   // Hands-free on their line: unchanged
   r = findPrepared({ turns: [them('so tell me about a time you had to work on a team')], source: 'auto', match });
-  assert.equal(r.prepared.answer.full, 'On SolarXite I worked with twelve engineers.');
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.');
   // Old lines (more than 6 back, or their question from more than 30 s ago) are not used on tap
   r = findPrepared({ turns: [them('What is your greatest weakness?'), me('a'), me('b'), me('c'), me('d'), me('e'), me('f')], source: 'button', match });
   assert.equal(r, null);

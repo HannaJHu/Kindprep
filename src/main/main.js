@@ -19,7 +19,6 @@ const { Library } = require('./library');
 const { helperScript } = require('./helperpath');
 const providers = require('./providers');
 const codex = require('./codex');
-const care = require('./care');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
 const { fileText, pdfParagraphText } = require('./filetext');
 const { parseQA, pasteLooksLikeQA } = require('./qaimport');
@@ -76,7 +75,7 @@ const both = (ch, data) => {
 };
 
 function createWindows() {
-  const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false, spellcheck: false };
+  const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
 
   panel = new BrowserWindow({ width: 1000, height: 760, title: 'Kindprep', backgroundColor: '#0f1115',
     icon: path.join(__dirname, '../../build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences });
@@ -187,7 +186,6 @@ function startCall() {
     const r = call.turns.segment(seg);
     if (!r.echo && seg.text) {
       send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
-      if (seg.speaker === 'me' && seg.isFinal && !call.cared && care.inTrouble(seg.text)) { call.cared = true; send(panel, 'status', { care: care.HELP }); }
       if (seg.speaker === 'me') ov?.sendCaptions('heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
       else if (seg.isFinal) ov?.sendCaptions('transcript', { speaker: 'them', text: seg.text, final: true }); // 1.0.11: their last lines, kept in memory only
     }
@@ -347,13 +345,13 @@ ${transcript}
 Return JSON only:
 {"asked":[{"q":"each question the interviewer asked, cleanly worded","answer":"ME's actual answer, in ME's own words, with filler words (like, um, uh, you know, kind of) removed and nothing invented, 60 to 220 words"}],
  "bestLines":["ME's 3 to 6 strongest, most natural sentences, copied word for word except filler words removed"],
- "styleNotes":["1 to 4 lasting patterns in how ME talks that future answers should copy, e.g. 'Opens with the result, then explains how'"],
+ "styleNotes":["1 to 4 lasting patterns in how ME talks that future answers should copy, e.g. 'Opens with why it's cool, then the physics'"],
  "likelyNext":["6 to 10 questions the next round will likely ask, based on what came up"],
  "improve":["3 to 5 specific, kind tips for next time"],
- "worked":["2 to 4 specific things ME did well that likely helped (e.g. 'Explained the idea simply, then gave the number')"]}`;
+ "worked":["2 to 4 specific things ME did well that likely helped (e.g. 'Gave the physics simply, then the 2.3% result')"]}`;
   let out = null; let last = null;
   for (const model of models) {
-    try { const t = await providers.stream({ model, keys, geminiKind, system: 'You analyze interview transcripts for the user. Reply with JSON only.', user, maxTokens: 4000, timeoutMs: 90000 }); out = { ...interviewAI.parseJson(t.text), model }; break; } catch (e) { last = e; }
+    try { const t = await providers.stream({ model, keys, geminiKind, system: 'You analyze interview transcripts for a student. Reply with JSON only.', user, maxTokens: 4000, timeoutMs: 90000 }); out = { ...interviewAI.parseJson(t.text), model }; break; } catch (e) { last = e; }
   }
   if (!out) throw last || new Error('No AI could read this call.');
   const asked = (out.asked || []).filter((a) => a && a.q && a.answer);
@@ -497,7 +495,6 @@ function aiKeys() {
 // Codex on this laptop (your ChatGPT plan). Looked up once, again when you press Check in Settings.
 let codexCache;
 function codexFound(fresh = false) {
-  if (!settings.codexOn) return null;
   if (fresh || codexCache === undefined) codexCache = codex.find({ override: settings.codexPath });
   return codexCache;
 }
@@ -1017,7 +1014,7 @@ function setupIPC() {
   ipcMain.handle('settings:get', () => settings);
   ipcMain.handle('settings:save', (_e, patch) => {
     const was = settings;
-    patch = { ...(patch || {}) }; delete patch.codexPath; delete patch.codexOn; // a program to run: no screen sets it, so no page may
+    patch = { ...(patch || {}) }; delete patch.codexPath; // a program to run: no screen sets it, so no page may
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers(); updateSign();
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
@@ -1185,7 +1182,6 @@ function setupIPC() {
   ipcMain.handle('iv:consult', wrap(async (_e, ivId, qId, feedback, current) => {
     const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const fb = String(feedback || '').trim(); if (!fb) throw new Error('Say what you would like changed first.');
-    care.check(fb);
     const text = String(current || q.answer?.full || q.draft?.full || '').trim();
     return await interviewAI.consult({ ...prepModels(), question: q, current: text, feedback: fb, facts: settings.factSheet || '', rules: settings.answerRules || '' });
   }));
@@ -1256,7 +1252,7 @@ function setupIPC() {
         let models = null; try { models = prepModels(); } catch { /* no AI key */ }
         if (models && models.models.length) { try { parsed = await interviewAI.splitQA({ ...models, text }); } catch (e) { console.warn('AI split failed', e); } }
       }
-      if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why this company?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
+      if (!parsed.questions.length) return { ok: false, error: `No questions found in ${name}. Number each question (1. Why SpaceX?) and put its answer under it. Follow-ups go in quotes under "Likely follow-ups".` };
       // Save only the pictures that sit with a question, then point each question at its picture files.
       const saved = new Map();
       const files = (nums) => (nums || []).map((n) => {
@@ -1794,7 +1790,6 @@ function setupIPC() {
   }));
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
     const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
-    care.check(transcript);
     const prev = (q.attempts || [])[q.attempts.length - 1] || null;
     const r = await interviewAI.grade({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, transcript, seconds, persona: settings.practicePersona || '' });
     const fillerCount = (() => { const c = new WordCounter(settings.fillerWords); c.add(transcript); return Object.values(c.snapshot().filler || {}).reduce((a, b) => a + (Number(b) || 0), 0); })();
@@ -1999,7 +1994,7 @@ function setupIPC() {
     const lines = turns(r.transcript);
     if (!lines.length) throw new Error('This call has no transcript.');
     const { keys, models, geminiKind } = prepModels(); if (!models.length) throw new Error('Add an AI key in Settings first (Groq and Gemini are free).');
-    const user = `This is a speech-to-text transcript of a ${r.mode === 'interview-practice' ? 'job interview' : 'call'} between ME (the user) and THEM (the other person). The speaker labels may be wrong, because both voices went through one mic.
+    const user = `This is a speech-to-text transcript of a ${r.mode === 'interview-practice' ? 'job interview' : 'call'} between ME (the student) and THEM (the other person). The speaker labels may be wrong, because both voices went through one mic.
 For each numbered line, say who most likely said it: ME or THEM. Questions and prompts are usually THEM; answers about ME's own background are ME.
 ${lines.map((l, i) => `${i + 1}. ${l.text}`).join('\n')}
 Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} items.`;
@@ -2028,7 +2023,6 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.handle('calls:ask', wrap(async (_e, question) => {
     const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!q) throw new Error('Type a question about your calls first.');
-    care.check(q);
     if (call) throw new Error('Ask your calls after this call ends, so the live answers stay fast.');
     const t0 = Date.now();
     const hits = await library.searchCallsAsync(callsDir(), q, { limit: 6 });
@@ -2299,7 +2293,7 @@ app.whenReady().then(() => {
   perf.init(app.getPath('userData'));
   perf.log('app.start', { version: require('../../package.json').version, displays: screen.getAllDisplays().length });
   app.on('will-quit', () => perf.flush());
-  updater.startUpdater((state) => send(panel, 'status', { update: state }), { busy: () => Boolean(call), early: () => settings.earlyVersions }); setupIPC(); createWindows(); setupTriggers();
+  updater.startUpdater((state) => send(panel, 'status', { update: state }), { busy: () => Boolean(call) }); setupIPC(); createWindows(); setupTriggers();
   // The library search lives in its own helper process: it loads the saved index (or builds it once) off the main process.
   library.startHelper({ log: perf.log, fork: () => require('electron').utilityProcess.fork(helperScript('library-host.js'), [], { serviceName: 'Kindprep library' }) });
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

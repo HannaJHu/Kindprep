@@ -17,7 +17,7 @@ const N = (t) => ({ text: t });
 const ASP = [K('Tell me about yourself.'), K('Why ASP?'), K('Tell me about a time you worked with a team.'),
   K('Tell me about a time you had a conflict with a teammate and how you resolved it.'), K('Describe a challenge you faced on a project and how you overcame it.'),
   K('Tell me about a time you failed.'), K('What is your greatest weakness?'), K('Tell me about a project you are most proud of.'),
-  K('Walk me through your SolarXite levitation magnet design.'), K('Tell me about a time you showed leadership.'), K('Where do you see yourself in five years?'),
+  K('Walk me through your HyperXite levitation magnet design.'), K('Tell me about a time you showed leadership.'), K('Where do you see yourself in five years?'),
   K('Why are you interested in this internship?'), K('Tell me about a time you had to learn something quickly.'), K('What are your strengths?'), K('Do you have any questions for us?'),
   D('How do you prioritize when you have multiple deadlines?'), N('Tell me about a time you made a mistake under pressure.'), C('What do you know about ASP?'),
   D('How would you explain FEA to a non-engineer?'), N('When can you start?'), N('Are you willing to relocate?'), D('Tell me about a time you received critical feedback.'),
@@ -25,7 +25,7 @@ const ASP = [K('Tell me about yourself.'), K('Why ASP?'), K('Tell me about a tim
 const SPX = [D('Tell me about yourself.'), D('Why SpaceX?'), D('Tell me about the hardest technical problem you have solved.'), D('Walk me through a design you built from scratch.'),
   D('How do you work under tight deadlines?'), D('Tell me about a time you failed.'), D('What would you do if you disagreed with your manager?'), D('Explain how a Halbach array works.'),
   D('How do you validate a simulation result?'), D('What is your greatest weakness?'), D('Why do you want to work in aerospace?'), D('Tell me about a time you worked on a team.')];
-const BANKS = { asp: { company: 'ASP (Atlas Surgical Products)', name: 'ASP', list: ASP }, spx: { company: 'SpaceX', name: 'SpaceX', list: SPX } };
+const BANKS = { asp: { company: 'ASP (Advanced Sterilization Products)', name: 'ASP', list: ASP }, spx: { company: 'SpaceX', name: 'SpaceX', list: SPX } };
 
 const T = (s) => ['them', s]; const M = (s) => ['me', s];
 // Kept answers come first for questions not about her or the company, so in a SpaceX call her kept ASP team answer is right.
@@ -43,7 +43,7 @@ const CASES = [
   ['tmay split lines', 'any', [T('Great. So to start.'), T('Tell me about yourself.')], 'manual', TMAY, true],
   ['tmay walk resume', 'any', [T('Can you walk me through your resume?')], 'manual', TMAY, true],
   ['tmay introduce', 'any', [T('Why don\'t you introduce yourself and your background.')], 'manual', TMAY, true],
-  ['small talk + tmay', 'any', [T('Thanks so much for hopping on, how is your week going? I know it is finals season at NSU. Anyway, I would love to hear a bit about you and what you have been working on.')], 'manual', TMAY, true],
+  ['small talk + tmay', 'any', [T('Thanks so much for hopping on, how is your week going? I know it is finals season at UCI. Anyway, I would love to hear a bit about you and what you have been working on.')], 'manual', TMAY, true],
   ['why asp', 'asp', [T('So why ASP?')], 'manual', { asp: 'Why ASP?' }, true],
   ['why asp para', 'asp', [T('What made you apply to ASP?')], 'manual', { asp: 'Why ASP?' }, true],
   ['why want work here', 'any', [T('Why do you want to work here?')], 'manual', { asp: 'Why ASP?', spx: 'Why SpaceX?' }, true],
@@ -63,8 +63,8 @@ const CASES = [
   ['weakness', 'any', [T('What would you say is your biggest weakness?')], 'manual', WEAK, true],
   ['improve on', 'any', [T('What is something you are working to improve on?')], 'manual', WEAK, true],
   ['proud', 'any', [T("What's a project you're really proud of?")], 'manual', any('Tell me about a project you are most proud of.'), false],
-  ['solarxite', 'any', [T('Walk me through the magnet design on SolarXite.')], 'manual', any('Walk me through your SolarXite levitation magnet design.'), false],
-  ['solarxite STT', 'any', [T('can you walk me through the solar excite levitation stuff')], 'manual', any('Walk me through your SolarXite levitation magnet design.'), false],
+  ['hyperxite', 'any', [T('Walk me through the magnet design on HyperXite.')], 'manual', any('Walk me through your HyperXite levitation magnet design.'), false],
+  ['hyperxite STT', 'any', [T('can you walk me through the hyper excite levitation stuff')], 'manual', any('Walk me through your HyperXite levitation magnet design.'), false],
   ['halbach STT', 'spx', [T('how does a hall back array work')], 'manual', { spx: 'Explain how a Halbach array works.' }, false],
   ['leadership', 'any', [T('Give me an example of when you took the lead.')], 'manual', any('Tell me about a time you showed leadership.'), false],
   // "Where do you see yourself" is about her: SpaceX has no saved answer, so a fresh AI answer (never ASP's).
@@ -72,14 +72,14 @@ const CASES = [
   ['learn quickly', 'any', [T('Tell me about a time you had to pick up a new skill fast.')], 'manual', any('Tell me about a time you had to learn something quickly.'), false],
   ['deadlines spx', 'spx', [T('How do you deal with tight deadlines?')], 'manual', { spx: 'How do you work under tight deadlines?' }, false],
   ['questions for us', 'any', [T('Do you have any questions for me?')], 'manual', { asp: 'Do you have any questions for us?', spx: null }, true],
-  ['followup why', 'any', [T('Tell me about a time you failed.'), M('So on SolarXite we ordered the wrong magnets and the levitation test failed and I had to fix the BOM.'), T('Why did it fail?')], 'manual', any(null), false],
+  ['followup why', 'any', [T('Tell me about a time you failed.'), M('So on HyperXite we ordered the wrong magnets and the levitation test failed and I had to fix the BOM.'), T('Why did it fail?')], 'manual', any(null), false],
   ['followup how long', 'any', [T('How long did that take you?')], 'manual', any(null), false],
-  ['she reads aloud', 'any', [M('Okay, the question is tell me about a time you had a conflict with a teammate. So on SolarXite last year...')], 'manual', any(CONFLICT), false],
+  ['she reads aloud', 'any', [M('Okay, the question is tell me about a time you had a conflict with a teammate. So on HyperXite last year...')], 'manual', any(CONFLICT), false],
   ['she reads aloud no punct', 'spx', [M('why spacex um so I have always loved rockets and')], 'auto-me', { spx: 'Why SpaceX?' }, true],
   ['laptop speakers: q in ME', 'any', [M('So tell me about a time you worked on a team.')], 'manual', TEAM, false],
   ['her answer last, q before', 'any', [T('What is your greatest weakness?'), M('Um so I would say my greatest weakness is')], 'manual', WEAK, true],
-  ['her answer stmt last', 'any', [T('Tell me about a project you are most proud of.'), M('Yeah so SolarXite. We built a levitation pod.')], 'manual', any('Tell me about a project you are most proud of.'), false],
-  ['her answer what I did', 'any', [T('Tell me about a time you worked with a team.'), M('Yeah. What I did on SolarXite was lead the magnet team.')], 'manual', TEAM, false],
+  ['her answer stmt last', 'any', [T('Tell me about a project you are most proud of.'), M('Yeah so HyperXite. We built a levitation pod.')], 'manual', any('Tell me about a project you are most proud of.'), false],
+  ['her answer what I did', 'any', [T('Tell me about a time you worked with a team.'), M('Yeah. What I did on HyperXite was lead the magnet team.')], 'manual', TEAM, false],
   ['two interviewers', 'any', [T('Yeah I agree with Mark on that.'), T('And so what is your greatest weakness?')], 'auto', WEAK, true],
   ['second interviewer statement after q', 'any', [T('Tell me about a time you worked with a team.'), T('Oh and sorry, I am Priya, I lead the GNC group.')], 'manual', TEAM, false],
   ['know about co', 'asp', [T('What do you know about ASP?')], 'manual', { asp: null /* only her words from a call exist */ }, true],
@@ -103,7 +103,7 @@ function build(src = path.join(__dirname, '..', 'src')) {
     ...(x.fromCall ? { draft: { cues: ['c'], full: 'from call', model: 'What you said in the call', fromCall: true } } : {}) })) });
   fs.writeFileSync(path.join(dir, 'interviews.json'), JSON.stringify({ interviews: [mk('spx', BANKS.spx), mk('asp', BANKS.asp)], stories: [], drills: {}, activeInterview: 'spx' }));
   const ivs = new Interviews(dir);
-  if (ivs.setFacts) ivs.setFacts('I am an electrical engineering student at NSU. On SolarXite I designed the Halbach array levitation magnets in Ansys Maxwell.');
+  if (ivs.setFacts) ivs.setFacts('I am an electrical engineering student at UCI. On HyperXite I designed the Halbach array levitation magnets in Ansys Maxwell.');
   return ivs;
 }
 

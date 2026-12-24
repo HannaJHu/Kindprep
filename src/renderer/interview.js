@@ -6,7 +6,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const TYPE_NAMES = { intro: 'Tell me about yourself', behavioral: 'Behavioral (STAR)', project: 'Project deep dive', technical: 'Technical', motivation: 'Why this company', logistics: 'Logistics', weakness: 'Weakness or failure', general: 'General' };
   const SRC = { file: 'From your file', guide: 'From your prep guide', mine: 'Added by you', ai: 'Suggested by AI', followup: 'Follow-up', heard: 'Asked in a real call', tech: 'Tech question', roast: 'Resume roast', picture: 'Made from a picture' };
-  const TOPIC = { resume: 'My projects', field: 'My field', ee: 'EE fundamentals', embedded: 'Embedded and firmware', job: 'For my interview' };
+  const TOPIC = { resume: 'My projects', ee: 'EE fundamentals', embedded: 'Embedded and firmware', job: 'For my interview' };
   const DRILL_NAMES = { tech: 'Tech questions', roast: 'Resume roast' };
 
   let ST = null; let editing = false; let currentQ = ''; let pset = ''; let psetChosen = false; let page = 'practice';
@@ -598,7 +598,7 @@
       const ed = b.closest('.ed'); const id = ed.dataset.q; const q = set.questions.find((x) => x.id === id);
       const f = edFields(ed); if (!f.full && !f.cues.length) { warn('Write your answer first.'); return; }
       const from = ed.dataset.kind === 'kept' ? q?.answer : q?.draft;
-      if (from?.full && f.full) window.offerMyWords?.(from.full, f.full); // "Add SolarXite to My words?"
+      if (from?.full && f.full) window.offerMyWords?.(from.full, f.full); // "Add HyperXite to My words?"
       if (!f.cues.length) f.cues = cueLines(f.full);
       delete editQ[id]; delete fresh[id];
       render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept', by: ed.dataset.kind === 'kept' ? 'Me' : (q?.draft?.model || 'AI sample') }));
@@ -949,7 +949,7 @@
     const parts = [plural(r.questions, 'new question'), plural(r.answers, 'answer'), r.followUps ? plural(r.followUps, 'follow-up') : ''].filter(Boolean);
     let m = `${file ? `From ${file}, ` : 'Added '}${parts.join(', ')}${r.ask ? ` and ${plural(r.ask, 'question')} to ask them` : ''}.`;
     if (r.pictures) m += ` ${plural(r.pictures, 'picture')} came in with ${r.pictures === 1 ? 'its question' : 'their questions'}.`;
-    else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why this company?) to bring pictures in.`;
+    else if (aiDropped) m += ` The questions weren't numbered, so an AI split the file and its ${plural(aiDropped, 'picture')} were left out. Number the questions (1. Why ASP?) to bring pictures in.`;
     else if (/\.pdf$/i.test(file || '')) m += ' No pictures came in. For a diagram drawn with lines, take a screenshot and click Add a picture on its question.';
     if (leftOut) m += ` ${plural(leftOut, 'picture')} ${leftOut === 1 ? 'wasn\'t' : 'weren\'t'} next to a question, so Kindprep left ${leftOut === 1 ? 'it' : 'them'} out.`;
     if (r.replaced) m += ` ${plural(r.replaced, 'answer')} now use the file's newer words. Your old ones are in each question's history.`;
@@ -1137,7 +1137,7 @@
   // the notes and rules on Live call, and where the call's questions are saved. It ends with the call.
   const savedCount = (x) => (x.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
   const isOpen = (x) => !['done', 'rejected', 'offer'].includes(x.status);
-  // "ASP Atlas Surgical Products" → "ASP". "SpaceX (Starlink)" → "SpaceX". Long names are cut.
+  // "ASP Advanced Sterilization Products" → "ASP". "SpaceX (Starlink)" → "SpaceX". Long names are cut.
   const shortCo = (c) => {
     const t = String(c || '').split('(')[0].trim(); const w = t.split(/\s+/);
     if (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0])) return w[0];

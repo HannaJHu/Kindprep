@@ -8,13 +8,7 @@ const { keepOldRules } = require('./swaps');
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain', '.kicad_pcb': 'text/plain', '.kicad_sch': 'text/plain' };
 
 const DEFAULTS = {
-  settingsVersion: 7,
-  privacySeen: '',           // which privacy notice was agreed to, like '2026-12'
-  earlyVersions: false,      // get new versions first, before they are sent to everyone (the maker's laptop)
-  codexOn: false,            // Codex can use tools on the laptop, so new installs leave it out
-  userName: '',              // your name, so speech-to-text and the AI spell it right
-  field: '',                 // what you do or study, like "nursing student": the AI words answers for that field
-  voicePhrases: '',          // phrases you like to say, separated by commas; the AI uses them where they are true
+  settingsVersion: 6,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   addonCueCards: false, addonChips: false, addonBrief: false, addonRoundModes: false, // add-ons, off until you turn them on
@@ -52,7 +46,7 @@ const DEFAULTS = {
   styleNotes: [],
   bestLines: [],                   // [{ q, line, at }] your best sentence from each practice, copied by every AI                  // [{ id, text, from, at }] what practice taught the app about how you talk
   resumeText: '',                  // your resume, pasted, for Resume roast
-  techTopics: ['resume', 'field', 'job'], // which technical questions to practice
+  techTopics: ['resume', 'ee', 'embedded', 'job'], // which technical questions to practice
   useCodex: false,                 // interview prep runs on Codex with your ChatGPT plan first (codex.js)
   codexPath: '',                   // where codex is, if the app can't find it by itself
   geminiKind: 'studio',            // 'studio' (Google AI Studio key) | 'vertex' (Google Cloud express mode key)
@@ -67,7 +61,7 @@ const DEFAULTS = {
   triggerAccelerator: 'Ctrl+Shift+Space', // second answer key (many laptops have no Right Ctrl)
   panicAccelerator: 'Ctrl+Shift+H', // hide/show overlay
   hideFromShare: true,
-  screenHelp: true,          // Screen help (Live call). Captures only when you click or press its key. On by default. Adds nothing that hides Kindprep from screen sharing.
+  screenHelp: true,          // Screen help (Live call). Captures only when you click or press its key. On by default (Hanna asked). Adds nothing that hides Kindprep from screen sharing.
   screenMode: 'answer',      // the button: 'answer' (capture and answer question) or 'hold' (capture only, answer when you click)
   screenAccelerator: 'Ctrl+Alt+1', // capture and answer from any app; only while Screen help is on
   screenWhich: 'button',     // 1.0.7: which screen Answer about screen looks at: 'button' (the screen the floating button is on), 'main' or 'other'
@@ -90,8 +84,6 @@ const DEFAULTS = {
   dailyCapUSD: 2,
   consentRemembered: false,   // "Don't ask me again on this laptop" in the Before you start check (Start call)
 };
-
-const OLD_PHRASES = "I resonate with, I think that's so cool, what I find really exciting, I love, I'm really interested in, One other thing that stood out to me";
 
 const dir = () => app.getPath('userData');
 const settingsFile = () => path.join(dir(), 'settings.json');
@@ -132,15 +124,7 @@ function getSettings() {
   if (saved.settingsVersion < 5) { saved.hideHeadline = true; saved.settingsVersion = 5; }
   // 1.0.17: two rules that used to be on for everyone become this person's own settings, so nothing changes for them.
   if (saved.settingsVersion < 6 && existing) keepOldRules(saved);
-  // 1.0.18: the app used to tell the AI that everyone is an engineering student, with these phrases and topics. People who
-  // already use it keep exactly that; new people start blank and fill in their own.
-  if (saved.settingsVersion < 7 && existing) {
-    saved.privacySeen = saved.privacySeen || 'earlier'; saved.earlyVersions = true; saved.codexOn = true; // they had all of this before
-    if (!saved.field) saved.field = 'engineering student';
-    if (!saved.voicePhrases) saved.voicePhrases = OLD_PHRASES;
-    if (!saved.techTopics) saved.techTopics = ['resume', 'ee', 'embedded', 'job'];
-  }
-  saved.settingsVersion = Math.max(7, saved.settingsVersion);
+  saved.settingsVersion = Math.max(6, saved.settingsVersion);
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 

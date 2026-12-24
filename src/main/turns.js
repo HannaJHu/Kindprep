@@ -100,7 +100,7 @@ class Turns {
   }
 
   // Her mic line is their words coming back through the speakers when, in order, most of its words are their
-  // recent words (8 s), allowing for words the speech engine heard a little differently ("solar excite", "magnet"/"magnets").
+  // recent words (8 s), allowing for words the speech engine heard a little differently ("hyper excite", "magnet"/"magnets").
   // Her own answer that reuses a few of their words ("My greatest weakness is...") is kept: the order and the share differ.
   // Only on laptop speakers (textEcho, the "I'm on laptop speakers" setting) and only for lines of 5+ words:
   // with headphones nothing of theirs reaches her mic, so her own words ("Okay a time I worked on a team project")

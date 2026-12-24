@@ -1,6 +1,6 @@
 {
   "name": "kindprep",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "description": "Live AI call assistant: answers on top of your call, plus a live speaking coach.",
   "main": "src/main/main.js",
   "private": true,
@@ -31,9 +31,7 @@
     "files": [
       "src/**/*",
       "build/icon.*",
-      "package.json",
-      "LICENSE",
-      "THIRD_PARTY.md"
+      "package.json"
     ],
     "win": {
       "target": "nsis",
@@ -57,7 +55,7 @@
       {
         "provider": "github",
         "owner": "HannaJHu",
-        "repo": "kindprep-download",
+        "repo": "Kindprep",
         "releaseType": "release"
       }
     ],
@@ -68,24 +66,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Kindprep",
       "deleteAppDataOnUninstall": false
-    },
-    "npmRebuild": false,
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false,
-      "enableEmbeddedAsarIntegrityValidation": true,
-      "onlyLoadAppFromAsar": true
-    }
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/HannaJHu/kindprep-download.git"
-  },
-  "overrides": {
-    "electron-updater": {
-      "semver": "7.8.6"
     }
   }
 }

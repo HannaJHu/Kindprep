@@ -1,5 +1,5 @@
 // My words: her personal dictionary (Settings, Calls and audio). Names and project words speech-to-text often gets
-// wrong ("SolarXite", "Halbach array", "Ansys Maxwell"). They feed three places:
+// wrong ("HyperXite", "Halbach array", "Ansys Maxwell"). They feed three places:
 // 1. Deepgram key terms, so the words are heard right (merged with the other key terms and her name, no repeats, capped).
 // 2. The question matcher's list of her words, so a misheard word in a question still matches (qmatch.js).
 // 3. The AI's instructions: these words are hers and the transcript may have them misheard.
@@ -54,7 +54,7 @@ function matchVocab(myWords) {
   for (const w of cleanList(myWords)) {
     const parts = w.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     const joined = parts.join('');
-    if (parts.length > 1 && joined.length >= 5 && joined.length <= 24) out.add(joined); // "solar xite" -> "solarxite"
+    if (parts.length > 1 && joined.length >= 5 && joined.length <= 24) out.add(joined); // "hyper xite" -> "hyperxite"
     for (const p of parts) if (p.length >= 5 && /[a-z]/.test(p)) out.add(p);
   }
   return out;

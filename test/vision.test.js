@@ -59,7 +59,7 @@ test('PDF picture markers attach to the right question and follow-up', () => {
     'It switches the MOSFETs fast.',
     '',
     'Likely follow-ups',
-    '“What if you remove the bootstrap capacitor?” (Alex)',
+    '“What if you remove the bootstrap capacitor?” (John)',
     '@@picture-1@@',
     'The high side stops switching.',
     '',

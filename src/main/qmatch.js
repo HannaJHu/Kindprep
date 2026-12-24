@@ -1,6 +1,6 @@
 // Helpers for matching a heard interview question to her saved questions (Q&A banks).
 // - Company names as speech-to-text writes them ("a s p", "a.s.p.", "space x") become one company word ("asp", "spacex").
-// - Misheard project words ("hall back", "solar excite") are fixed using her own words (saved questions, fact sheet).
+// - Misheard project words ("hall back", "hyper excite") are fixed using her own words (saved questions, fact sheet).
 // - Same-meaning phrases ("took the lead", "pick up a new skill fast") become the words her saved questions use.
 // - COMPANY QUESTIONS: questions about her or about this company. Their answers belong to one interview's bank.
 
@@ -79,8 +79,8 @@ function sound(w) {
 const COMMON_FIRST = new Set(['general', 'united', 'american', 'national', 'advanced', 'applied', 'international', 'first', 'new', 'global', 'the', 'north', 'south', 'west', 'east', 'western', 'eastern', 'pacific', 'southern', 'northern', 'blue', 'red', 'green']);
 const letters = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-// The words a company can be called by. "ASP (Atlas Surgical Products)" -> key "asp";
-// names "asp", "atlassurgicalproducts". "Lockheed Martin" -> "lockheedmartin", "lockheed", "lm".
+// The words a company can be called by. "ASP (Advanced Sterilization Products)" -> key "asp";
+// names "asp", "advancedsterilizationproducts". "Lockheed Martin" -> "lockheedmartin", "lockheed", "lm".
 function companyNames(company) {
   const raw = String(company || '').trim(); if (!raw) return null;
   const main = raw.split('(')[0].trim(); const inner = (raw.match(/\(([^)]*)\)/) || [])[1] || '';
@@ -95,7 +95,7 @@ function companyNames(company) {
     }
   };
   add(main); add(inner);
-  // 1.0.10: a short name in capitals at the start ("ASP Atlas Surgical Products") is how people say it
+  // 1.0.10: a short name in capitals at the start ("ASP Advanced Sterilization Products") is how people say it
   const first = main.split(/\s+/)[0] || '';
   if (/^[A-Z0-9&]{2,6}$/.test(first) && /[A-Z]/.test(first) && main.split(/\s+/).length > 1) names.add(first.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const key = letters(main) || letters(inner);
@@ -122,7 +122,7 @@ function vocabFrom(text) {
   for (const sentence of raw.split(/[.!?\n]+/)) {
     const words = sentence.split(/[^A-Za-z0-9]+/).filter(Boolean);
     words.forEach((w, i) => {
-      const mixed = /[a-z][A-Z]/.test(w); // SolarXite, SolidWorks
+      const mixed = /[a-z][A-Z]/.test(w); // HyperXite, SolidWorks
       const lw = w.toLowerCase();
       if (w.length < 5 || !(mixed || (i > 0 && /^[A-Z]/.test(w)))) return;
       if (!mixed && (COMMON.has(lw) || lower.has(lw))) return;

@@ -1,53 +1,108 @@
 # Kindprep
 
-Kindprep is a Windows app that helps you get ready for interviews and feel calm in them. You practice out loud, get one clear thing to fix, and keep answers in your own words. In a call where everyone agrees, it can show those answers as captions on your screen.
+The Windows app keeps the install id `com.recordmee.app` so version 1.0.3 updates an existing install instead of creating a second app. On first launch, it copies `%APPDATA%\RecordMee` to `%APPDATA%\Kindprep` and keeps the old folder as a backup.
 
-**This is a beta.** It is free, and it can have bugs. Thank you for testing it.
+A Windows app that listens to your calls and interviews and helps you live.
 
-## Download
+- **Instant answers, two parts.** Tap **Right Ctrl** or click the small **AI** button. A bold headline with the key fact shows in about 1 second (Claude Haiku). Then 2 to 4 sentences in your own voice appear below it (Claude Sonnet). The headline never changes while you read.
+- **Shows what it heard.** A small grey "Heard" line shows the question it is answering, so you know right away if it misheard.
+- **Never guesses your numbers.** Every number is checked against your fact sheet and notes. Anything it can't find gets a yellow wavy underline.
+- **Sounds like you.** Record 3 to 5 answers out loud on the **My voice** tab. Answers copy how you talk.
+- **Works offline too.** If Claude can't be reached, it shows the closest line from your own fact sheet.
+- **Knows your context.** It reads your Claude chats (like your SpaceX interview prep), your Claude Code notes, and your own folders. Everything stays on your laptop.
+- **Prep packs.** Pick a pack before a call, like "SpaceX interview" or "Sales calls". It only searches that pack.
+- **Teleprompter that follows your voice.** The text scrolls as you say it. Scroll back anytime, or click a word to jump there.
+- **Live coach.** It counts filler words and words you repeat, and nudges you if an answer rambles or misses the question.
+- **After-call report.** A summary, the questions they asked, how you did, and a follow-up email draft.
+- **Free speech-to-text.** It runs on your laptop with sherpa-onnx. No internet, no cost.
 
-**[Download Kindprep for Windows](https://github.com/HannaJHu/kindprep-download/releases/latest/download/Kindprep-Setup.exe)**
+## How it knows your context
 
-You need Windows 10 or 11.
-
-1. Open the file you downloaded.
-2. Windows may say "Windows protected your PC". This shows because the app is new and not signed yet. Click **More info**, then **Run anyway**. Only do this if you got the file from this page.
-3. Kindprep opens and walks you through setup. It takes about 10 minutes.
-
-New versions install by themselves when you close the app.
-
-## What you need
-
-- **One AI key.** Groq is free to start. Claude writes the best answers and costs about 1 cent each. You pay the AI company, never Kindprep. The app stops at $2 a day unless you change that.
-- **Speech-to-text.** Deepgram gives new accounts $200 of free credit. You can also use the free one that runs on your laptop.
-- **Headphones**, so your mic does not pick up the other person.
-
-The setup guide has a link for each one.
-
-## Your privacy
-
-Kindprep has no server and no accounts. Your calls and notes stay on your laptop, but the app sends sound and words to the AI companies you choose. Please read [the privacy page](PRIVACY.md) first.
-
-## Use it fairly
-
-Tell everyone on a call before you use Kindprep, and only go on if they agree. In some places, such as California, that is the law. Many employers and schools do not allow live AI help. If you are not sure, only use it to practice.
-
-## Found a problem?
-
-Open an [issue](https://github.com/HannaJHu/kindprep-download/issues). Say what you clicked, what you expected, and what happened. In the app, **Settings, Help, Copy diagnostics** gives you a short report you can paste. Never post your keys, call words or private things. For a security problem, please see [SECURITY.md](SECURITY.md).
-
-## For developers
-
-You need Node.js 22.
+The Claude API can't see your claude.ai account. But this app runs on your laptop, so it can read files there.
 
 ```
-npm install
-npm test
-npm start
+claude.ai export (.zip) ──┐
+Claude Code notes (.claude)├─► Library on your laptop ─► search the active pack
+Google Drive / Documents ──┘                                   │
+                                                               ▼
+      Their question ──────────────────────► top 6 matching pieces + question ─► Claude ─► answer
 ```
 
-The app is made with Electron. `src/main` has the app logic, `src/renderer` has the screens, and `test` has the tests.
+- **Search** is free and local. It takes a few milliseconds.
+- Only the few matching pieces are sent to Claude, not your whole history.
+- Anthropic does not train on API data by default.
 
-## License
+## What it costs
 
-[MIT](LICENSE). Other people's work inside the app is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+| Part | Cost |
+|---|---|
+| Speech-to-text on your laptop | Free |
+| Library search, word counts, question check | Free |
+| Claude Haiku 5.5 answers | About $0.0005 per answer. $5 lasts about 10,000 answers. |
+| Deepgram cloud speech-to-text (optional) | $200 free credit, then about $0.58 per hour |
+
+## Step-by-step setup (no terminal needed)
+
+### Step 1. Install Kindprep
+1. Go to the **Releases** page of this repo: https://github.com/HannaJHu/Kindprep/releases
+2. Under the newest version, click **Kindprep-Setup-x.y.z.exe** to download it.
+3. Double-click the file. Windows may say **"Windows protected your PC"**, because the app isn't signed yet. Click **More info**, then **Run anyway**.
+4. Kindprep opens. From now on, type **Kindprep** in the Windows search bar (next to the Windows key) to open it. There's also a desktop shortcut.
+
+### Step 2. Follow the setup guide
+The app opens a setup guide the first time. It walks you through each step:
+1. What you use it for (interviews or sales).
+2. Your **Claude API key** (console.anthropic.com, $5 lasts about 18 hours of practice).
+3. Optional: **Gemini**, **ChatGPT (OpenAI)** and **Groq** keys, to compare AIs and as a free backup.
+4. Your **Deepgram** key for speech-to-text ($200 free credit).
+5. Your **Claude chats**: import the export .zip from claude.ai (Settings, Privacy, Export data). Don't unzip it.
+6. Your **fact sheet** on My facts. The most important step.
+7. Your **voice**: record 3 sample answers on My voice.
+
+Home shows what's still left. You can reopen the guide any time from **Setup guide** at the bottom left.
+
+### Step 3. Practice
+1. Open **Practice arena**. Type a question you expect. Check the AIs to compare, then click **Ask them all**.
+2. Click **This one sounds most like me** on the best answer. Then click **Use for live answers**.
+3. Put on headphones, pick a prep pack, and click **Start call**.
+4. Share your screen in a test Zoom and check that the captions don't show. Share a **window**, not your whole screen.
+
+### Which AI keys do you have?
+| You have | Is it an API key? | What to do |
+|---|---|---|
+| Claude Pro | No | Make a key at console.anthropic.com and add $5 |
+| Google AI Pro (Gemini Pro) | It includes monthly API credit | Make a key at aistudio.google.com/apikey |
+| Google Cloud express mode email | Yes, free for 90 days | Use that key, and pick "Google Cloud express mode" in Settings |
+| ChatGPT Plus | No | Check platform.openai.com, Settings, Billing for API credit |
+| Groq | Free | Make a key at console.groq.com/keys |
+| ChatGPT plan with Codex | No key needed | Interview prep can run on your plan. Install Codex once (`npm install -g @openai/codex` in PowerShell), then in Settings turn on "Use Codex first for interview prep" and click Sign in with ChatGPT. Live calls still use the other AIs, because Codex takes several seconds to answer. |
+
+### For developers
+Run from source with `npm install` then `npm start`. New installers are built by GitHub Actions when a version tag like `v0.3.0` is pushed.
+
+## Build plan
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Overlay, two-channel capture, encrypted keys, consent reminder | Built, test on Windows |
+| 2 | Instant answers with Right Ctrl, the AI button or a custom key | Built, test on Windows |
+| 3 | Filler and repeated-word counter, talk time, after-call report | Built, test on Windows |
+| 4 | Always answer mode | Built, test on Windows |
+| 5 | Live coach nudges, mouse-button trigger | Built, test on Windows |
+| 6 | Voice-following teleprompter, scroll override, click-to-snap | Built, test on Windows |
+| 7 | Library: Claude export, Claude Code notes, folders, prep packs, local search | Built and tested here |
+| 8 | Free speech-to-text on your laptop (sherpa-onnx) | Built and tested here |
+| 9 | 0.2: headline + script answers, number check, heard line, offline backup, fact sheet, voice samples, Deepgram key terms | Built, tested here with a fake Claude server |
+| 9b | 0.2: silent clicker on iPhone or iPad | Next |
+| 9c | Move free speech-to-text off the main thread | Next |
+| 10 | 0.3: Claude, Gemini, ChatGPT and Groq; practice arena; backup AI; setup guide; light warm redesign; Windows installer with auto-update | Built, tested here with fake AI servers |
+| 12 | 0.4: Interview prep tab: interviews by stage, likely questions, story bank, cue cards, spoken practice with one fix and follow-ups, kept cue cards shown instantly in live calls, interview answer guide | Built, tested here with a fake AI server |
+| 13 | Update card with Check now and Update now | Built |
+| 14 | Silent clicker on iPhone or iPad | Next |
+| 15 | Import Granola meeting notes | Later (needs Granola's Business plan, which students get free for 12 months) |
+
+See [docs/PLAN.md](docs/PLAN.md) for the research and test results.
+
+## Legal note
+
+California requires everyone on a call to agree before it is recorded or transcribed. The app asks you to confirm this at the start of every call. Many real job interviews do not allow AI help, so interview mode is meant for practice.

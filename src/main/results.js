@@ -8,7 +8,7 @@ const { autoTitle, callKind } = require('./callnotes');
 const CLOSED = ['offer', 'rejected'];
 const time = (x) => Date.parse(x || '') || 0;
 
-// "ASP (Atlas Surgical Products) ..." -> "asp". Used only for old real calls saved without an interview.
+// "ASP (Advanced Sterilization Products) ..." -> "asp". Used only for old real calls saved without an interview.
 function shortKey(company) {
   const t = String(company || '').split('(')[0].trim(); const w = t.split(/\s+/);
   return (w.length >= 3 && /^[A-Z0-9&]{2,7}$/.test(w[0]) ? w[0] : t).toLowerCase();

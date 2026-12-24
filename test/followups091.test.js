@@ -108,20 +108,18 @@ test('follow-up prompt: honest results, short, direct answer first', () => {
   assert.match(claude.prepTask(), /^Q: /m);
 });
 test('voice rules: natural speech, no STAR labels, varied openers, and her own rules stay', () => {
-  const v = claude.voiceRules({ field: 'engineering student', voicePhrases: 'I resonate with, I love' });
+  const v = claude.VOICE_RULES;
   assert.match(v, /"Yeah, so\.\.\."/); assert.match(v, /"Good question, so\.\.\."/);
   assert.match(v, /Never use the same opening as an earlier answer in this call/);
   assert.match(v, /Never say the STAR labels out loud/); assert.match(v, /"Situation", "Task", "Action" or "Result"/);
   assert.match(v, /one concrete detail/i); assert.match(v, /No perfect list-like structure/);
-  // A new person: no field and no phrases are assumed.
-  const blank = claude.voiceRules({}); assert.doesNotMatch(blank, /student|engineer|resonate/); assert.match(v, /curious engineering student talking/);
   // Her existing preferences are still there.
   assert.match(v, /I resonate with/); assert.match(v, /Never use: leverage, delve/); assert.match(v, /No dashes, no semicolons/);
   const sys = claude.systemBlocks({ factSheet: 'x' })[0].text;
   assert.match(sys, /use it word for word/); assert.match(sys, /SOUND LIKE REAL SPEECH/);
 });
 test('openers: earlier openings go into the prompt so the next answer starts differently', () => {
-  assert.equal(claude.openerOf('Yeah, so on SolarXite I built...'), 'Yeah, so on');
+  assert.equal(claude.openerOf('Yeah, so on HyperXite I built...'), 'Yeah, so on');
   const [u] = claude.userTurn([], 'THEM: Why SpaceX?', 'TASK', '', null, ['Yeah, so on', 'Good question, so']);
   assert.match(u.content, /start this one differently/); assert.match(u.content, /"Yeah, so on\.\.\."/);
   assert.doesNotMatch(claude.userTurn([], 'THEM: Why SpaceX?', 'TASK')[0].content, /start this one differently/);
@@ -160,7 +158,7 @@ test('ask in your own words: her restated question after their line is used, cue
   }
 });
 test('ask in your own words: her answer, small talk, or asking them to repeat never counts', () => {
-  for (const said of ['So what I did was rebuild the mount.', 'Yeah so on SolarXite we built a pod, right?', 'Um, let me think.',
+  for (const said of ['So what I did was rebuild the mount.', 'Yeah so on HyperXite we built a pod, right?', 'Um, let me think.',
     'Great question. How I approached it was by testing first.', 'Sorry, what do you mean?', 'Can you repeat the question?', 'Does that make sense?', 'Is that okay?']) {
     assert.equal(herRestated(T(['them', 'What was the hardest part?'], ['me', said])), null, said);
   }
@@ -199,7 +197,7 @@ test('ask in your own words: a restated follow-up counts as a follow-up', () => 
 const ivDir = (data) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-fu-')); if (data) fs.writeFileSync(path.join(d, 'interviews.json'), JSON.stringify(data)); return d; };
 const K = (id, text, full) => ({ id, text, type: 'behavioral', source: 'mine', attempts: [], answer: { approved: true, cues: ['x'], full } });
 test('kept follow-ups: linked to their question, used for that question only, never as a general match', () => {
-  const dir = ivDir({ interviews: [{ id: 'asp', company: 'ASP', questions: [K('q5', 'Tell me about a time you worked on a team.', 'On SolarXite our team of twelve shipped the pod.'),
+  const dir = ivDir({ interviews: [{ id: 'asp', company: 'ASP', questions: [K('q5', 'Tell me about a time you worked on a team.', 'On HyperXite our team of twelve shipped the pod.'),
     K('q6', 'Tell me about a time you failed.', 'Our first mount cracked.'), { id: 'q7', text: 'Describe a project you are proud of.', type: 'project', source: 'ai', attempts: [] }] }] });
   const iv = new Interviews(dir);
   const k = iv.keepFollowUp('asp', 'q5', 'What was the result?', { cues: ['Shipped'], full: 'We shipped the pod on time and it levitated at the competition.' });

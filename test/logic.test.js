@@ -53,9 +53,9 @@ test('tap before the pause still includes the question, without repeating it lat
 test('0.8.9: echo lines are dropped even when a few words were heard differently; her answer that reuses their words is kept', () => {
   const { Turns, echoShare } = require('../src/main/turns');
   const t = new Turns(() => {});
-  t.segment({ speaker: 'them', text: 'Can you walk me through the SolarXite levitation magnets you designed last year?', isFinal: true, endOfTurn: true });
+  t.segment({ speaker: 'them', text: 'Can you walk me through the HyperXite levitation magnets you designed last year?', isFinal: true, endOfTurn: true });
   // The mic heard their words through the laptop speakers, a little differently
-  assert.deepEqual(t.segment({ speaker: 'me', text: 'can you walk me through the solar excite levitation magnet you design last year', isFinal: true }), { echo: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'can you walk me through the hyper excite levitation magnet you design last year', isFinal: true }), { echo: true });
   assert.deepEqual(t.segment({ speaker: 'me', text: 'walk me through the levitation magnets you designed', isFinal: true }), { echo: true });
   // Her own answer, using some of their words, is kept
   assert.deepEqual(t.segment({ speaker: 'me', text: 'Sure, so the levitation magnets were a Halbach array I designed in Ansys.', isFinal: true }), {});

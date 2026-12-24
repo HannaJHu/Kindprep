@@ -10,10 +10,9 @@ let notify = () => {};
 
 function set(patch) { state = { ...state, ...patch }; notify(state); }
 
-let early = () => false; // the maker's laptop gets new versions first
 let busy = () => false; // in a call: never download or restart then
 function startUpdater(onStatus, opts = {}) {
-  notify = onStatus; busy = opts.busy || busy; early = opts.early || early;
+  notify = onStatus; busy = opts.busy || busy;
   if (!app.isPackaged) { set({ status: 'dev', message: 'Updates only run in the installed app.' }); return; }
   try { ({ autoUpdater } = require('electron-updater')); } catch { set({ status: 'error', message: 'The updater is missing.' }); return; }
   autoUpdater.autoDownload = true;
@@ -30,10 +29,7 @@ function startUpdater(onStatus, opts = {}) {
   setInterval(check, 6 * 60 * 60 * 1000);
 }
 
-function check() {
-  if (autoUpdater && !busy()) { autoUpdater.allowPrerelease = Boolean(early()); autoUpdater.checkForUpdates().catch(() => {}); }
-  return state;
-}
+function check() { if (autoUpdater && !busy()) autoUpdater.checkForUpdates().catch(() => {}); return state; }
 
 // Closes the app, installs the new version, and opens it again.
 function installNow() {

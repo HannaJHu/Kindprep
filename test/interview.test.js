@@ -23,7 +23,7 @@ test('interviews, questions, kept answers and live matching', () => {
   const added = ivs.addQuestions(iv.id, ['1. Tell me about yourself.', 'Why SpaceX?', 'why spacex?', 'hi'], 'mine');
   assert.equal(added.length, 2); // duplicates and too-short lines skipped
   const q = added[0];
-  ivs.keepAnswer(iv.id, q.id, { cues: ['NSU mech eng, SolarXite', 'Built test stand, 42 hot fires', 'Want to build engines'], number: '42' });
+  ivs.keepAnswer(iv.id, q.id, { cues: ['UCI mech eng, HyperXite', 'Built test stand, 42 hot fires', 'Want to build engines'], number: '42' });
   ivs.addAttempt(iv.id, q.id, { transcript: 'So I am...', seconds: 70 });
   assert.deepEqual(ivs.progress(iv.id), { questions: 2, kept: 1, practiced: 1, tries: 1 });
   // Live: the interviewer says it a little differently.
@@ -71,10 +71,10 @@ test('tech and resume roast sets, saved drafts, and drafts shown in a live call'
 
   const iv = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' });
   const [q] = ivs.addQuestions(iv.id, ['Why do you want to work at SpaceX?'], 'ai');
-  ivs.saveDraft(iv.id, q.id, { cues: ['Mars', 'SolarXite levitation'], full: 'Because...' });
+  ivs.saveDraft(iv.id, q.id, { cues: ['Mars', 'HyperXite levitation'], full: 'Because...' });
   const m = ivs.matchAnswer('so why do you want to work at spacex');
   assert.ok(m && m.prepared, 'a prepared draft shows in the call');
-  assert.deepEqual(m.answer.cues, ['Mars', 'SolarXite levitation']);
+  assert.deepEqual(m.answer.cues, ['Mars', 'HyperXite levitation']);
   ivs.keepAnswer(iv.id, q.id, { cues: ['My kept line'] });
   const k = ivs.matchAnswer('why do you want to work at SpaceX');
   assert.equal(k.prepared, false);
@@ -111,7 +111,7 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
   process.env.GROQ_BASE_URL = `http://127.0.0.1:${server.address().port}`;
   const ai = require('../src/main/interviewAI');
   const base = { keys: { groq: 'k' }, models: ['openai/gpt-oss-120b'] };
-  const settings = { factSheet: 'SolarXite levitation lead.', resumeText: 'Led levitation R&D at SolarXite', styleNotes: [{ text: 'Uses one number per answer' }] };
+  const settings = { factSheet: 'HyperXite levitation lead.', resumeText: 'Led levitation R&D at HyperXite', styleNotes: [{ text: 'Uses one number per answer' }] };
 
   const t = await ai.techQuestions({ ...base, settings, topics: ['ee', 'embedded'], avoid: ['What is Ohm law?'] });
   assert.equal(t.questions[0].type, 'technical');
@@ -121,7 +121,7 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
 
   const r = await ai.roastQuestions({ ...base, settings });
   assert.match(r.questions[0].text, /What did YOU do/);
-  assert.match(lastPrompt, /Led levitation R&D at SolarXite/); // the pasted resume is used
+  assert.match(lastPrompt, /Led levitation R&D at HyperXite/); // the pasted resume is used
 
   const g = await ai.grade({ ...base, settings, interview: { id: 'tech', company: 'Technical practice', stage: 'technical' },
     question: { text: 'How does an op-amp follower work?', type: 'technical', draft: { full: 'The output follows the input.' } }, transcript: 'It copies the voltage.', seconds: 30 });
@@ -131,10 +131,10 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
   assert.match(lastPrompt, /Uses one number per answer/); // knows what it already learned
 
   // Her own kept answer is the target in practice, in talking points and in a new sample. STAR for past experiences.
-  const mine = 'I am an electrical and biomedical engineering student at State University.';
-  const kept = { text: 'Tell me about a time you fixed a hard bug.', type: 'behavioral', answer: { approved: true, cues: ['NSU EE'], full: mine } };
+  const mine = 'I am an electrical and biomedical engineering student at UC Irvine.';
+  const kept = { text: 'Tell me about a time you fixed a hard bug.', type: 'behavioral', answer: { approved: true, cues: ['UCI EE'], full: mine } };
   const iv = { id: 'iv1', company: 'ASP', stage: 'recruiter' };
-  await ai.grade({ ...base, settings, interview: iv, question: kept, transcript: 'So I study EE at NSU.', seconds: 40 });
+  await ai.grade({ ...base, settings, interview: iv, question: kept, transcript: 'So I study EE at UCI.', seconds: 40 });
   assert.match(lastPrompt, /ME'S OWN KEPT ANSWER/); assert.ok(lastPrompt.includes(mine));
   await ai.talkingPoints({ ...base, settings, interview: iv, question: kept });
   assert.ok(lastPrompt.includes(mine)); assert.match(lastPrompt, /STAR/);

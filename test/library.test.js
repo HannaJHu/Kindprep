@@ -19,7 +19,7 @@ function fakeExport(dir) {
   const zip = new AdmZip();
   zip.addFile('data/conversations.json', Buffer.from(JSON.stringify(conversations)));
   zip.addFile('data/projects.json', Buffer.from(JSON.stringify([{ uuid: 'p1', name: 'Internship applications', prompt_template: 'Track applications. Applied to 63 internships, 9 interviews.', docs: [] }])));
-  zip.addFile('data/memories.json', Buffer.from(JSON.stringify([{ conversations_memory: 'Arina studies engineering and works on a solar pod team.', project_memories: {} }])));
+  zip.addFile('data/memories.json', Buffer.from(JSON.stringify([{ conversations_memory: 'Hanna studies engineering and works on a hyperloop team.', project_memories: {} }])));
   const file = path.join(dir, 'export.zip'); zip.writeZip(file); return file;
 }
 
