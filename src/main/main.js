@@ -1931,7 +1931,7 @@ function setupIPC() {
   const okToRestore = new Set(); // only folders this window was shown can be brought back
   const keep = (l) => { for (const f of l) okToRestore.add(f.dir); return l; };
   ipcMain.handle('restore:find', async (_e, ifEmpty) => {
-    if (ifEmpty && restore.worth(await restore.look(livePlace()))) return [];
+    if (ifEmpty && restore.used(await restore.look(livePlace()))) return [];
     const p = (n) => { try { return app.getPath(n); } catch { return ''; } };
     const w = restore.places({ documents: p('documents'), desktop: p('desktop'), downloads: p('downloads'), home: p('home'), appData: p('appData'), skipName: /beta/i });
     return keep(await restore.find(w.list, { live: livePlace() }));

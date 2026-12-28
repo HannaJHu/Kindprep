@@ -22,10 +22,12 @@ async function look(dir) {
   const answers = list.reduce((n, x) => n + x.questions.filter((q) => q && (q.kept || q.answer || q.draft)).length, 0);
   let calls = 0; try { calls = (await fsp.readdir(path.join(dir, 'calls'))).filter((f) => f.endsWith('.json')).length; } catch { /* none */ }
   let when = 0; for (const f of ['interviews.json', 'settings.json']) try { when = Math.max(when, (await fsp.stat(path.join(dir, f))).mtimeMs); } catch { /* not there */ }
-  return { dir, when, interviews: okIv ? iv.interviews.length : 0, questions: list.reduce((n, x) => n + x.questions.length, 0), answers, calls,
+  return { dir, when, interviews: okIv ? iv.interviews.filter((x) => x && x.questions?.length).length : 0, questions: list.reduce((n, x) => n + x.questions.length, 0), answers, calls,
     facts: Boolean(okSt && String(st.factSheet || '').trim().length > 50), voice: okSt && Array.isArray(st.voiceSamples) ? st.voiceSamples.length : 0 };
 }
-const worth = (f) => Boolean(f && (f.interviews || f.questions || f.calls || f.facts || f.voice));
+const worth = (f) => Boolean(f && (f.questions || f.calls || f.facts || f.voice));
+// Has this app been used for real? The empty About me page and the starter questions don't count.
+const used = (f) => Boolean(f && (f.answers || f.calls || f.facts || f.voice));
 
 // Looks in each place and a few folders below it. Best one first. Stops after a while, so it can never hang.
 async function find(places, { live = '', deep = 3, ms = 15000, max = 6000 } = {}) {
@@ -94,4 +96,4 @@ function places({ documents, desktop, downloads, home, appData, env = process.en
   try { for (const u of fs.readdirSync(old)) out.push(...named(path.join(old, u, 'AppData', 'Roaming')), path.join(old, u, 'Documents')); } catch { /* no reset */ }
   return { list: [...new Set(out.filter(Boolean))] };
 }
-module.exports = { find, look, worth, ask, restoreIfAsked, result, places, ITEMS, NOTE };
+module.exports = { find, look, worth, used, ask, restoreIfAsked, result, places, ITEMS, NOTE };
