@@ -1,5 +1,6 @@
 // Settings and secret keys, saved in the app's user-data folder.
 // Keys are encrypted with Electron safeStorage (Windows DPAPI).
+const { readSaved, writeSaved, keepDamaged } = require('./safefile');
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
@@ -90,26 +91,22 @@ const settingsFile = () => path.join(dir(), 'settings.json');
 const keysFile = () => path.join(dir(), 'keys.json');
 
 function readJSON(file, fallback) {
-  if (!fs.existsSync(file)) return fallback;
+  const text = readSaved(file); // throws if the file is locked and was never read, so it is never taken for empty
+  if (text === null) return fallback;
   try {
-    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const v = JSON.parse(text);
     // A file that reads as "null", a list or plain text (a bad sync or hand edit) is damaged too: never crash on it.
     if (v && typeof v === 'object' && !Array.isArray(v)) return v;
     throw new Error('not an object');
   } catch {
     // Damaged file: keep a copy so nothing you typed is lost, then carry on with the defaults.
-    try { fs.copyFileSync(file, `${file}.damaged-${Date.now()}`); } catch { /* ignore */ }
+    keepDamaged(file);
     return fallback;
   }
 }
 
 // Writes a file safely: write a temp copy first, then swap it in, so a crash mid-save can't empty your settings.
-function writeSafe(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
-}
+const writeSafe = (file, text) => writeSaved(file, text); // never throws in a call, see safefile.js
 
 function getSettings() {
   const saved = readJSON(settingsFile(), {});

@@ -1,6 +1,7 @@
 // Files and screenshots you attach to a notes box (Relevant notes, My facts, Extra notes, Resume).
 // Each one shows as a small chip. Its text is read once and kept, so every AI can use it.
 // Saved in %APPDATA%\Kindprep\attachments (files) and attachments.json (names and text). Only ever added to.
+const { readSaved, keepDamaged } = require('./safefile');
 const fs = require('fs');
 const path = require('path');
 
@@ -16,8 +17,8 @@ const EXTENSIONS = Object.keys(KINDS).map((e) => e.slice(1)); // for the file pi
 class Attachments {
   constructor(dir) {
     this.dir = path.join(dir, 'attachments'); this.file = path.join(dir, 'attachments.json');
-    try { this.items = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.items = []; }
-    if (!Array.isArray(this.items)) this.items = [];
+    const text = readSaved(this.file, { keep: false });
+    try { this.items = text === null ? [] : JSON.parse(text); if (!Array.isArray(this.items)) throw new Error('not a list'); this.items = this.items.filter((x) => x && typeof x === 'object'); } catch { keepDamaged(this.file); this.items = []; }
   }
   save() { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.items, null, 1)); fs.renameSync(`${this.file}.tmp`, this.file); }
   list(box) { return this.items.filter((a) => a.box === box).map(({ id, name, kind, text }) => ({ id, name, kind, chars: (text || '').length })); }

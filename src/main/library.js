@@ -3,6 +3,7 @@
 // During a call it searches the active prep pack and sends only the best-matching pieces to the AI.
 // The search index is built, saved and searched in a helper process (library-host.js), never in the app's main
 // process: a big Claude export (100,000 pieces) took a minute to index and froze the call while it did.
+const { readSaved } = require('./safefile');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -26,9 +27,10 @@ class Library {
   set data(v) { this._data = v; }
 
   load() {
-    if (!fs.existsSync(this.file)) return EMPTY();
+    const text = readSaved(this.file, { keep: false }); // throws if the file is locked, so it is never taken for empty
+    if (text === null) return EMPTY();
     try {
-      const v = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const v = JSON.parse(text);
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
       return { ...EMPTY(), ...v };
     } catch {
