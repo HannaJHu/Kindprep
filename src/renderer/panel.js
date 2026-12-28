@@ -1625,7 +1625,7 @@ api.onArena((a) => {
 });
 
 // Shared with the setup guide (guide.js).
-window.RM = { save, showTab, showCatalog, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };
+window.RM = { esc, save, showTab, showCatalog, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };
 
 // ---------- test my keys ----------
 $('testKeys').addEventListener('click', async () => {

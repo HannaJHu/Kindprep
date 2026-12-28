@@ -106,7 +106,7 @@
 
         <div class="card" id="setupCard">
           <div class="cardhead"><h2 id="setupTitle" style="margin:0">Your setup</h2><span class="grow"></span><button id="setupHide" class="ghost small" hidden>Hide this</button></div>
-          <div id="oldWorkRow" class="step" hidden><span class="icon">↺</span><span class="grow"><b>Used Kindprep before?</b><span class="muted small">Get your interviews, answers and facts back from a saved copy.</span></span><button id="oldWorkHome" class="primary">Find my old work</button></div>
+          <div id="oldWorkRow" class="step" hidden><span class="icon">↺</span><span class="grow"><b>Used Kindprep before?</b><span class="muted small">Get your interviews, answers and facts back from a saved copy.</span></span><button id="cloudHome" class="ghost" hidden>Sign in with Google</button><button id="oldWorkHome" class="primary">Find my old work</button></div>
           <div id="readiness" class="steps"></div>
         </div>
       </div>
@@ -919,6 +919,11 @@
         </div>
         <h3 class="setgtitle">Your data</h3>
         <div class="setgroup">
+          <div class="setrow stack" id="cloudRow" hidden>
+            <div class="setinfo"><b>Save my work online</b><span id="cloudWho" hidden></span><span id="cloudSaved" role="status"></span></div>
+            <div class="setctl"><button id="cloudIn" class="primary">Sign in with Google</button><button id="cloudNow" class="ghost" hidden>Save now</button><button id="cloudOut" class="ghost" hidden>Sign out</button></div>
+            <div class="setctl" id="cloudMore" hidden><button id="cloudBack" class="ghost small">Bring back an online copy</button><button id="cloudDel" class="ghost small" data-hold="Hold to delete">Delete my online copy</button></div>
+          </div>
           <div class="setrow">
             <div class="setinfo"><b>Get my old work back</b><span>New computer, or something is missing? Kindprep looks for a saved copy and shows you what is in it.</span></div>
             <div class="setctl"><button id="oldWorkSet" class="ghost">Find my old work</button></div>
@@ -1017,6 +1022,12 @@
   <div class="row"><button id="newsClose" class="ghost" type="button">Got it</button><button id="newsGo" class="primary" type="button">Show me</button></div>
 </dialog>
 
+<dialog id="cloudDlg" aria-labelledby="cloudTitle">
+  <h2 id="cloudTitle">Save my work online</h2>
+  <div id="cloudText" role="status"></div>
+  <div class="row"><span class="grow"></span><button id="cloudClose" class="ghost" type="button">Close</button><button id="cloudGo" class="primary" type="button">Sign in with Google</button></div>
+</dialog>
+
 <dialog id="oldDlg" aria-labelledby="oldTitle">
   <h2 id="oldTitle">Find my old work</h2>
   <p id="oldMsg" role="status"></p>
@@ -1044,6 +1055,7 @@
 <script src="links.js"></script>
 <script src="tour.js"></script>
 <script src="oldwork.js"></script>
+<script src="cloud.js"></script>
 <script src="guide.js"></script>
 <script src="interview.js"></script>
 <script src="vision.js"></script>

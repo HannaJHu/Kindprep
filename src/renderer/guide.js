@@ -23,8 +23,8 @@
       title: 'Welcome to Kindprep',
       html: () => `<p class="lead">Kindprep listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
         <p class="muted small">You can open this guide again any time with the Setup guide button.</p>
-        <p class="small">Used Kindprep before? <button id="gOld" class="linkbtn" type="button">Find my old work</button></p>`,
-      after: () => $('gOld').addEventListener('click', () => { dlg.close(); window.OldWork.open(); }),
+        <p class="small">Used Kindprep before? <button id="gOld" class="linkbtn" type="button">Find my old work</button><span id="gCloudBox" hidden> or <button id="gCloud" class="linkbtn" type="button">sign in with Google</button></span></p>`,
+      after: () => { $('gOld').addEventListener('click', () => { dlg.close(); window.OldWork.open(); }); $('gCloudBox').hidden = !window.Cloud?.on; $('gCloud').addEventListener('click', () => { dlg.close(); window.Cloud.ask(); }); },
       next: async () => true,
     },
     {
