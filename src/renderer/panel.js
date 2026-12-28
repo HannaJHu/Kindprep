@@ -1530,6 +1530,7 @@ function refreshHome() {
   const card = $('setupCard'); const main = card.parentElement;
   if (needed) { $('setupTitle').textContent = 'Start here'; if (main.firstElementChild !== card) main.insertBefore(card, main.firstElementChild); }
   else { $('setupTitle').textContent = 'Your setup'; if (main.lastElementChild !== card) main.appendChild(card); }
+  $('oldWorkRow').hidden = !needed || Boolean(S && String(S.factSheet || '').trim()); // an empty app: offer the old work first
   card.hidden = !needed && Boolean(S && S.setupHidden); // all set: you can hide it; opening the Setup guide brings it back
   $('setupHide').hidden = Boolean(needed);
   placeGuideButton(!needed);

@@ -22,7 +22,9 @@
     {
       title: 'Welcome to Kindprep',
       html: () => `<p class="lead">Kindprep listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
-        <p class="muted small">You can open this guide again any time with the Setup guide button.</p>`,
+        <p class="muted small">You can open this guide again any time with the Setup guide button.</p>
+        <p class="small">Used Kindprep before? <button id="gOld" class="linkbtn" type="button">Find my old work</button></p>`,
+      after: () => $('gOld').addEventListener('click', () => { dlg.close(); window.OldWork.open(); }),
       next: async () => true,
     },
     {
@@ -143,8 +145,8 @@
   const autoOpen = async (tries = 0) => {
     const s = await api.getSettings();
     if (s.setupDone) return;
-    try { if (localStorage.getItem('rmGuideClosed') === '1') return; } catch { /* ignore */ }
     if (!window.RM || !window.RM.S) { if (tries < 40) setTimeout(() => autoOpen(tries + 1), 250); return; }
+    if (await window.OldWork.offer()) return; try { if (localStorage.getItem('rmGuideClosed') === '1') return; } catch { /* ignore */ } // a saved copy is on this computer: show that instead of a new setup
     window.Guide.open(0);
   };
   autoOpen();

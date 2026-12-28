@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('rm', {
   onOverlayLive: on('overlay:live'),
   // Timings only (step names and numbers), for perf.log.
   perf: (event, data) => ipcRenderer.send('perf:log', event, data),
+  findOldWork: (ifEmpty = false) => ipcRenderer.invoke('restore:find', ifEmpty), // 1.0.22
+  pickOldWork: () => ipcRenderer.invoke('restore:pick'),
+  useOldWork: (dir) => ipcRenderer.invoke('restore:use', dir),
+  oldWorkResult: () => ipcRenderer.invoke('restore:result'),
   deleteAllData: () => ipcRenderer.invoke('data:wipe'), // 1.0.17
   copyDiagnostics: () => ipcRenderer.invoke('diag:copy'),
   spending: () => ipcRenderer.invoke('spending:summary'),

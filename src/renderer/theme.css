@@ -2269,3 +2269,13 @@ label.check > input.switch { margin-top: 0; }
 .squadtile.ownpic .row { justify-content: center; }
 /* 1.0.17: Remove key sits under the key's name */
 .keydel { align-self: flex-start; width: fit-content; }
+
+/* 1.0.22: Find my old work */
+#oldDlg { width: min(620px, 92vw); padding: 26px 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: 0 24px 70px rgba(0,0,0,.28); }
+#oldDlg::backdrop { background: rgba(30,25,20,.45); }
+#oldDlg .setrow { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); }
+#oldDlg .setinfo { display: grid; gap: 3px; min-width: 0; }
+#oldDlg .row { margin-top: 18px; }
+#oldDlg .oldpath { overflow-wrap: anywhere; }
+#oldList .setrow { gap: 14px; }
+#oldWorkRow[hidden] { display: none; }
