@@ -1077,10 +1077,10 @@ function setupIPC() {
     both('settings', settings);
     return settings;
   });
-  ipcMain.handle('key:set', (_e, name, value) => {
+  ipcMain.handle('key:set', async (_e, name, value) => {
     if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
-    const key = String(value || '').replace(/\s+/g, '').replace(/^['"`]+|['"`]+$/g, '');
-    const problem = store.keyProblem(name, key);
+    const key = store.cleanKey(name, value);
+    const problem = store.keyProblem(name, key) || (name === 'anthropic' ? await store.claudeKeyCheck(key) : '');
     if (problem) return { ok: false, error: problem }; // the old saved key stays
     try { store.setKey(name, key); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -1110,7 +1110,7 @@ function setupIPC() {
           break; // a key or billing problem: trying other models won't help
         }
       }
-      out[p] = { ok: false, msg: claude.friendlyError(last), detail: String(last?.message || last).slice(0, 300) };
+      out[p] = { ok: false, msg: claude.friendlyError(last), detail: /is busy right now/.test(claude.friendlyError(last)) ? '' : String(last?.message || last).slice(0, 300) };
     };
     const dg = async () => {
       const k = store.getKey('deepgram');
