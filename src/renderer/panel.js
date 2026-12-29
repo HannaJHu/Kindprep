@@ -1567,7 +1567,7 @@ $('setupHide').addEventListener('click', () => save({ setupHidden: true }).then(
 // The Setup guide button sits in the sidebar until you are set up, then moves to Settings.
 function placeGuideButton(done) {
   // Settings, Look and help always has "Open setup guide" too.
-  document.querySelector('.sidebtns').hidden = done;
+  $('openGuide').hidden = done; // only the guide button: Update ready sits next to it
 }
 $('openArena').addEventListener('click', () => showTab('arena'));
 document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => save({ mode: b.dataset.mode })));
