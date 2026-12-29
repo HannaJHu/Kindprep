@@ -267,7 +267,7 @@ function warn(msg, go = '') {
   const setupShown = page === 'home' && go === 'settings' && $('setupCard') && !$('setupCard').hidden;
   $('warn').hidden = !warnMsg || onSettings || setupShown;
   $('warn').innerHTML = warnMsg ? `<span>${esc(warnMsg)}</span>${go ? '<button class="ghost small" id="warnGo">Go to Settings</button>' : ''}` : '';
-  if (go && $('warnGo')) $('warnGo').addEventListener('click', () => showTab(go));
+  if (go && $('warnGo')) $('warnGo').addEventListener('click', () => { const m = warnMsg; showTab(go); if (go === 'settings' && /key/i.test(m)) setSection('keys'); });
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -543,6 +543,7 @@ async function refreshKeys() {
 document.querySelectorAll('[data-keydel]').forEach((b) => b.addEventListener('click', async (e) => {
   e.preventDefault(); const r = await api.removeKey(b.dataset.keydel); await refreshKeys(); if (!r.ok) warn(r.error || 'That key could not be removed.');
 }));
+document.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => api.openLink(b.dataset.link)));
 const KEY_BOXES = [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']];
 const keysBtn = SaveBtn($('saveKeys'), { read: () => KEY_BOXES.map(([, id]) => $(id).value.trim()).join(''), fields: KEY_BOXES.map(([, id]) => $(id)),
   write: async () => {
@@ -947,6 +948,7 @@ const localDay = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '
 function renderCallCards(focusId) {
   const term = $('callSearch').value.trim().toLowerCase();
   const minW = Number($('fWords').value) || 0; const from = $('fFrom').value; const to = $('fTo').value;
+  $('askCard').hidden = !CALLS.length; document.querySelector('.calllisthead').hidden = !CALLS.length; // no calls: no empty search boxes
   const list = CALLS.filter((c) => (!term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term))
     && ((c.kind === 'real' && $('fReal').checked) || (c.kind !== 'real' && $('fPractice').checked))
     && (c.words || 0) >= minW && (!from || localDay(c.startedAt) >= from) && (!to || localDay(c.startedAt) <= to));
@@ -955,7 +957,8 @@ function renderCallCards(focusId) {
   const groups = [['real', 'Real interviews'], ['practice', 'Practice'], ['other', 'Other calls']]
     .map(([k, name]) => [name, list.filter((c) => callGroup(c) === k)]).filter(([, l]) => l.length);
   $('callCards').innerHTML = list.length ? groups.map(([name, l]) => `<section class="callgroup"><h3>${name} <span class="muted">${l.length}</span></h3><div class="callrows">${l.map(callRow).join('')}</div></section>`).join('')
-    : `<p class="muted small">${CALLS.length ? 'No calls match that search.' : 'No calls yet. Your calls show here after they end.'}</p>`;
+    : CALLS.length ? '<p class="muted small">No calls match that search.</p>' : '<div class="nothing"><p class="muted">No calls yet. Practice first, or start a call. Each call shows here after it ends.</p><button type="button" class="ghost" id="noCallsGo">Practice out loud</button></div>';
+  $('noCallsGo')?.addEventListener('click', () => showTab('practice'));
   $('callCards').querySelectorAll('[data-call]').forEach((b) => {
     b.addEventListener('click', () => { callId = b.dataset.call; callView(true); showCall(callId); });
   });
@@ -1101,7 +1104,8 @@ async function showPast() {
       <td class="pdate">${day(r.at)}</td>
       <td>${r.calls.length ? r.calls.map((c) => `<button type="button" class="linkbtn small" data-past-call="${esc(c.id)}" title="${esc(c.title)}">${esc(new Date(c.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }))} report</button>`).join('') : '<span class="muted small">None</span>'}</td>
       <td>${resultBadge(r.result, PAST_WORD[r.result])}${['open', 'done'].includes(r.result) && r.ivId ? `<button type="button" class="linkbtn small addres" data-past-iv="${esc(r.ivId)}">Add the result</button>` : ''}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted">No past interviews yet. After a real interview, it shows here with how it went.</p>';
+    : '<div class="nothing"><p class="muted">No past interviews yet. After a real interview, it shows here with how it went.</p><button type="button" class="ghost" id="noPastGo">Add your first interview</button></div>';
+  $('noPastGo')?.addEventListener('click', () => { showTab('home'); $('homeNewIv').click(); });
   $('pastRows').querySelectorAll('[data-past-iv]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.pastIv); if (window.IV) await window.IV.reload(b.dataset.pastIv); showTab('questions'); }));
   $('pastRows').querySelectorAll('[data-past-call]').forEach((b) => b.addEventListener('click', async () => { callId = b.dataset.pastCall; reportLoading = true; showTab('report'); reportLoading = false; await showCalls(callId, true); }));
 }

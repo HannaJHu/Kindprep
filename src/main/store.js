@@ -58,6 +58,7 @@ const DEFAULTS = {
   theme: 'light',                 // 'light' | 'dark'
   newsSeen: '',                    // the last version whose What's new was shown
   setupDone: false,                // the setup guide was finished or skipped
+  uiZoom: 0, // how big the main window is drawn (Ctrl and + or -)
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
   triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle
   triggerAccelerator: 'Ctrl+Shift+Space', // second answer key (many laptops have no Right Ctrl)

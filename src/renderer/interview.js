@@ -226,10 +226,12 @@
 
   // ---------- answering out loud ----------
   const meter = (speaker, level) => { if (speaker === 'me') $('ivMeter').style.setProperty('--lv', `${Math.round(level * 100)}%`); };
+  let waitAgain = null;
   $('ivRec').addEventListener('click', async () => {
     if (starting) return; // a second click while the mic is still starting
     if (!recording) {
       const q = question(); if (!q || drillStarting) return;
+      waitAgain?.(); // a new try takes the place of one waiting for feedback
       cancelTake(); speechSynthesis.cancel(); hideDrill();
       starting = true; $('ivRec').textContent = 'Starting your mic...'; const myNav = nav;
       try {
@@ -256,8 +258,21 @@
       $('ivLive').textContent = "I didn't hear much. Check that the Mic bar moves when you talk. If it doesn't, pick your mic in Windows sound settings.";
       return;
     }
+    await feedback(q, setId, text, seconds, myNav);
+  });
+  // The AI looks at one answer, spoken or typed.
+  async function feedback(q, setId, text, seconds, myNav, typed = false) {
     $('ivLive').textContent = 'Coaching your answer...';
-    const r = await api.iv.grade(setId, q.id, text, seconds);
+    let r = await api.iv.grade(setId, q.id, text, seconds, typed);
+    // The AI was busy: her words stay on the page, with a button to ask again.
+    while (!r.ok && nav === myNav) {
+      warn(r.error);
+      $('ivLive').innerHTML = `<b>What you said</b> <span>${esc(text)}</span> <button type="button" class="ghost small" id="ivAgain">Get feedback again</button>`;
+      await new Promise((go) => { $('ivAgain').addEventListener('click', go); waitAgain = go; });
+      waitAgain = null; if (nav !== myNav || recording || starting) return;
+      warn(''); $('ivLive').textContent = 'Coaching your answer...';
+      r = await api.iv.grade(setId, q.id, text, seconds, typed);
+    }
     if (nav !== myNav) { if (r.ok) render(r.state); return; } // she moved on: the try is saved, its feedback is not shown over another question
     $('ivLive').textContent = '';
     if (!r.ok) { warn(r.error); return; }
@@ -265,6 +280,16 @@
     render();
     if ($('ivDrill').checked) startDrill(q, setId, text); // Follow-up drill: the AI digs into this answer
     $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  }
+  // Type it instead: practice works before the speech download, or in a quiet library.
+  const typeBox = (on) => { $('ivTypeBox').hidden = !on; $('ivTypeGo').setAttribute('aria-expanded', String(on)); if (on) $('ivType').focus(); };
+  $('ivTypeGo').addEventListener('click', () => typeBox($('ivTypeBox').hidden));
+  $('ivTypeSend').addEventListener('click', async () => {
+    const q = question(); const text = $('ivType').value.trim(); if (!q || recording || starting) return;
+    if (text.split(/\s+/).length < 4) { $('ivLive').textContent = 'Write a sentence or two first.'; $('ivType').focus(); return; }
+    waitAgain?.(); cancelTake(); hideDrill(); $('ivTypeSend').disabled = true; $('ivResult').innerHTML = ''; const myNav = nav;
+    try { if (await feedback(q, pset, text, Math.round(text.split(/\s+/).length / 2.5), myNav, true)) { $('ivType').value = ''; typeBox(false); } } finally { $('ivTypeSend').disabled = false; } // the words stay until there is feedback
   });
   api.onVoice((v) => {
     if (drillRec) { if (v.error) warn(`Speech-to-text: ${v.error}`); else if (v.text) $('ivDrillLive').textContent = v.text; return; }

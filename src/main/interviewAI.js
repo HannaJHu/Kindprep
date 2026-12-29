@@ -166,7 +166,7 @@ const PERSONAS = {
   lead: 'THE INTERVIEWER IS AN ENGINEERING LEAD: cares about technical depth, what ME personally built, numbers, tradeoffs and how ME debugged. Be strict on vague parts. The follow-up should dig into a technical detail ("why that part?", "how did you measure it?").',
   manager: 'THE INTERVIEWER IS A HIRING MANAGER: cares about ownership, results, teamwork, and whether ME would do well on the team this summer. The follow-up should be about impact, a hard moment, or working with others.',
 };
-async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds, persona = '' }) {
+async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds, typed = false, persona = '' }) {
   const [lo, hi] = TARGET[question.type] || TARGET.general;
   const technical = question.type === 'technical';
   const roast = interview.id === 'roast';
@@ -182,7 +182,7 @@ ${learned ? `\nWHAT THE APP ALREADY LEARNED ABOUT ME'S STYLE:\n${learned}` : ''}
 
 INTERVIEW: ${interview.company}, ${STAGES[interview.stage] || interview.stage}
 QUESTION (${question.type}): ${question.text}
-TARGET LENGTH: ${lo} to ${hi} seconds. ME spoke for ${Math.round(seconds)} seconds.
+TARGET LENGTH: ${lo} to ${hi} seconds. ${typed ? `ME typed this answer. Said out loud it would take about ${Math.round(seconds)} seconds. Do not comment on voice, pace or filler words.` : `ME spoke for ${Math.round(seconds)} seconds.`}
 ME'S ANSWER (speech-to-text, may have small mistakes):
 ${transcript}
 

@@ -91,7 +91,7 @@ contextBridge.exposeInMainWorld('rm', {
     editDraft: (ivId, qId, fields) => ipcRenderer.invoke('iv:editDraft', ivId, qId, fields),
     dropDraft: (ivId, qId) => ipcRenderer.invoke('iv:dropDraft', ivId, qId),
     cues: (ivId, qId, full) => ipcRenderer.invoke('iv:cues', ivId, qId, full),
-    grade: (ivId, qId, transcript, seconds) => ipcRenderer.invoke('iv:grade', ivId, qId, transcript, seconds),
+    grade: (ivId, qId, transcript, seconds, typed) => ipcRenderer.invoke('iv:grade', ivId, qId, transcript, seconds, typed),
     followUp: (ivId, text) => ipcRenderer.invoke('iv:followUp', ivId, text),
     drillAsk: (ivId, qId, opts) => ipcRenderer.invoke('iv:drillAsk', ivId, qId, opts), // 0.9.1: Follow-up drill
     keepFollowUp: (ivId, parentId, text, full) => ipcRenderer.invoke('iv:keepFollowUp', ivId, parentId, text, full),

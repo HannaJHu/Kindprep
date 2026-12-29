@@ -188,6 +188,8 @@
             <button id="ivNext" class="ghost">Next question</button>
             <button id="ivPoints" class="ghost">Give me talking points</button>
           </div>
+          <button id="ivTypeGo" class="linkbtn small" type="button" aria-expanded="false" aria-controls="ivTypeBox">Type my answer instead</button>
+          <div id="ivTypeBox" hidden><label>Type what you would say<textarea id="ivType" rows="5" maxlength="6000"></textarea></label><div class="row"><button id="ivTypeSend" class="primary" type="button">Get feedback</button><span class="muted small">No mic or download needed.</span></div></div>
           <div id="ivPointsBox" class="points" hidden></div>
           <details id="ivMine" class="mine" hidden><summary>Peek at my answer</summary><div id="ivMineBody"></div></details>
           <div class="row"><span class="meter micmeter" title="How loud your mic is. It moves when you talk."><i>Mic level</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
@@ -608,16 +610,16 @@
         <p class="muted small">Optional: Gemini or ChatGPT (under More AIs) also work for Diagram practice and Screen help.</p>
         <div class="setgroup">
           <label class="setrow">
-            <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="anthropic" data-hold="Hold to remove" hidden>Remove key</button></span>
+            <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span><button type="button" class="linkbtn small keyget" data-link="https://console.anthropic.com/settings/keys">Get a Claude key</button><button type="button" class="linkbtn small keydel" data-keydel="anthropic" data-hold="Hold to remove" hidden>Remove key</button></span>
             <span class="setctl wide"><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></span>
           </label>
           <label class="setrow">
-            <span class="setinfo"><b><i data-logo="deepgram"></i> Deepgram key</b><span id="kD" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="deepgram" data-hold="Hold to remove" hidden>Remove key</button></span>
+            <span class="setinfo"><b><i data-logo="deepgram"></i> Deepgram key</b><span id="kD" class="muted"></span><button type="button" class="linkbtn small keyget" data-link="https://console.deepgram.com">Get a Deepgram key</button><button type="button" class="linkbtn small keydel" data-keydel="deepgram" data-hold="Hold to remove" hidden>Remove key</button></span>
             <span class="setctl wide"><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></span>
           </label>
           <details class="setfold"><summary>More AIs (optional)</summary>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="gemini"></i> Gemini key</b><span id="kG" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="gemini" data-hold="Hold to remove" hidden>Remove key</button></span>
+              <span class="setinfo"><b><i data-logo="gemini"></i> Gemini key</b><span id="kG" class="muted"></span><button type="button" class="linkbtn small keyget" data-link="https://aistudio.google.com/apikey">Get a Gemini key</button><button type="button" class="linkbtn small keydel" data-keydel="gemini" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyGemini" type="password" placeholder="Gemini API key"></span>
             </label>
             <label class="setrow">
@@ -625,11 +627,11 @@
               <span class="setctl wide"><select id="geminiKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud</option></select></span>
             </label>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="openai"></i> ChatGPT (OpenAI) API key</b><span id="kO" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="openai" data-hold="Hold to remove" hidden>Remove key</button></span>
+              <span class="setinfo"><b><i data-logo="openai"></i> ChatGPT (OpenAI) API key</b><span id="kO" class="muted"></span><button type="button" class="linkbtn small keyget" data-link="https://platform.openai.com/api-keys">Get an OpenAI key</button><button type="button" class="linkbtn small keydel" data-keydel="openai" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyOpenai" type="password" placeholder="sk-..."></span>
             </label>
             <label class="setrow">
-              <span class="setinfo"><b><i data-logo="groq"></i> Groq key (free)</b><span id="kQ" class="muted"></span><button type="button" class="linkbtn small keydel" data-keydel="groq" data-hold="Hold to remove" hidden>Remove key</button></span>
+              <span class="setinfo"><b><i data-logo="groq"></i> Groq key (free)</b><span id="kQ" class="muted"></span><button type="button" class="linkbtn small keyget" data-link="https://console.groq.com/keys">Get a free Groq key</button><button type="button" class="linkbtn small keydel" data-keydel="groq" data-hold="Hold to remove" hidden>Remove key</button></span>
               <span class="setctl wide"><input id="keyGroq" type="password" placeholder="gsk_..."></span>
             </label>
           </details>
