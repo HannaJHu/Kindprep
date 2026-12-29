@@ -1,4 +1,4 @@
-// Teleprompter captions over the call.
+// Teleprompter captions over the call. This page is its own small window (the app sizes it to fit).
 // Scroll modes:
 //   voice  = follows where you are in the answer as you say it
 //   auto   = moves at a steady pace you set (words per minute)
@@ -6,8 +6,8 @@
 // Scrolling with the mouse wheel always takes over. It goes back to following after a few seconds,
 // or right away when you click "paused".
 const $ = (id) => document.getElementById(id);
-const box = $('prompter'); const view = $('view'); const track = $('track');
-const stateEl = $('state'); const timing = $('timing'); const ask = $('ask'); const nudge = $('nudge');
+const box = $('prompter'); const view = $('view'); const track = $('track'); const wrap = $('wrap');
+const stateEl = $('state'); const timing = $('timing'); const nudge = $('nudge');
 
 let S = null; let o = {};
 let answer = ''; let spans = []; let pos = 0;
@@ -20,22 +20,27 @@ let autoTimer = null; let autoAcc = 0; let clearTimer = null; let nudgeTimer = n
 const lineHeight = () => o.fontSize * 1.35;
 const mode = () => o.scrollMode || 'voice';
 
-// ---------- look and position ----------
+// ---------- look ----------
 function apply(settings) {
   S = settings; o = settings.overlay;
   const r = document.documentElement.style;
   r.setProperty('--text', o.color); r.setProperty('--size', `${o.fontSize}px`); r.setProperty('--lines', o.lines);
-  r.setProperty('--bg', `rgba(0,0,0,${o.opacity})`); r.setProperty('--btn', `${o.buttonSize}px`); r.setProperty('--fade', o.buttonFade);
-  r.setProperty('--glide', `${o.glide}s`);
+  r.setProperty('--bg', `rgba(0,0,0,${o.opacity})`); r.setProperty('--glide', `${o.glide}s`);
   box.classList.toggle('rules', o.showRules);
-  const W = innerWidth; const H = innerHeight;
-  box.style.width = `${o.width}px`;
-  box.style.left = `${o.x ?? Math.round((W - o.width) / 2)}px`; box.style.top = `${o.y ?? Math.round(H * 0.62)}px`;
-  ask.style.left = `${o.buttonX ?? W - o.buttonSize - 24}px`; ask.style.top = `${o.buttonY ?? 90}px`;
-  ask.style.display = settings.showButton ? 'block' : 'none';
-  placeNudge(); showState(); layout(true);
+  box.style.width = `${o.width}px`; wrap.style.width = `${o.width}px`;
+  showState(); layout(true);
 }
-function placeNudge() { nudge.style.left = box.style.left; nudge.style.top = `${parseInt(box.style.top, 10) - 46}px`; }
+
+// ---------- the window fits what it shows ----------
+// The app keeps the window's top-left still and only changes its size, so the headline never moves.
+let lastFit = '';
+function fit() {
+  const size = { width: Math.ceil(wrap.offsetWidth), height: Math.ceil(wrap.offsetHeight) };
+  const key = `${size.width}x${size.height}`;
+  if (key === lastFit) return;
+  lastFit = key; window.rm.overlayFit(size);
+}
+new ResizeObserver(fit).observe(wrap);
 
 // ---------- words and scrolling ----------
 // The headline stays fixed once shown. The script only ever adds words below it, so your eyes never lose their place.
@@ -51,6 +56,7 @@ function render(hint = '') {
   if (headText) block('head', headText);
   if (bodyText) block('body', bodyText);
   if (hint) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = hint; track.appendChild(h); }
+  if (!answer && !hint) { const h = document.createElement('div'); h.className = 'hint placeholder'; h.textContent = 'Your answer shows here. Drag to move.'; track.appendChild(h); }
   follower.setScript(answer);
   box.classList.toggle('empty', !answer && !hint);
   highlight(); layout();
@@ -90,7 +96,31 @@ function moveTo(next) {
   if (done && pos >= spans.length) { clearTimeout(clearTimer); clearTimer = setTimeout(clear, 12000); }
 }
 
-function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; timing.textContent = ''; stopAuto(); }
+function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; showType(null); showMatch(null); timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
+
+// The question type tag ("Behavioral · use STAR"), on the same line as the match, set before the words come,
+// so the headline below it never moves.
+function showType(t) {
+  const el = $('qType');
+  if (!t || !t.label) { el.hidden = true; el.textContent = ''; } else { el.textContent = t.hint ? `${t.label} · ${t.hint}` : t.label; el.dataset.type = t.type || ''; el.hidden = false; }
+  topOn();
+}
+const topOn = () => $('matchTop').classList.toggle('on', Boolean($('matchText').textContent || !$('chipNext').hidden || !$('qType').hidden));
+
+// Which saved answer this is, on top: "ASP · Tell me about yourself · 92%", and the Next match chip
+// (the next saved answer for the same question, then a fresh AI answer). Shown before the words, so they never move.
+function showMatch(m) {
+  const line = $('matchText'); const chip = $('chipNext');
+  if (!m) { line.textContent = ''; chip.hidden = true; topOn(); return; }
+  const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
+  line.textContent = m.screen ? 'Answer about your screen' : m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer'
+    : m.followUp && m.ready === 'kept' ? 'Follow-up · your kept answer' : m.followUp && m.ready ? 'Follow-up · ready' : m.followUp ? '' : m.total ? 'New AI answer · saved answers are close' : '';
+  chip.hidden = !(m.matched || m.total || m.ready);
+  chip.textContent = m.ready || (m.matched && m.n + 1 >= m.total) ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer
+  chip.title = chip.textContent === 'Fresh AI answer' ? 'Write a fresh AI answer to this question instead' : `Show ${m.matched ? 'the next' : 'a'} saved answer for this question`;
+  topOn();
+}
+$('chipNext').addEventListener('click', (e) => { e.stopPropagation(); window.rm.nextMatch(); });
 
 function showState() {
   stateEl.classList.toggle('paused', paused);
@@ -125,72 +155,86 @@ box.addEventListener('wheel', (e) => {
 function resume() { if (mode() === 'manual') return; paused = false; showState(); layout(); }
 stateEl.addEventListener('click', resume);
 
-// ---------- click-through, drag and resize ----------
-document.querySelectorAll('.hit').forEach((el) => {
-  el.addEventListener('mouseenter', () => window.rm.overlayMouse(true));
-  el.addEventListener('mouseleave', () => { if (!dragging) window.rm.overlayMouse(false); });
-});
-
-let dragging = null;
-function startDrag(e, kind, el) {
-  e.preventDefault(); const r = el.getBoundingClientRect();
-  dragging = { kind, el, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, w: r.width, lines: o.lines, moved: false };
+// ---------- drag and resize ----------
+// Mouse down tells the app to follow the cursor and move (or resize) this window until the mouse comes up.
+// A press that doesn't move is a normal click: on a word, it jumps the prompter there.
+let press = null;
+function startPress(e, kind) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+  press = { kind, x: e.screenX, y: e.screenY, target: e.target, moved: false };
   box.classList.add('editing');
+  window.rm.overlayDrag('start', kind);
 }
-$('grip').addEventListener('mousedown', (e) => startDrag(e, 'move', box));
-view.addEventListener('mousedown', (e) => startDrag(e, 'move', box));
-$('resize').addEventListener('mousedown', (e) => { e.stopPropagation(); startDrag(e, 'resize', box); });
-ask.addEventListener('mousedown', (e) => startDrag(e, 'move', ask));
-addEventListener('mousemove', (e) => {
-  if (!dragging) return;
-  const dx = e.clientX - dragging.sx; const dy = e.clientY - dragging.sy;
-  if (Math.abs(dx) + Math.abs(dy) > 3) dragging.moved = true;
-  if (!dragging.moved) return;
-  if (dragging.kind === 'move') { dragging.el.style.left = `${dragging.x + dx}px`; dragging.el.style.top = `${dragging.y + dy}px`; }
-  else {
-    box.style.width = `${Math.max(220, dragging.w + dx)}px`;
-    const lines = Math.max(1, Math.min(10, dragging.lines + Math.round(dy / lineHeight())));
-    document.documentElement.style.setProperty('--lines', lines); o.lines = lines;
+function endPress(e) {
+  if (!press) return;
+  const p = press; press = null; box.classList.remove('editing');
+  window.rm.overlayDrag('end');
+  const moved = p.moved || (e && Math.abs(e.screenX - p.x) + Math.abs(e.screenY - p.y) > 3);
+  if (!moved && p.kind === 'move') {
+    const i = spans.indexOf(p.target);
+    if (i >= 0) { paused = false; showState(); moveTo(follower.jump(i)); }
   }
-});
-addEventListener('mouseup', (e) => {
-  if (!dragging) return;
-  const d = dragging; dragging = null; box.classList.remove('editing');
-  if (d.el === ask && !d.moved) { window.rm.trigger(); return; }
-  if (d.el === ask) window.rm.saveOverlay({ buttonX: parseInt(ask.style.left, 10), buttonY: parseInt(ask.style.top, 10) });
-  else if (d.moved) window.rm.saveOverlay({ x: parseInt(box.style.left, 10), y: parseInt(box.style.top, 10), width: parseInt(box.style.width, 10), lines: o.lines });
-  placeNudge(); layout();
-  if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.hit')) window.rm.overlayMouse(false);
+}
+for (const [el, kind] of [[$('grip'), 'move'], [view, 'move'], [$('heard'), 'move'], [$('matchText'), 'move'], [$('resize'), 'resize']]) {
+  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); startPress(e, kind); });
+  el.addEventListener('pointermove', (e) => {
+    if (!press) return;
+    if (!(e.buttons & 1)) { endPress(e); return; } // the mouse came up somewhere we didn't hear about
+    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 3) press.moved = true;
+  });
+  el.addEventListener('pointerup', endPress);
+  el.addEventListener('lostpointercapture', () => endPress());
+}
+addEventListener('blur', () => endPress());
+// While you resize, the app sends the new width and number of lines.
+window.rm.onOverlayLive((r) => {
+  if (!o) return;
+  if (r.width) { o.width = r.width; box.style.width = `${r.width}px`; wrap.style.width = `${r.width}px`; }
+  if (r.lines) { o.lines = r.lines; document.documentElement.style.setProperty('--lines', r.lines); }
+  layout(true);
 });
 view.addEventListener('dblclick', () => window.rm.dismiss());
-// Click a word to jump the prompter there (only a click, not a drag).
-track.addEventListener('click', (e) => {
-  const i = spans.indexOf(e.target);
-  if (i < 0) return;
-  paused = false; showState(); moveTo(follower.jump(i));
-});
+// The X closes the captions until the next answer.
+$('closeX').addEventListener('click', (e) => { e.stopPropagation(); window.rm.hideOverlay(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('linesPop').hidden) { $('linesPop').hidden = true; $('chipLines').setAttribute('aria-expanded', 'false'); $('chipLines').focus(); return; } window.rm.hideOverlay(); });
 
 // ---------- events from the app ----------
+// Add-on chips: Recap and Shorter, small buttons under the answer.
+$('chipRecap').addEventListener('click', () => window.rm.recap());
+$('chipShorter').addEventListener('click', () => window.rm.shorter());
+// 1.0.8: Expand and New answer, always there once an answer is on screen.
+$('chipExpand').addEventListener('click', (e) => { e.stopPropagation(); window.rm.expand(); });
+$('chipNew').addEventListener('click', (e) => { e.stopPropagation(); window.rm.regen(); });
+const showMain = (on) => { $('chipsMain').hidden = !on; };
+const showChips = () => { $('chips').hidden = !(S && S.addonChips) || !answer; };
 window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setText('');
-    $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
+    stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; showMain(false); // a soft hint in the captions until the first words come
+    $('heard').textContent = a.heard ? `${a.heardFrom === 'me' ? 'You asked' : 'Heard'}: ${a.heard}` : ''; // 0.9.1: her own words for the question
+    if (a.source !== 'recap') { showType(a.qtype); showMatch(a.match); }
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
-  } else if (a.state === 'head') { headText += a.text; render(); showState(); }
-  else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
+  } else if (a.state === 'head') {
+    // Headline hidden: a backup AI still writes its first line as a "headline", so show it as the start of the answer instead.
+    if (S && S.hideHeadline) bodyText += a.text; else headText += a.text;
+    render(); showState();
+  } else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
-    done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
-    const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
-    timing.textContent = `first word ${(a.firstMs / 1000).toFixed(1)}s${warn}${a.partial ? ` · ${a.partial}` : ''}`;
+    done = true; markUnchecked(a.unchecked);
+    const warn = a.unchecked && a.unchecked.length ? ` · Double check ${a.unchecked.join(', ')}` : '';
+    timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
+    showChips(); showMain(a.partial !== 'recap' && Boolean(answer));
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
-    done = true; ask.classList.remove('busy'); tag = 'from your notes';
+    if (a.clearMatch) showMatch(null); // a Fresh AI answer that failed: the old saved answer's line goes
+    done = true; tag = 'from your notes';
     headText = a.text || ''; bodyText = ''; render(a.text ? '' : 'Nothing in your notes matches.');
     timing.textContent = a.reason || 'offline';
-  } else if (a.state === 'error') { ask.classList.remove('busy'); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
+  } else if (a.state === 'error') { showMatch(a.match || null); if (!a.match) showType(null); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
   else if (a.state === 'clear') clear();
 });
 
@@ -202,6 +246,7 @@ window.rm.onHeard((h) => {
   moveTo(follower.update(`${heardFinal} ${heardInterim}`));
 });
 
+// Coach nudge: shows under the captions (the window grows down, so the words above never move).
 window.rm.onNudge((n) => {
   nudge.innerHTML = ''; nudge.append(n.nudge || 'Check your answer');
   if (n.line) { const s = document.createElement('small'); s.textContent = `Try: ${n.line}`; nudge.appendChild(s); }
@@ -209,6 +254,34 @@ window.rm.onNudge((n) => {
   nudgeTimer = setTimeout(() => nudge.classList.remove('show'), n.line ? 9000 : 5000);
 });
 
+// 1.0.11: Their last lines. The app sends the captions their last 3 lines during a call. They live only in this
+// window's memory and are cleared when the call ends; nothing is saved to disk. Click the chip, then a line, to answer that line, like clicking it in Live call.
+// The list opens under the captions, so the headline never moves.
+const linesBtn = $('chipLines'); const linesPop = $('linesPop');
+let lastLines = [];
+function theirLines() { return lastLines; }
+function closeLines() { linesPop.hidden = true; linesBtn.setAttribute('aria-expanded', 'false'); }
+function showLinesChip() { const n = theirLines().length; linesBtn.hidden = !n; if (!n) closeLines(); else if (!linesPop.hidden) fillLines(); }
+function fillLines() {
+  linesPop.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'lineshead'; head.textContent = 'Click a line to answer it'; linesPop.appendChild(head);
+  for (const text of theirLines().slice(-3).reverse()) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lineitem'; b.setAttribute('role', 'menuitem'); b.textContent = text; b.title = text;
+    b.addEventListener('click', (e) => { e.stopPropagation(); closeLines(); window.rm.answerLine(text); });
+    linesPop.appendChild(b);
+  }
+}
+linesBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!linesPop.hidden) { closeLines(); return; }
+  fillLines(); linesPop.hidden = false; linesBtn.setAttribute('aria-expanded', 'true'); linesPop.querySelector('.lineitem')?.focus();
+});
+window.rm.onTranscript((t) => {
+  if (!t || t.reset) lastLines = [];
+  else if (t.speaker === 'them' && t.final && String(t.text || '').trim()) lastLines = [...lastLines, String(t.text).trim().slice(0, 400)].slice(-3);
+  showLinesChip();
+});
+showLinesChip();
+
 window.rm.onSettings(apply);
-window.rm.getSettings().then(apply);
-addEventListener('resize', () => S && apply(S));
+window.rm.getSettings().then((s) => { apply(s); render(); });

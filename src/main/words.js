@@ -9,7 +9,8 @@ class WordCounter {
   setFillers(list) {
     this.fillers = (list || []).map((f) => f.toLowerCase().trim()).filter(Boolean);
   }
-  reset() { this.filler = {}; this.words = {}; this.totalWords = 0; this.talkMs = { me: 0, them: 0 }; }
+  // No built-in names in these, so a word like "constructor" counts too.
+  reset() { this.filler = Object.create(null); this.words = Object.create(null); this.totalWords = 0; this.talkMs = { me: 0, them: 0 }; }
 
   add(text) {
     const lower = ` ${text.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ')} `;

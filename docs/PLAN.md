@@ -1,4 +1,4 @@
-# RecordMee Plan and Research
+# Kindprep Plan and Research
 
 Research date 2026-11-27. Three research agents checked this plan: a web researcher, a "council" of engineers that reviewed it and fact-checked the claims, and a reviewer that picked the trigger from the user's side.
 
@@ -124,7 +124,7 @@ Based on the open-source local-teleprompter project (https://github.com/shaynep/
 
 Any AI the app uses gets your context, because the app does the search and sends the matching pieces. The context lives in the app, not in the AI.
 
-## RecordMee 0.2 council review
+## Kindprep 0.2 council review
 
 Ran the LLM council skill: 5 advisors, 5 anonymous peer reviews, one chairman.
 
